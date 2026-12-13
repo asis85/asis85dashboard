@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsRotateInterval:'20',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 // Upgrade prior NFL widget position, size and visibility without losing layout.
@@ -70,7 +70,7 @@ document.addEventListener('error',event=>{
 const sharedFields=[
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
- 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','services','events',
+ 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
@@ -114,7 +114,7 @@ async function syncRequest(route,options={}){
 }
 function applySharedSettings(config,version,updatedAt){
  if(!config||typeof config!=='object'||Array.isArray(config))return;
- const previous={photoAlbum:s.photoAlbum,weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,mlbTeam:s.mlbTeam,sportsNFL:s.sportsNFL,sportsMLB:s.sportsMLB,sportsRotateInterval:s.sportsRotateInterval,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
+ const previous={photoAlbum:s.photoAlbum,weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,mlbTeam:s.mlbTeam,sportsNFL:s.sportsNFL,sportsMLB:s.sportsMLB,sportsAutoSeason:s.sportsAutoSeason,sportsRotateInterval:s.sportsRotateInterval,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
  const before=JSON.stringify(sharedSnapshot());
  syncApplying=true;
  try{
@@ -135,7 +135,7 @@ function applySharedSettings(config,version,updatedAt){
   if(previous.stockDisplayCount!==s.stockDisplayCount||previous.stockRotateInterval!==s.stockRotateInterval){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}
   if(previous.nflTeam!==s.nflTeam){nflData=null;refreshNFL()}
   if(previous.mlbTeam!==s.mlbTeam){mlbData=null;refreshMLB()}
-  if(previous.sportsNFL!==s.sportsNFL||previous.sportsMLB!==s.sportsMLB||previous.sportsRotateInterval!==s.sportsRotateInterval){sportsSwitchedAt=Date.now();replaceWidgetOnly('Sports')}
+  if(previous.sportsNFL!==s.sportsNFL||previous.sportsMLB!==s.sportsMLB||previous.sportsAutoSeason!==s.sportsAutoSeason||previous.sportsRotateInterval!==s.sportsRotateInterval){sportsSwitchedAt=Date.now();updateSportsVisibility()}
   if(previous.zip!==s.zip||previous.unit!==s.unit||previous.place!==JSON.stringify(s.place))refreshWeather();
  }
 }
@@ -318,6 +318,36 @@ function tileSize(name){const chosen=s.tileSizes?.[name];return Object.hasOwn(ti
 function applyTileSize(card,name){card.dataset.tileSize=tileSize(name);card.style.gridColumn='span '+tileWidths[tileSize(name)]}
 function layoutControlsHTML(name){return '<div class="tile-editor"><span class="tile-drag" draggable="true" role="button" tabindex="0" aria-label="Drag '+esc(name)+' to reorder" title="Drag to move">⠿ Move</span><span class="tile-size-name">'+sizeLabels[tileSize(name)]+'</span><button class="tile-step" data-layout-shift="-1" aria-label="Move '+esc(name)+' up">↑</button><button class="tile-step" data-layout-shift="1" aria-label="Move '+esc(name)+' down">↓</button><button class="tile-resizer" data-tile-resize title="Drag to resize, or click to cycle sizes" aria-label="Resize '+esc(name)+': '+sizeLabels[tileSize(name)]+'. Drag or click to change">↘</button></div>'}
 const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦','Photos':'▧','Birthdays & Holidays':'🎂','Stocks':'↗','Sports':'🏆'};
+const SPORT_LEAD_TIME=21*86400000, SPORT_FINAL_GRACE=36*3600000;
+function sportSeasonState(league,now=Date.now()){
+ const data=league==='nfl'?nflData:mlbData;
+ if(!data||data.stale)return 'unknown';
+ const g=data.game;
+ if(!g)return 'offseason';
+ if(g.status?.state==='live')return 'active';
+ const time=new Date(g.date).getTime();
+ if(!Number.isFinite(time))return 'unknown';
+ if(g.status?.state==='final')return now-time>=0&&now-time<=SPORT_FINAL_GRACE?'active':'offseason';
+ if(g.status?.state==='scheduled')return time-now>=-3600000&&time-now<=SPORT_LEAD_TIME?'active':'offseason';
+ return 'unknown';
+}
+function sportsEnabledLeagues(){
+ const enabled=[];
+ if(s.sportsNFL!==false)enabled.push('nfl');
+ if(s.sportsMLB!==false)enabled.push('mlb');
+ return s.sportsAutoSeason===false?enabled:enabled.filter(x=>sportSeasonState(x)!=='offseason');
+}
+function sportsOffseasonHidden(){
+ if(s.sportsAutoSeason===false||layoutEditing)return false;
+ const enabled=[...(s.sportsNFL!==false?['nfl']:[]),...(s.sportsMLB!==false?['mlb']:[])];
+ return enabled.length>0&&enabled.every(x=>sportSeasonState(x)==='offseason');
+}
+function updateSportsVisibility(){
+ const card=$('grid')?.querySelector('[data-widget="Sports"]');
+ const shouldShow=!s.hidden.includes('Sports')&&!sportsOffseasonHidden();
+ if(Boolean(card)!==shouldShow){render();return}
+ if(card)replaceWidgetOnly('Sports',false);
+}
 function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
@@ -327,7 +357,7 @@ function render(){
  const resetBtn=$('resetLayout');if(resetBtn)resetBtn.hidden=!layoutEditing;
  if(editBtn)editBtn.disabled=syncRole==='display';
  const grid=$('grid');
- const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n));
+ const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden()));
  const visible=new Set(wanted);
  for(const card of Array.from(grid.children)){
   if(!visible.has(card.dataset.widget))card.remove();
@@ -497,10 +527,8 @@ if(n==='Stocks'){
  }).join('')+'</div>'+footer+'<p class="status stock-disclaimer">'+esc(marketError||'Prices may be delayed · Not for trading decisions')+'</p>';
 }
 if(n==='Sports'){
- const enabled=[];
- if(s.sportsNFL!==false)enabled.push('nfl');
- if(s.sportsMLB!==false)enabled.push('mlb');
- if(!enabled.length)return '<p class="status">Enable NFL or MLB in Settings → Sports.</p>';
+ const enabled=sportsEnabledLeagues();
+ if(!enabled.length)return '<p class="status">No active selected sports at this time.</p>';
  const league=enabled.includes(sportsLeague)?sportsLeague:enabled[0];
  const d=league==='nfl'?nflData:mlbData;
  const error=league==='nfl'?nflError:mlbError;
@@ -743,7 +771,7 @@ async function refreshNFL(){
    nflError='NFL feed unavailable: '+browserError.message;
   }
  }
- replaceWidgetOnly('Sports');
+ updateSportsVisibility();
 }
 async function refreshMLB(){
  const chosen=String(s.mlbTeam||'SEA').toUpperCase();
@@ -759,7 +787,7 @@ async function refreshMLB(){
    mlbData=await mlbBrowserFallback(chosen);mlbError='';mlbLastUpdate=Date.now();
   }catch(err){mlbError='MLB status unavailable: '+err.message}
  }
- replaceWidgetOnly('Sports');
+ updateSportsVisibility();
 }
 async function mlbBrowserFallback(team){
  const root='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
@@ -808,7 +836,7 @@ async function loadMLBTeams(){
  }
 }
 function changeSportsLeague(next){
- if(!['nfl','mlb'].includes(next)||next==='nfl'&&s.sportsNFL===false||next==='mlb'&&s.sportsMLB===false)return;
+ if(!sportsEnabledLeagues().includes(next))return;
  sportsLeague=next;sportsSwitchedAt=Date.now();replaceWidgetOnly('Sports',false);
 }
 async function loadNFLTeams(){
@@ -1104,9 +1132,9 @@ if(tab==='Sports')p.innerHTML='<h3>Sports tracker — NFL & MLB</h3><p class="st
  '<label>NFL team</label><select data-key="nflTeam">'+(nflTeams.length?nflTeams.map(t=>'<option value="'+esc(t.code)+'" '+(s.nflTeam===t.code?'selected':'')+'>'+esc(t.name)+'</option>').join(''):'<option value="'+esc(s.nflTeam)+'">'+esc(s.nflTeam)+' (loading teams…)</option>')+'</select>'+
  '<label><input type="checkbox" data-key="sportsMLB" '+(s.sportsMLB!==false?'checked':'')+'> Show MLB</label>'+
  '<label>MLB team</label><select data-key="mlbTeam">'+(mlbTeams.length?mlbTeams.map(t=>'<option value="'+esc(t.code)+'" '+(s.mlbTeam===t.code?'selected':'')+'>'+esc(t.name)+'</option>').join(''):'<option value="'+esc(s.mlbTeam)+'">'+esc(s.mlbTeam)+' (loading teams…)</option>')+'</select>'+
- select('sportsRotateInterval','Switch between NFL and MLB every',[['0','Manual selection only'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
+ '<label><input type="checkbox" data-key="sportsAutoSeason" '+(s.sportsAutoSeason!==false?'checked':'')+'> Automatically hide leagues when their season ends</label>'+select('sportsRotateInterval','Switch between NFL and MLB every',[['0','Manual selection only'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
  '<p><button id="refreshSports">Refresh sports status</button></p><p class="status">'+esc(nflError||'NFL data: ESPN public feed')+' · '+esc(mlbError||'MLB data: ESPN public feed')+'</p>'+
- '<p class="status">Live scores check about once per minute. Data may be delayed. When MLB is out of season, the tile shows team information rather than an old game as live.</p>';
+ '<p class="status">Live scores check about once per minute. Data may be delayed. When enabled, the Sports card skips off-season leagues. If neither selected team is active, the card hides until games approach.</p>';
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
 if(tab==='Widgets')p.innerHTML='<p class="status">Use Edit Layout on the dashboard to drag and resize cards. You can also change their order and size here.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+esc(n)+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+esc(n)+'</label><select aria-label="Size for '+esc(n)+'" data-size-widget="'+esc(n)+'" class="widget-size-picker">'+Object.keys(tileWidths).map(size=>'<option value="'+size+'" '+(tileSize(n)===size?'selected':'')+'>'+sizeLabels[size]+'</option>').join('')+'</select><div><button type="button" aria-label="Move '+esc(n)+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+esc(n)+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
@@ -1118,7 +1146,7 @@ $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
 if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='weatherRotateInterval'){weatherSlide=0;weatherSlideChangedAt=Date.now()}render();if(k==='nflTeam'){nflData=null;refreshNFL()}
 if(k==='mlbTeam'){mlbData=null;refreshMLB()}
-if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();replaceWidgetOnly('Sports')}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
+if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsAutoSeason'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();updateSportsVisibility()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
 if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.sizeWidget){if(syncRole==='display')return;setTileSize(t.dataset.sizeWidget,t.value)}
@@ -1388,9 +1416,10 @@ setInterval(()=>{
  if(!document.hidden&&marketData?.quotes?.length>Math.max(1,Math.min(2,Number(s.stockDisplayCount)||2))&&Date.now()-stockLastRotation>=interval)rotateStockSlides();
 },1000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);
 setInterval(()=>{if(mlbData?.isLive||Date.now()-mlbLastUpdate>=300000)refreshMLB()},60000);
+setInterval(updateSportsVisibility,300000);
 setInterval(()=>{
  const interval=Number(s.sportsRotateInterval??'20')*1000;
- if(interval<=0||document.hidden||s.sportsNFL===false||s.sportsMLB===false||Date.now()-sportsSwitchedAt<interval)return;
+ if(interval<=0||document.hidden||sportsEnabledLeagues().length<2||Date.now()-sportsSwitchedAt<interval)return;
  changeSportsLeague(sportsLeague==='nfl'?'mlb':'nfl');
 },1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
