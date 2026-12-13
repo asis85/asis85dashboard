@@ -98,7 +98,7 @@ async function syncRequest(route,options={}){
 }
 function applySharedSettings(config,version,updatedAt){
  if(!config||typeof config!=='object'||Array.isArray(config))return;
- const previous={photoAlbum:s.photoAlbum,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
+ const previous={photoAlbum:s.photoAlbum,weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
  const before=JSON.stringify(sharedSnapshot());
  syncApplying=true;
  try{
@@ -112,6 +112,7 @@ function applySharedSettings(config,version,updatedAt){
  }finally{syncApplying=false}
  if(before!==JSON.stringify(sharedSnapshot())){
   render();
+  if(previous.weatherRotateInterval!==s.weatherRotateInterval){weatherSlide=0;weatherSlideChangedAt=Date.now();changeWeatherSlide(0)}
   if(previous.photoAlbum!==s.photoAlbum){photoData=null;refreshPhotos()}
   if(previous.stockSymbols!==s.stockSymbols){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
   if(previous.stockDisplayCount!==s.stockDisplayCount||previous.stockRotateInterval!==s.stockRotateInterval){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}
