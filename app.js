@@ -367,13 +367,71 @@ async function refreshStocks(){
  }catch(e){marketError='Stock data unavailable: '+e.message}
  replaceWidgetOnly('Stocks');
 }
+// If ESPN blocks requests from the hosting server, its scoreboard and
+// team schedule generally permit browser CORS requests. Keep both routes.
+async function nflBrowserFallback(){
+ const chosen=String(s.nflTeam||'SEA').toUpperCase();
+ const aliases={JAC:'JAX',WSH:'WAS',LA:'LAR',OAK:'LV'};
+ const team=aliases[chosen]||chosen;
+ const root='https://site.api.espn.com/apis/site/v2/sports/football/nfl/';
+ const request=async path=>{
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),11000);
+  try{
+   const response=await fetch(root+path,{cache:'no-store',signal:controller.signal});
+   if(!response.ok)throw Error('ESPN returned HTTP '+response.status);
+   return response.json();
+  }finally{clearTimeout(timeout)}
+ };
+ const [boardResult,scheduleResult]=await Promise.allSettled([request('scoreboard'),request('teams/'+encodeURIComponent(team.toLowerCase())+'/schedule')]);
+ if(boardResult.status!=='fulfilled'&&scheduleResult.status!=='fulfilled')throw Error('ESPN unavailable from browser and server');
+ const board=boardResult.status==='fulfilled'?boardResult.value.events||[]:[];
+ const schedule=scheduleResult.status==='fulfilled'?scheduleResult.value.events||[]:[];
+ const events=[...board,...schedule];
+ const parseGame=event=>{
+  const sides=event.competitions?.[0]?.competitors?.map(c=>{
+   const abbr=aliases[c.team?.abbreviation]||c.team?.abbreviation;
+   const rawScore=c.score;
+   const number=rawScore==null?null:Number(typeof rawScore==='object'?rawScore.value??rawScore.displayValue:rawScore);
+   return {abbr:abbr||'',name:c.team?.displayName||'',score:Number.isFinite(number)?number:null,home:c.homeAway==='home'};
+  })||[];
+  if(!sides.some(x=>x.abbr===team))return null;
+  const rawState=event.status?.type?.state||event.competitions?.[0]?.status?.type?.state||'pre';
+  const state=rawState==='in'?'live':rawState==='post'?'final':'scheduled';
+  if(state==='scheduled')for(const side of sides)side.score=null;
+  return {id:String(event.id||''),date:event.date,teams:sides,status:{
+   state,detail:event.status?.type?.shortDetail||event.competitions?.[0]?.status?.type?.shortDetail||''
+  }};
+ };
+ const parsed=events.map(parseGame).filter(Boolean);
+ const now=Date.now();
+ const live=parsed.find(g=>g.status.state==='live');
+ const next=parsed.filter(g=>g.status.state==='scheduled'&&new Date(g.date)>=now-12*3600000).sort((a,b)=>new Date(a.date)-new Date(b.date))[0];
+ const last=parsed.filter(g=>g.status.state==='final').sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
+ const teamInfo=scheduleResult.status==='fulfilled'?scheduleResult.value.team||{}:{};
+ const boardTeam=board.flatMap(g=>g.competitions?.[0]?.competitors||[]).find(x=>(aliases[x.team?.abbreviation]||x.team?.abbreviation)===team);
+ const knownName=nflTeams.find(t=>t.code===team)?.name;
+ const record=teamInfo.recordSummary||boardTeam?.records?.find(r=>r.type==='total')?.summary||boardTeam?.records?.[0]?.summary||'Record unavailable';
+ return {team,teamName:teamInfo.displayName||boardTeam?.team?.displayName||knownName||team,
+  logo:teamInfo.logos?.[0]?.href||boardTeam?.team?.logo||'',
+  record:String(record),division:String(teamInfo.standingSummary||''),divisionRank:null,conferenceRank:null,
+  game:live||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN direct browser scores',
+  direct:true,partial:boardResult.status!=='fulfilled'||scheduleResult.status!=='fulfilled'};
+}
 async function refreshNFL(){
  try{
   const r=await fetch('/api/calendar/public/nfl?team='+encodeURIComponent(s.nflTeam||'SEA'),{cache:'no-store'});
   const data=await r.json();
   if(!r.ok)throw Error(data.error||'NFL feed unavailable');
   nflData=data;nflError=data.stale?'Showing saved result; NFL source unavailable':'';nflLastUpdate=Date.now();
- }catch(e){nflError='NFL status unavailable: '+e.message}
+ }catch(e){
+  try{
+   nflData=await nflBrowserFallback();
+   nflLastUpdate=Date.now();
+   nflError=nflData.partial?'Browser fallback · partial ESPN data':'Browser fallback · direct ESPN data';
+  }catch(browserError){
+   nflError='NFL feed unavailable: '+browserError.message;
+  }
+ }
  replaceWidgetOnly('NFL');
 }
 async function loadNFLTeams(){
