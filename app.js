@@ -4,7 +4,7 @@ const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home En
 const defaults={name:'',theme:'dark',format:'12',seconds:true,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 let token='',weather=null,remote={},tab='General',seq=0;
-let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='';
+let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function render(){document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);$('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card"><h2>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');tick()}
@@ -34,10 +34,10 @@ if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit',
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
 let top='<p>Live, read-only calendar syncing. Sign in to your private Digitaloxide Calendar Connect service once, then connect the accounts you want. No file uploads required.</p>';
-if(!calendarStatus.configured)top+='<p class="status">Calendar Connect needs its private credentials configured in Dokploy before sign-in is available. See the GitHub CALENDAR_SETUP.md guide.</p>';
-else if(!calendarStatus.authenticated)top+='<label>Digitaloxide Calendar Connect password</label><input type="password" id="calendarPassword" autocomplete="current-password" placeholder="Dashboard calendar password"><p><button id="calendarLogin">Unlock calendar connections</button></p><p class="status">This is the private password you configure in Dokploy, not your Google, Microsoft or Apple password.</p>';
+if(!calendarStatus.configured)top+='<div class="entry"><strong>First-time Calendar Connect setup</strong><p class="status">Find your one-time setup code in Dokploy → Compose → calendar service → Logs. Set a private password here; both setup and connected account settings will be saved on the server.</p><label>One-time setup code from calendar logs</label><input id="calendarSetupCode" type="password" autocomplete="off"><label>Create Calendar Connect password (16+ characters)</label><input id="calendarNewPassword" type="password" autocomplete="new-password"><p><button id="calendarSetup">Save and activate Calendar Connect</button></p></div>';
+else if(!calendarStatus.authenticated)top+='<label>Digitaloxide Calendar Connect password</label><input type="password" id="calendarPassword" autocomplete="current-password" placeholder="Dashboard calendar password"><p><button id="calendarLogin">Unlock calendar connections</button></p><p class="status">This is the private Calendar Connect password you saved during initial setup, not your Google, Microsoft or Apple password.</p>';
 else {
-top+='<div class="row"><b>Private calendar sync unlocked</b><div><button id="calendarRefresh">Refresh now</button> <button id="calendarLogout">Lock</button></div></div>';
+top+='<div class="row"><b>Calendar sync unlocked · saved on your server</b><div><button id="calendarRefresh">Refresh now</button> <button id="calendarLogout">Lock</button></div></div>';
 for(const [provider,label] of [['google','Google Calendar'],['microsoft','Outlook / Microsoft 365'],['icloud','Apple iCloud Calendar']]){
 const connected=(calendarStatus.connected||[]).includes(provider),available=calendarStatus.available?.[provider];
 top+='<div class="entry"><div class="row"><strong>'+label+'</strong><small>'+(connected?'Connected':'Not connected')+'</small></div>';
@@ -47,7 +47,8 @@ top+=info.calendars.map(c=>'<label><input type="checkbox" data-calchoice="'+prov
 top+='<p><button data-calendar-save="'+provider+'">Save calendars</button> <button data-calendar-disconnect="'+provider+'">Disconnect</button></p>';
 }else if(provider==='icloud')top+='<p class="status">Use a dedicated Apple app-specific password for private CalDAV access. Do not enter your main Apple Account password.</p><label>Apple Account email</label><input id="icloudEmail" type="email" autocomplete="username"><label>App-specific password</label><input id="icloudPassword" type="password" autocomplete="off"><p><button id="icloudConnect">Connect iCloud</button></p>';
 else if(available)top+='<p><a href="/api/calendar/'+provider+'/start">Connect '+label+' securely ↗</a></p>';
-else top+='<p class="status">Set up '+label+' OAuth client ID and secret in Dokploy first.</p>';
+else top+='<p class="status">Enter the OAuth app credentials below. These are created once in Google Cloud or Microsoft Entra, then saved securely on your server.</p>';
+if(provider!=='icloud'){const cfg=calendarProviders[provider]||{};top+='<details><summary>Configure '+label+' OAuth application</summary><label>Client ID</label><input data-calclient="'+provider+'" value="'+esc(cfg.id||'')+'" autocomplete="off"><label>Client secret</label><input data-calsecret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(cfg.hasSecret?'Already saved (leave blank to keep)':'Required')+'"><p><button data-calconfig="'+provider+'">Save OAuth credentials</button></p><small>Callback URL: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</small></details>'}
 top+='</div>';
 }
 top+='<p class="status">Events refresh every 5 minutes when this dashboard is open. Connected provider calendars are read-only.</p>';
@@ -74,6 +75,8 @@ if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text())
 $('panel').onclick=async e=>{
 const t=e.target;
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number),j=i+d;if(j>=0&&j<s.widgets.length){[s.widgets[i],s.widgets[j]]=[s.widgets[j],s.widgets[i]];save();panel();render()}}
+if(t.id==='calendarSetup'){const code=$('calendarSetupCode')?.value||'',password=$('calendarNewPassword')?.value||'';try{await calendarAPI('/setup',{method:'POST',body:JSON.stringify({setupCode:code,password})});await calendarAPI('/login',{method:'POST',body:JSON.stringify({password})});await refreshCalendars(true);calendarError='Calendar Connect is saved and ready. Add Google, Outlook, or iCloud below.';panel()}catch(e){calendarError=e.message;panel()}}
+if(t.dataset.calconfig){const provider=t.dataset.calconfig,id=$('panel').querySelector('input[data-calclient="'+provider+'"]')?.value||'',secret=$('panel').querySelector('input[data-calsecret="'+provider+'"]')?.value||'';try{await calendarAPI('/provider-config/'+provider,{method:'POST',body:JSON.stringify({id,secret})});calendarError='Credentials saved for '+provider;await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarLogin'){const pwd=$('calendarPassword')?.value||'';try{await calendarAPI('/login',{method:'POST',body:JSON.stringify({password:pwd})});await refreshCalendars();panel()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarLogout'){try{await calendarAPI('/logout',{method:'POST',body:'{}'})}catch{}calendarEvents=[];calendarLists={};await refreshCalendars();render();panel()}
 if(t.id==='calendarRefresh'){await refreshCalendars(true);panel()}
@@ -92,7 +95,7 @@ async function refreshCalendars(force=false){
 try{
 calendarStatus=await calendarAPI('/status');
 if(calendarStatus.authenticated){
-calendarLists=await calendarAPI('/calendars');
+calendarLists=await calendarAPI('/calendars');calendarProviders=await calendarAPI('/provider-config');
 const d=await calendarAPI('/events'+(force?'?refresh=1':''));
 calendarEvents=Array.isArray(d.events)?d.events:[];
 calendarError=Object.keys(d.errors||{}).length?'Some providers could not sync: '+Object.keys(d.errors).join(', '):'Last refreshed: '+new Date(d.refreshedAt).toLocaleTimeString();
