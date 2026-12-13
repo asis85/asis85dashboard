@@ -857,6 +857,71 @@ app.get('/public/mlb',async(req,res)=>{
  }
 });
 
+// Sports relay: an already paired/authenticated browser can share the publicly
+// available scores it successfully receives with native tvOS displays.
+// Memory-only cache. Never accepts credentials, scripts, or private calendar data.
+const sportsRelay=new Map();
+function relayCode(raw){return /^[A-Z]{2,4}$/.test(String(raw||'').toUpperCase())?String(raw).toUpperCase():''}
+app.post('/public/sports/relay',(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Paired display or administrator required'});
+ const league=String(req.body?.league||'').toLowerCase(),team=relayCode(req.body?.team);
+ if(!['nfl','mlb'].includes(league)||!team)return res.status(400).json({error:'Unsupported team or league'});
+ const input=req.body?.feed;
+ if(!input||typeof input!=='object'||Array.isArray(input))return res.status(400).json({error:'Missing public game details'});
+ const game=input.game;
+ const validGame=game&&typeof game==='object'&&!Array.isArray(game)&&/^\d{1,15}$/.test(String(game.id||''))&&
+  ['live','final','scheduled'].includes(String(game.status?.state||''))&&
+  Array.isArray(game.teams)&&game.teams.length===2&&game.teams.some(t=>relayCode(t.abbr)===team);
+ const cleanTeam=t=>({abbr:relayCode(t.abbr),name:String(t.name||'').slice(0,75),
+  home:t.home===true,score:t.score!=null&&Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
+ const safeGame=validGame?{
+  id:String(game.id),date:String(game.date||'').slice(0,40),
+  teams:game.teams.map(cleanTeam),
+  status:{state:String(game.status.state),
+   detail:String(game.status.detail||'').slice(0,120),
+   period:Number(game.status.period)||0,clock:String(game.status.clock||'').slice(0,20)}
+ }:null;
+ const feed={
+  team,teamName:String(input.teamName||team).slice(0,100),
+  logo:/^https:\/\//.test(input.logo||'')?String(input.logo).slice(0,400):'',
+  record:String(input.record||'').slice(0,30),game:safeGame,
+  isLive:safeGame?.status?.state==='live',source:'Digitaloxide paired web display'
+ };
+ let detail=null;
+ if(league==='nfl'&&safeGame?.status.state==='live'&&req.body?.detail?.live===true&&
+   String(req.body.detail.eventId||'')===safeGame.id){
+  const d=req.body.detail;
+  const field=d.field&&typeof d.field==='object'?d.field:null;
+  const teams=safeGame.teams.map(x=>x.abbr);
+  const y=field==null?null:Number(field.yards);
+  const marker=field&&teams.includes(relayCode(field.away))&&teams.includes(relayCode(field.home))&&
+   field.away!==field.home&&Number.isFinite(y)&&y>=0&&y<=100?{
+    away:relayCode(field.away),home:relayCode(field.home),yards:y,
+    spot:String(field.spot||'').slice(0,30),
+    firstDownYards:field.firstDownYards!=null&&Number.isFinite(Number(field.firstDownYards))&&Number(field.firstDownYards)>=0&&Number(field.firstDownYards)<=100?Number(field.firstDownYards):null
+   }:null;
+  detail={
+   eventId:safeGame.id,live:true,updatedAt:Number(d.updatedAt)||Date.now(),
+   period:Number(d.period)||0,clock:String(d.clock||'').slice(0,20),
+   downDistance:String(d.downDistance||'').slice(0,80),fieldPosition:String(d.fieldPosition||'').slice(0,30),
+   lastPlay:String(d.lastPlay||'').slice(0,380),field:marker,
+   stale:d.stale===true
+  };
+ }
+ const key=league+':'+team;
+ sportsRelay.set(key,{feed,detail,time:Date.now()});
+ if(sportsRelay.size>100)sportsRelay.delete(sportsRelay.keys().next().value);
+ res.json({ok:true});
+});
+app.get('/public/sports/relay',(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair this display to receive Sports'});
+ const league=String(req.query.league||'').toLowerCase(),team=relayCode(req.query.team);
+ if(!['nfl','mlb'].includes(league)||!team)return res.status(400).json({error:'Unsupported team or league'});
+ const found=sportsRelay.get(league+':'+team);
+ if(!found||Date.now()-found.time>10*60000)return res.status(404).json({error:'No recent paired browser game data'});
+ return res.json({...found,updatedAt:found.time,stale:Date.now()-found.time>90000});
+});
+
 // Shared Dashboard Sync v2.5. Stored with existing AES-256-GCM encrypted
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.

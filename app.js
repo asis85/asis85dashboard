@@ -950,7 +950,7 @@ async function refreshNFLLiveDetail(){
   if(nflData?.game?.id!==id)return;
   nflLiveDetail=d?.live?d:null;
   replaceWidgetOnly('Sports',false);
-  refreshGameTakeover();
+  refreshGameTakeover();publishSportsRelay('nfl',true);
  }catch(error){if(nflLiveDetail)nflLiveDetail.stale=true}
  finally{nflLiveBusy=false}
 }
@@ -1070,6 +1070,27 @@ function mlbLiveHTML(){
   (d.latestPlay?'<p class="mlb-last-play">'+esc(d.latestPlay)+'</p>':'')+
   '</div>';
 }
+// Publish normalized public Sports scores for paired native TVs. The web browser
+// already has working ESPN CORS access when the VPS and tvOS cannot fetch them.
+// A display key, device token, or authenticated admin cookie is required.
+const sportsRelayLast={nfl:0,mlb:0};
+async function publishSportsRelay(league,force=false){
+ const feed=league==='nfl'?nflData:mlbData;
+ if(!feed||!feed.game?.id)return;
+ if(syncRole==='none'&&!pairedDeviceToken&&!syncKey)return;
+ const now=Date.now(),minimum=feed.game.status?.state==='live'?13000:50000;
+ if(!force&&now-sportsRelayLast[league]<minimum)return;
+ sportsRelayLast[league]=now;
+ const headers={'Content-Type':'application/json'};
+ if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
+ if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
+ const detail=league==='nfl'&&nflLiveDetail?.live&&
+  (!nflLiveDetail.eventId||String(nflLiveDetail.eventId)===String(feed.game.id))?{...nflLiveDetail,eventId:String(feed.game.id)}:null;
+ try{
+  await fetch('/api/calendar/public/sports/relay',{method:'POST',credentials:'same-origin',cache:'no-store',
+   headers,body:JSON.stringify({league,team:feed.team||(league==='nfl'?s.nflTeam:s.mlbTeam),feed,detail})});
+ }catch(_){/* Relay is optional; browser Sports continues working without it. */}
+}
 async function refreshNFL(){
  try{
   const r=await fetch('/api/calendar/public/nfl?team='+encodeURIComponent(s.nflTeam||'SEA'),{cache:'no-store'});
@@ -1085,7 +1106,7 @@ async function refreshNFL(){
    nflError='NFL feed unavailable: '+browserError.message;
   }
  }
- updateSportsVisibility();refreshGameTakeover();refreshNFLLiveDetail();
+ updateSportsVisibility();refreshGameTakeover();refreshNFLLiveDetail();publishSportsRelay('nfl');
 }
 async function refreshMLB(){
  const chosen=String(s.mlbTeam||'SEA').toUpperCase();
@@ -1101,7 +1122,7 @@ async function refreshMLB(){
    mlbData=await mlbBrowserFallback(chosen);mlbError='';mlbLastUpdate=Date.now();
   }catch(err){mlbError='MLB status unavailable: '+err.message}
  }
- updateSportsVisibility();refreshGameTakeover();refreshMLBLiveDetail();
+ updateSportsVisibility();refreshGameTakeover();refreshMLBLiveDetail();publishSportsRelay('mlb');
 }
 async function mlbBrowserFallback(team){
  const root='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
@@ -1731,7 +1752,7 @@ async function refreshCalendars(force=false){
 render();updateSharedSyncBadge();refreshSmartExperience();refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&weather?.hourly?.time?.length&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);
