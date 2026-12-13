@@ -1,0 +1,6 @@
+name = "digitaloxide-sports-gateway"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Deploy with: npx wrangler deploy
+# Add SPORTS_ESPN_PROXY_BASE=https://<your-workers-url> to Dokploy calendar service.
