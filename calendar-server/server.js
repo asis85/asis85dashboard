@@ -156,5 +156,67 @@ app.post('/energy/ecoflow/disconnect',guard,(_req,res)=>{
  delete state.ecoflow;ecoCache.time=0;ecoCache.payload=null;persist();res.json({ok:true});
 });
 
+
+// Read-only public iCloud Shared Album bridge. The photo API is undocumented.
+// Only Apple sharedstreams hosts are contacted; never accept a remote host from input.
+const albumCache=new Map();
+const albumIdPattern=/^[A-Za-z0-9]{8,40}$/;
+function appleAlbumPartition(token){
+ const chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+ const chunk=token.startsWith('A')?token.slice(1,2):token.slice(1,3);
+ return [...chunk].reduce((n,c)=>n*62+chars.indexOf(c),0);
+}
+async function appleAlbumCall(host,token,operation,body){
+ const options={method:'POST',headers:{'Content-Type':'text/plain','User-Agent':'Photos/5.0 (Macintosh; OS X 10.15.4) AppleWebKit/605.1.15'},body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(15000)};
+ let response=await fetch('https://'+host+'/'+token+'/sharedstreams/'+operation,options);
+ if(response.status===330){
+  const payload=await response.json().catch(()=>({}));
+  const nextHost=payload['X-Apple-MMe-Host'];
+  if(typeof nextHost!=='string'||!/^p\d{1,4}-sharedstreams\.icloud\.com$/.test(nextHost))throw Error('Unexpected Apple album redirect');
+  host=nextHost;
+  response=await fetch('https://'+host+'/'+token+'/sharedstreams/'+operation,options);
+ }
+ if(!response.ok)throw Error('Apple Shared Albums returned HTTP '+response.status);
+ return {host,data:await response.json()};
+}
+app.get('/photos/icloud',async(req,res)=>{
+ const token=String(req.query.album||'');
+ if(!albumIdPattern.test(token))return res.status(400).json({error:'Enter a valid iCloud public Shared Album link'});
+ const cached=albumCache.get(token);
+ if(cached&&cached.expires>Date.now())return res.json(cached.value);
+ try{
+  const partition=appleAlbumPartition(token);
+  if(!Number.isSafeInteger(partition)||partition<0||partition>3843)throw Error('Invalid album identifier');
+  let host='p'+String(partition).padStart(2,'0')+'-sharedstreams.icloud.com';
+  const stream=await appleAlbumCall(host,token,'webstream',{streamCtag:null});
+  host=stream.host;
+  const photos=(Array.isArray(stream.data?.photos)?stream.data.photos:[]).filter(p=>p&&p.mediaAssetType!=='video'&&typeof p.photoGuid==='string').slice(0,240);
+  if(!photos.length)return res.json({name:String(stream.data?.streamName||'iCloud Photos').slice(0,90),photos:[]});
+  const items={};
+  for(let i=0;i<photos.length;i+=60){
+   const out=await appleAlbumCall(host,token,'webasseturls',{photoGuids:photos.slice(i,i+60).map(p=>p.photoGuid)});
+   host=out.host;
+   Object.assign(items,out.data?.items||{});
+  }
+  const result=[];
+  for(const photo of photos){
+   const derivatives=Object.values(photo.derivatives||{}).filter(d=>d&&d.checksum).sort((a,b)=>(Number(a.width)||0)-(Number(b.width)||0));
+   const derivative=derivatives.find(d=>Number(d.width)>=960)||derivatives.at(-1);
+   const asset=derivative&&items[derivative.checksum];
+   if(!asset||typeof asset.url_location!=='string'||typeof asset.url_path!=='string')continue;
+   const cdn=asset.url_location;
+   if(!/^[a-z0-9.-]+\.icloud-content\.com$/i.test(cdn)||!asset.url_path.startsWith('/'))continue;
+   result.push({url:'https://'+cdn+asset.url_path,caption:String(photo.caption||'').slice(0,160)});
+  }
+  const value={name:String(stream.data.streamName||'iCloud Photos').slice(0,90),photos:result};
+  albumCache.set(token,{expires:Date.now()+30*60*1000,value});
+  if(albumCache.size>30)albumCache.delete(albumCache.keys().next().value);
+  res.json(value);
+ }catch(error){
+  console.error('Public iCloud album lookup failed:',error.message);
+  res.status(502).json({error:'Could not load this public iCloud album. Check Public Website sharing and the link, or retry later.'});
+ }
+});
+
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(port,'0.0.0.0',()=>console.log('Calendar Connect listening on',port,'configured:',ready()));
