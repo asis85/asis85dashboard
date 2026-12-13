@@ -1,11 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','NFL','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
 let token='',weather=null,remote={},tab='General',seq=0;
+let weatherSlide=0,weatherSlideChangedAt=Date.now();
 let layoutEditing=false,layoutDrag=null,layoutResize=null;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let calendarLastSuccessful=0,calendarStale=false;
@@ -52,7 +53,7 @@ document.addEventListener('error',event=>{
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes',
- 'photoAlbum','photoInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
+ 'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -861,12 +862,30 @@ function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Goo
  const c=$('countdown');if(c){const diff=new Date(c.dataset.date+'T00:00:00')-d;c.textContent=!Number.isFinite(diff)?'Date unavailable':diff<=0?'Departure day / past':Math.floor(diff/86400000)+'d '+Math.floor(diff/3600000)%24+'h '+Math.floor(diff/60000)%60+'m'}}
 const ico=c=>c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<50?'🌫️':c<70?'🌧️':c<80?'❄️':c<85?'🌦️':c<90?'🌨️':'⛈️';
 function weatherHTML(){
- const {current:c,daily:d}=weather;
+ const {current:c,daily:d,hourly:h}=weather;
  const days=(d.time||[]).slice(0,7);
  const fmtTime=iso=>iso?new Date(iso).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'—';
  const chance=d.precipitation_probability_max?.[0];
  const rain=chance!=null&&Number.isFinite(Number(chance))?Math.round(Number(chance))+'%':'—';
  const currentSummary=weatherDescription(c.weather_code);
+ const validNumber=(x)=>x!==null&&x!==undefined&&Number.isFinite(Number(x));
+ const numText=(x,suffix='')=>validNumber(x)?Math.round(Number(x))+suffix:'—';
+ const weekly='<div class="forecast-grid" aria-label="Seven day weather forecast">'+days.map((t,i)=>
+  '<div class="forecast-day"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
+  '</small><span class="forecast-symbol" aria-hidden="true">'+ico(d.weather_code[i])+'</span><span class="forecast-high">'+numText(d.temperature_2m_max?.[i],'°')+'</span><span class="forecast-low">'+numText(d.temperature_2m_min?.[i],'°')+'</span><span class="forecast-rain">'+(validNumber(d.precipitation_probability_max?.[i])?numText(d.precipitation_probability_max[i],'% rain'):'')+'</span></div>'
+ ).join('')+'</div>';
+ // Open-Meteo's hourly timestamps are expressed in the forecast timezone,
+ // as is current.time. Compare local ISO strings directly, avoiding timezone shifts.
+ const nowKey=String(c.time||'').slice(0,13);
+ const hours=(h?.time||[]).map((time,i)=>({time,i})).filter(x=>x.time.slice(0,13)>=nowKey).slice(0,6);
+ const todayLabel=hours.some(x=>x.time.slice(0,10)!==String(c.time||'').slice(0,10))?'Next 6 hours':'Rest of today';
+ const hourly='<div class="today-forecast"><div class="today-summary"><div><strong>Today</strong><small>'+numText(d.temperature_2m_max?.[0],'°')+' high · '+numText(d.temperature_2m_min?.[0],'°')+' low</small></div><div><strong>'+rain+'</strong><small>Peak rain chance</small></div></div>'+
+  '<div class="hourly-heading">'+todayLabel+' · hourly outlook</div>'+
+  '<div class="hourly-grid">'+hours.map(({time,i})=>'<div class="hourly-slot"><small>'+esc(new Date(time).toLocaleTimeString(undefined,{hour:'numeric'}))+'</small><span class="forecast-symbol" aria-hidden="true">'+ico(h.weather_code?.[i]??0)+'</span><strong>'+numText(h.temperature_2m?.[i],'°')+'</strong><small class="hourly-rain">☔ '+numText(h.precipitation_probability?.[i],'%')+'</small></div>').join('')+'</div>'+
+  '<div class="hourly-wind">Wind: '+numText(h?.wind_speed_10m?.[hours[0]?.i],s.unit==='F'?' mph':' km/h')+' · Forecast updated automatically</div></div>';
+ const enabled=String(s.weatherRotateInterval??'20')!=='0';
+ const canToday=hours.length>0;
+ const slide=enabled&&canToday?weatherSlide%2:0;
  return '<small>'+esc(s.place.name)+'</small>'+
  '<div class="big">'+ico(c.weather_code)+' '+Math.round(c.temperature_2m)+'°'+s.unit+'</div>'+
  '<p>Feels like '+Math.round(c.apparent_temperature)+'° · Humidity '+c.relative_humidity_2m+'%</p>'+
@@ -874,11 +893,33 @@ function weatherHTML(){
  '<div class="weather-insights"><div><span>☔</span><small>Rain chance</small><strong>'+rain+'</strong></div>'+
  '<div><span>🌅</span><small>Sunrise</small><strong>'+esc(fmtTime(d.sunrise?.[0]))+'</strong></div>'+
  '<div><span>🌇</span><small>Sunset</small><strong>'+esc(fmtTime(d.sunset?.[0]))+'</strong></div></div>'+
- '<div class="forecast-grid" aria-label="Seven day weather forecast">'+days.map((t,i)=>
- '<div class="forecast-day"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
- '</small><span class="forecast-symbol" aria-hidden="true">'+ico(d.weather_code[i])+'</span><span class="forecast-high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="forecast-low">'+Math.round(d.temperature_2m_min[i])+'°</span><span class="forecast-rain">'+(d.precipitation_probability_max?.[i]!=null&&Number.isFinite(Number(d.precipitation_probability_max[i]))?Math.round(Number(d.precipitation_probability_max[i]))+'% rain':'')+'</span></div>'
- ).join('')+'</div>'+(!s.displayMode?'<p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>':weather.alert&&weather.alert!=='No active NWS alerts'?'<p class="status" role="status">'+esc(weather.alert)+'</p>':'');
+ '<div class="weather-switcher"><span class="weather-view-label">'+(slide===0?'7-DAY FORECAST':'TODAY’S FORECAST')+'</span>'+
+ (enabled&&canToday?'<div class="weather-switch-actions"><button type="button" class="weather-dot '+(slide===0?'active':'')+'" data-weather-view="0" aria-label="Show 7-day forecast" aria-pressed="'+(slide===0)+'"></button><button type="button" class="weather-dot '+(slide===1?'active':'')+'" data-weather-view="1" aria-label="Show today’s forecast" aria-pressed="'+(slide===1)+'"></button></div>':'')+'</div>'+
+ '<div class="weather-panes"><div class="weather-pane '+(slide===0?'active':'')+'" data-weather-pane="0" aria-hidden="'+(slide!==0)+'">'+weekly+'</div>'+
+ '<div class="weather-pane '+(slide===1?'active':'')+'" data-weather-pane="1" aria-hidden="'+(slide!==1)+'">'+hourly+'</div></div>'+
+ (!s.displayMode?'<p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>':weather.alert&&weather.alert!=='No active NWS alerts'?'<p class="status" role="status">'+esc(weather.alert)+'</p>':'');
 }
+function changeWeatherSlide(value){
+ if(!weather)return;
+ if(String(s.weatherRotateInterval??'20')==='0')value=0;
+ weatherSlide=value===1?1:0;
+ weatherSlideChangedAt=Date.now();
+ const card=Array.from($('grid')?.children||[]).find(c=>c.dataset.widget==='Weather');
+ if(!card)return;
+ for(const pane of card.querySelectorAll('[data-weather-pane]')){
+  const active=Number(pane.dataset.weatherPane)===weatherSlide;
+  pane.classList.toggle('active',active);
+  pane.setAttribute('aria-hidden',String(!active));
+ }
+ for(const dot of card.querySelectorAll('[data-weather-view]')){
+  const active=Number(dot.dataset.weatherView)===weatherSlide;
+  dot.classList.toggle('active',active);
+  dot.setAttribute('aria-pressed',String(active));
+ }
+ const label=card.querySelector('.weather-view-label');
+ if(label)label.textContent=weatherSlide===0?'7-DAY FORECAST':'TODAY’S FORECAST';
+}
+
 function weatherDescription(code){
  if(code===0)return 'Clear skies';
  if(code===1)return 'Mostly clear';
@@ -894,7 +935,7 @@ function weatherDescription(code){
  return 'Forecast conditions';
 }
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
-async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
+async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
 const tabs=['Dashboard Sync','General','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','NFL','Services','Widgets','Connections','Backup'];
 const field=(k,l,type='text')=>'<label>'+l+'</label><input data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'">';
@@ -904,7 +945,7 @@ $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(t===tab?'act
 const p=$('panel');
 if(tab==='Dashboard Sync')p.innerHTML=sharedSyncPanel();
 if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="fitScreen" '+(s.fitScreen?'checked':'')+'> Fit dashboard to one screen (no scrolling)</label><p class="status">Automatically resizes the entire dashboard to fit the display. Very small displays or many tiles will make text smaller. Edit Layout temporarily turns fitting off.</p></div>'+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
-if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div>';
+if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+select('weatherRotateInterval','Alternate Today and 7-day forecast every',[['0','Off — show 7-day forecast'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div><p class="status">The weather tile changes views without refreshing the dashboard. This setting synchronizes to paired TVs.</p>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
 let top='<div class="entry"><label><input type="checkbox" data-key="midnightAsAllDay" '+(s.midnightAsAllDay!==false?'checked':'')+'> Show midnight calendar entries as “All day”</label><p class="status">Useful for imported cruise itineraries. Turn off if you have genuine 12:00 AM appointments. Events marked all-day by the provider always display as all-day.</p></div>'+
@@ -970,7 +1011,7 @@ if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;panel()}};
 $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
-if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='nflTeam'){nflData=null;refreshNFL()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
+if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='weatherRotateInterval'){weatherSlide=0;weatherSlideChangedAt=Date.now()}render();if(k==='nflTeam'){nflData=null;refreshNFL()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
 if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.sizeWidget){if(syncRole==='display')return;setTileSize(t.dataset.sizeWidget,t.value)}
@@ -1018,6 +1059,8 @@ if(t.dataset.calendarProvider&&t.files[0]){
 if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());s={...defaults,...x};if(!Array.isArray(s.widgets)||!Array.isArray(s.hidden)||!Array.isArray(s.events)||!Number.isFinite(s.place?.lat))throw Error();s.widgets=names.filter(n=>s.widgets.includes(n)).sort((a,b)=>x.widgets.indexOf(a)-x.widgets.indexOf(b));token='';remote={};save();render();panel();refreshWeather()}catch{$('saved').textContent='Invalid backup'}}
 };
 $('grid').addEventListener('click',e=>{
+ const weatherButton=e.target.closest('[data-weather-view]');
+ if(weatherButton){e.preventDefault();changeWeatherSlide(Number(weatherButton.dataset.weatherView));return}
  const button=e.target.closest('[data-stock-step]');
  if(button){e.preventDefault();rotateStockSlides(Number(button.dataset.stockStep)||1)}
 });
@@ -1226,6 +1269,10 @@ render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSy
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
 if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+setInterval(()=>{
+ const ms=Number(s.weatherRotateInterval??'20')*1000;
+ if(ms>0&&weather?.hourly?.time?.length&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);
+},1000);
 setInterval(()=>{
  const interval=Math.max(10,Number(s.stockRotateInterval)||20)*1000;
  if(!document.hidden&&marketData?.quotes?.length>Math.max(1,Math.min(2,Number(s.stockDisplayCount)||2))&&Date.now()-stockLastRotation>=interval)rotateStockSlides();
