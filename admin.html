@@ -47,8 +47,13 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 #dashboardTarget{font-weight:720;color:var(--text);border:1px solid #328dc0;background:#0a2036}
 #targetDescription{margin-top:9px;min-height:30px}
 #resetTarget{color:#b9e5ff;border-color:#377cac}
+.tv-layout-options{grid-column:1/-1;margin-top:12px;padding:13px 14px;border:1px solid #315371;border-radius:12px;background:#0e233a}
+.tv-layout-options>label{margin-top:2px;font-weight:750;color:var(--text)}
+.tv-layout-options .device-actions{margin-top:12px}
+.tv-layout-options .device-actions label{display:flex;align-items:center;margin:3px 10px 3px 0}
+.tv-layout-options select{max-width:480px}
 </style></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.6</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.8</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use the same password as your existing Digitaloxide Calendar Connect. Your dashboard and iCloud connections remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="appView" hidden>
