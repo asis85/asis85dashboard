@@ -1,0 +1,21 @@
+# Digitaloxide Home Dashboard v1.0
+
+Static dashboard for GitHub Pages. Upload all files in this directory to a repository root, then Settings → Pages → Deploy from a branch → main / root. Open the published HTTPS URL. No build step. For local testing run `python3 -m http.server 8000` in this directory.
+
+## Included
+Local clock, ZIP/city weather search (US ZIP via Zippopotam.us), Open-Meteo forecast, US NWS alerts, original full weather/radar and clock pages, settings, widget visibility/order, fullscreen, manual night dimming, local backups, basic ICS file import, manual voyage countdown and energy estimate, service shortcuts, optional read-only connector feed. Settings are browser-local. PWA shell caching is included; installation depends on browser support. Live data needs internet. Weather detail page has its own preferences; selecting a location in the dashboard also updates its saved location. Weather APIs have their own usage terms.
+
+## Optional Digitaloxide Connect contract (not deployed)
+Configure an HTTPS endpoint and a short-lived read-only bearer token in Connections. Token stays in memory and must be reentered after reload. The endpoint should return JSON with optional fields:
+
+```json
+{"voyage":{"name":"Example voyage","startDate":"2027-11-01","ship":"Norwegian Aqua","port":"Port Canaveral"},"events":[{"title":"Example event","date":"2027-11-01T09:00:00-08:00"}],"music":{"title":"Example song","artist":"Example artist","device":"Living room","state":"playing","artwork":"https://example.com/art.jpg"},"energy":{"percent":80,"load":300,"solar":100,"capacity":5}}
+```
+
+This is a proposed contract, not a live service. Backend should authenticate every request, use exact allowed GitHub Pages origin for CORS (including OPTIONS and Authorization header), return Cache-Control: no-store, rate limit, and store upstream secrets server-side. Never publish credentials in GitHub. Use separate per-user scoped revocable tokens. Avoid exposing private feeds publicly. Calendar connector should expand recurrence and normalize timezone-aware timestamps. Apple Music can use a compatible Home Assistant or Mac playback source; MusicKit playback and controls are not implemented. Apple account-wide live playback is not available through the standard catalog API.
+
+## MyVoyageBoard integration proposal
+Add a separate authenticated read-only endpoint (e.g. /api/dashboard-feed.php) to MyVoyageBoard after reviewing its current code. Select the earliest upcoming booked voyage belonging to the token owner, excluding hidden/cancelled/completed records according to explicit user settings. Do not treat dream voyages as booked. Return only approved name, startDate, ship, departure port, and optionally ship photo/itinerary in a future schema. No payments, documents, cabin, booking number or credentials. Issue/revoke tokens from Account Settings → Connected Apps; store token hashes and scopes server-side. The optional connector can relay this response as the `voyage` property. No production changes are included. Countdown uses device-local midnight on departure date, not exact sailing time.
+
+## Limitations
+Basic ICS import skips recurring events and treats non-UTC dates as local; no live iCloud/Google/Outlook connection is included. No live Apple Music, Apple TV, EcoFlow, Immich, Mealie or server monitoring backend is included. Widget ordering uses arrows, not drag/resize. No cloud sync or photo slideshow yet. Manual energy estimates omit losses and assume steady net load. Settings backups include imported event titles and manual voyage information; keep private. Original weather page loads third-party radar only on request. No actual private account credentials or production API were tested.
