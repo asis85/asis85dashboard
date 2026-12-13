@@ -303,4 +303,14 @@ body.fit-screen-active #greeting{margin-top:10px!important}
 .sparkline-neutral{stroke:var(--accent)}
 .card[data-tile-size="small"] .stock-sparkline{height:27px}
 body.display-only .nfl-update-time{display:none}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.4 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* One shared configuration, many display devices */
+.layout-actions .sync-state{margin-right:auto;font-size:12px;border:1px solid var(--line);color:var(--muted);background:var(--card2);white-space:nowrap}
+.layout-actions .sync-state:hover{border-color:var(--accent);color:var(--accent)}
+.sync-summary{display:flex;flex-direction:column;gap:6px;margin:18px 0;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}
+.sync-summary strong{color:var(--accent);font-size:15px}
+.sync-summary small{font-size:12px;overflow-wrap:anywhere}
+#panel:has(.sync-summary) button{margin:4px 5px 5px 0}
+#displayPairKey{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media(max-width:720px){.layout-actions{flex-wrap:wrap}.layout-actions .sync-state{flex:1 1 100%}}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.5 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
