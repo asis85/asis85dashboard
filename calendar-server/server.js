@@ -426,10 +426,11 @@ app.get('/public/nfl',async(req,res)=>{
  const old=fresh(nflCache,'team:'+team,60000);
  if(old)return res.json(old);
  try{
-  const [teamResult,scheduleResult,standingsResult]=await Promise.allSettled([
+  const [teamResult,scheduleResult,standingsResult,scoreboardResult]=await Promise.allSettled([
    publicJSON(espnRoot+'teams/'+encodeURIComponent(team)),
    publicJSON(espnRoot+'teams/'+encodeURIComponent(team)+'/schedule'),
-   publicJSON('https://site.api.espn.com/apis/v2/sports/football/nfl/standings')
+   publicJSON('https://site.api.espn.com/apis/v2/sports/football/nfl/standings'),
+   publicJSON(espnRoot+'scoreboard?limit=100')
   ]);
   if(teamResult.status!=='fulfilled')throw Error('Team profile unavailable');
   const tm=teamResult.value.team||{};
@@ -439,9 +440,10 @@ app.get('/public/nfl',async(req,res)=>{
   const summary=overall.summary||([stat('wins'),stat('losses'),stat('ties')].every(Number.isFinite)?[stat('wins'),stat('losses'),stat('ties')].join('-'):'Record unavailable');
   const events=scheduleResult.status==='fulfilled'?(scheduleResult.value.events||[]):[];
   const games=events.map(e=>espnMatch(e,team)).filter(Boolean).sort((a,b)=>new Date(a.date)-new Date(b.date));
-  const now=Date.now(),live=games.find(g=>g.status.state==='live');
-  const next=games.find(g=>g.status.state==='scheduled'&&new Date(g.date).getTime()>=now-12*3600000);
-  const last=[...games].reverse().find(g=>g.status.state==='final');
+  const scoreboardGames=scoreboardResult.status==='fulfilled'?(scoreboardResult.value.events||[]).map(e=>espnMatch(e,team)).filter(Boolean):[];
+  const now=Date.now(),live=scoreboardGames.find(g=>g.status.state==='live')||games.find(g=>g.status.state==='live');
+  const next=[...scoreboardGames,...games].filter(g=>g.status.state==='scheduled'&&new Date(g.date).getTime()>=now-12*3600000).sort((a,b)=>new Date(a.date)-new Date(b.date))[0];
+  const last=[...scoreboardGames,...games].filter(g=>g.status.state==='final').sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
   let division='',divisionRank=null,conferenceRank=null;
   if(standingsResult.status==='fulfilled'){
    const root=standingsResult.value;
