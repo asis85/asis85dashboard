@@ -96,12 +96,13 @@ function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Goo
 const ico=c=>c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<50?'🌫️':c<70?'🌧️':c<80?'❄️':c<85?'🌦️':c<90?'🌨️':'⛈️';
 function weatherHTML(){
  const {current:c,daily:d}=weather;
+ const days=(d.time||[]).slice(0,7);
  return '<small>'+esc(s.place.name)+'</small>'+
  '<div class="big">'+ico(c.weather_code)+' '+Math.round(c.temperature_2m)+'°'+s.unit+'</div>'+
  '<p>Feels like '+Math.round(c.apparent_temperature)+'° · Humidity '+c.relative_humidity_2m+'%</p>'+
- '<div class="strip" aria-label="Seven day forecast">'+d.time.map((t,i)=>
- '<div class="tile"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
- '</small><b>'+ico(d.weather_code[i])+'</b><span class="high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="low">'+Math.round(d.temperature_2m_min[i])+'°</span></div>'
+ '<div class="forecast-grid" aria-label="Seven day weather forecast">'+days.map((t,i)=>
+ '<div class="forecast-day"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
+ '</small><span class="forecast-symbol" aria-hidden="true">'+ico(d.weather_code[i])+'</span><span class="forecast-high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="forecast-low">'+Math.round(d.temperature_2m_min[i])+'°</span></div>'
  ).join('')+'</div><p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>';
 }
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
