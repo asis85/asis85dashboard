@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#081528"><title>Digitaloxide — Remote Display Manager</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--card:#101f32;--card2:#162941;--text:#edf6ff;--muted:#a2b7d1;--line:#294460;--accent:#38bdf8;--green:#3bd69b}
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at top right,#1a4875a8,transparent 55%),var(--bg);color:var(--text);margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{max-width:1190px;padding:25px clamp(17px,3vw,38px) 55px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:22px}
+h1{font-size:clamp(25px,3vw,34px);line-height:1.15;margin:0;letter-spacing:.3px}h1 span{color:var(--accent)}
+h2{font-size:22px;margin:0 0 10px}h3{font-size:17px;margin:0 0 9px}
+p{margin:4px 0 12px;color:var(--muted)}
+small,.muted{color:var(--muted)}
+a{color:var(--accent)}header a{text-decoration:none;font-weight:650}
+button,input,select,textarea{font:inherit;background:var(--card2);color:var(--text);border:1px solid var(--line);padding:10px 13px;border-radius:10px}
+button{cursor:pointer;font-weight:650}button:hover{border-color:var(--accent)}button.primary{background:#075ba9;color:white;border-color:#1697d2}
+button.danger{border-color:#a95259;color:#ffc4c4}button:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{width:100%;min-width:0}input[type=checkbox]{width:auto;accent-color:var(--accent)}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px;margin-top:22px}
+.card{grid-column:span 6;background:linear-gradient(145deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:19px;padding:22px;min-width:0}
+.card.full{grid-column:span 12}
+.subtle{font-size:12px;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0 8px}
+.pill{border:1px solid #3c5672;border-radius:100px;padding:4px 10px;font-size:12px;color:var(--muted);display:inline-flex;gap:5px;align-items:center}
+.pill.online{color:var(--green);border-color:#3bd69b6b}
+.device{padding:16px;margin:12px 0;border:1px solid var(--line);background:#0a1729;border-radius:14px}
+.device .device-actions{display:flex;gap:8px;flex-wrap:wrap}
+.device .device-actions label{margin:0;display:flex;align-items:center;gap:6px}
+.device .device-actions input{width:auto}
+.device .device-actions button{padding:8px 11px;font-size:12px}
+.device-name{font-weight:700;font-size:16px}
+.tv-icon{font-size:24px}
+#message{margin:15px 0;padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:45px}
+#message:empty{display:none}
+#loginView{max-width:460px;margin:70px auto 0}
+#appView[hidden],#loginView[hidden],[hidden]{display:none!important}
+label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
+.widget-item{display:grid;grid-template-columns:minmax(0,1fr) 98px 55px 55px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.widget-item label{display:flex;align-items:center;gap:7px;margin:0;overflow-wrap:anywhere}
+.widget-item select,.widget-item button{padding:6px;font-size:12px}
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.section-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0}
+.section-tabs button.active{background:#075ba9;color:#fff;border-color:#188bd1}
+#pairCode{max-width:180px;font-size:28px;letter-spacing:5px;font-variant-numeric:tabular-nums;text-align:center}
+.flash{color:#f6ca87}
+@media(max-width:750px){.card{grid-column:span 12;padding:17px}.field-grid{grid-template-columns:1fr}.widget-item{grid-template-columns:minmax(0,1fr) 80px 35px 35px}.widget-item button{padding:6px 0}}
+</style></head><body><main>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use the same password as your existing Digitaloxide Calendar Connect. Your dashboard and iCloud connections remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
+<div id="message" role="status" aria-live="polite"></div>
+<section id="appView" hidden>
+<div class="row"><div><h2>Remote Display Manager</h2><p>Configure the master dashboard and all connected TVs from one place.</p></div><span class="pill online" id="adminState">Authenticated</span></div>
+<div class="grid">
+<section class="card full"><div class="row"><div><h2>Connected displays</h2><p>Online status updates when the TV is running the dashboard.</p></div><button id="refreshDevices">Refresh</button></div><div id="devices"></div></section>
+<section class="card"><h2>Pair a TV</h2><p>On the TV, open <strong>dashboard.digitaloxide.online/?pair=1</strong>. Enter its temporary six-digit code here to approve it.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><div class="actions"><button class="primary">Approve TV</button></div></form></section>
+<section class="card"><h2>Shared dashboard</h2><p>Every paired display inherits the same widget layout, weather location, stocks, NFL team and photo settings.</p><p id="revision">Loading settings…</p><div class="actions"><button id="reloadSettings">Reload from server</button><button class="primary" id="saveSettings">Save changes to all screens</button></div><p class="subtle">Updates reach active TVs automatically, without navigating or refreshing the dashboard.</p></section>
+<section class="card full"><div class="row"><h2>Dashboard settings</h2><span class="pill" id="pendingState">No edits</span></div>
+<nav class="section-tabs" id="editTabs"><button data-tab="widgets" class="active">Widgets & layout</button><button data-tab="stocks">Stocks</button><button data-tab="nfl">NFL</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
+<div id="editor"></div></section>
+</div></section></main><script src="/admin.js"></script></body></html>
