@@ -399,7 +399,7 @@ body.display-only .sports-tabs button{pointer-events:none}
 
 /* Digitaloxide Smart Experience: subtle, optional environment-responsive lighting. */
 body.experience-living{isolation:isolate}
-body.experience-living:before{content:"";position:fixed;inset:-15%;z-index:-1;pointer-events:none;opacity:.55;filter:blur(20px);
+body.experience-living:before{content:"";position:fixed;inset:-15%;z-index:-1;pointer-events:none;opacity:.55;
  background:radial-gradient(ellipse at 18% 10%,#377bc877,transparent 52%),
  radial-gradient(ellipse at 90% 85%,#077a9f4d,transparent 50%);
  animation:experience-drift 38s ease-in-out infinite alternate;transition:background 1.8s}
@@ -413,6 +413,7 @@ body.experience-living[data-sky="snow"]:before{background:radial-gradient(ellips
 body.experience-living.light:before{opacity:.25}
 @keyframes experience-drift{from{transform:translate3d(-1.5%,0,0) scale(1)}to{transform:translate3d(2%,1%,0) scale(1.05)}}
 body.experience-reduced:before{animation:none!important;transition:none!important}
+body.experience-reduced .experience-dialog{animation:none!important;transition:none!important}
 .experience-overlay[hidden]{display:none!important}
 .experience-overlay{position:fixed;inset:0;z-index:8000;display:grid;place-items:center;padding:clamp(15px,4vw,55px);background:linear-gradient(145deg,#041021f5,#0b2140f6 56%,#061222fb);color:#eef6ff;overflow-y:auto}
 .experience-dialog{width:min(1100px,100%);text-align:center;display:flex;align-items:center;flex-direction:column;gap:18px;animation:experience-enter .65s ease-out both}
