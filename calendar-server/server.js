@@ -467,6 +467,44 @@ app.get('/public/nfl/teams',async(_req,res)=>{
   const result={teams};putCache(nflCache,'teams',result);res.json(result);
  }catch(e){console.warn('ESPN team list unavailable; using NFL team names:',e.message);res.json({teams:nflTeamFallback,stale:true})}
 });
+// Live NFL game details for browser and native TV clients.
+// Mirrors ESPN's *reported* clock, never guesses elapsed game seconds.
+const nflLiveCache=new Map();
+app.get('/public/nfl/live',async(req,res)=>{
+ const eventId=String(req.query.eventId||'');
+ if(!/^\d{1,15}$/.test(eventId))return res.status(400).json({error:'A valid NFL event ID is required'});
+ const cached=nflLiveCache.get(eventId);
+ if(cached&&Date.now()-cached.saved<12000)return res.json(cached.value);
+ try{
+  const summary=await publicJSON(espnRoot+'summary?event='+encodeURIComponent(eventId),12000);
+  const competition=summary?.header?.competitions?.[0]||{};
+  const currentDrive=summary?.drives?.current||{};
+  const lastDrive=(summary?.drives?.previous||[]).slice(-1)[0]||{};
+  const plays=currentDrive.plays||lastDrive.plays||[];
+  const lastPlay=plays[plays.length-1]||{};
+  const situation=competition.situation||summary?.situation||{};
+  const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
+  const state=String(raw.type?.state||'pre');
+  const live=state==='in';
+  const value={
+   eventId,live,updatedAt:Date.now(),
+   period:Number(raw.period)||0,
+   clock:live?String(raw.displayClock||'').slice(0,16):'',
+   downDistance:live?String(situation.downDistanceText||situation.shortDownDistanceText||lastPlay?.text?.match(/(?:1st|2nd|3rd|4th) (?:and|&amp;) [0-9]+(?: at [A-Z]+ [0-9]+)?/i)?.[0]||'').replace(/&amp;/g,'&').slice(0,85):'',
+   possession:live?String(situation.possession||'').slice(0,60):'',
+   lastPlay:live?String(lastPlay.text||situation.lastPlay?.text||'').slice(0,320):'',
+   playId:live?String(lastPlay.id||'').slice(0,30):'',
+   source:'ESPN game summary'
+  };
+  nflLiveCache.set(eventId,{saved:Date.now(),value});
+  if(nflLiveCache.size>40)nflLiveCache.delete(nflLiveCache.keys().next().value);
+  res.json(value);
+ }catch(error){
+  console.warn('NFL live detail unavailable:',error.message);
+  if(cached)return res.json({...cached.value,stale:true});
+  res.status(502).json({error:'Live play details temporarily unavailable'});
+ }
+});
 app.get('/public/nfl',async(req,res)=>{
  let team=String(req.query.team||'SEA').toUpperCase();
  team=teamAliases[team]||team;
