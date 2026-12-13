@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','NFL','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,nflTeam:'SEA',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
@@ -20,6 +20,7 @@ try{
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 let marketData=null,marketError='',nflData=null,nflError='',nflTeams=[];
+let stockSlideIndex=0,stockLastRotation=Date.now();
 let nflLastUpdate=0,marketLastUpdate=0;
 // Ship photos are hosted by MyVoyageBoard; no photo URL is stored in the voyage record.
 const shipSlug=name=>String(name||'').trim().toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90);
@@ -52,7 +53,7 @@ document.addEventListener('error',event=>{
 const sharedFields=[
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes',
  'photoAlbum','photoInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
- 'stockSymbols','showStockCharts','nflTeam','services','events',
+ 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
@@ -93,7 +94,7 @@ async function syncRequest(route,options={}){
 }
 function applySharedSettings(config,version,updatedAt){
  if(!config||typeof config!=='object'||Array.isArray(config))return;
- const previous={photoAlbum:s.photoAlbum,stockSymbols:s.stockSymbols,nflTeam:s.nflTeam,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
+ const previous={photoAlbum:s.photoAlbum,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
  const before=JSON.stringify(sharedSnapshot());
  syncApplying=true;
  try{
@@ -108,7 +109,8 @@ function applySharedSettings(config,version,updatedAt){
  if(before!==JSON.stringify(sharedSnapshot())){
   render();
   if(previous.photoAlbum!==s.photoAlbum){photoData=null;refreshPhotos()}
-  if(previous.stockSymbols!==s.stockSymbols){marketData=null;refreshStocks()}
+  if(previous.stockSymbols!==s.stockSymbols){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
+  if(previous.stockDisplayCount!==s.stockDisplayCount||previous.stockRotateInterval!==s.stockRotateInterval){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}
   if(previous.nflTeam!==s.nflTeam){nflData=null;refreshNFL()}
   if(previous.zip!==s.zip||previous.unit!==s.unit||previous.place!==JSON.stringify(s.place))refreshWeather();
  }
@@ -389,14 +391,23 @@ if(n==='Birthdays & Holidays')return birthdayHolidaysHTML();
 if(n==='Stocks'){
  const quotes=marketData?.quotes||[];
  if(!quotes.length)return '<p class="status">'+esc(marketError||'Loading market quotes…')+'</p><p class="status">Choose up to eight ticker symbols in Settings → Stocks.</p>';
- return '<div class="stock-list">'+quotes.map(q=>{
-  if(q.price==null)return '<div class="stock-line"><strong>'+esc(q.symbol)+'</strong><span class="status">'+esc(q.error||'Unavailable')+'</span></div>';
+ const count=Math.max(1,Math.min(2,Number(s.stockDisplayCount)||2));
+ const visible=Array.from({length:Math.min(count,quotes.length)},(_,i)=>quotes[(stockSlideIndex+i)%quotes.length]);
+ const footer=quotes.length>count?'<div class="stock-rotation"><span>Showing '+(stockSlideIndex%quotes.length+1)+'–'+((stockSlideIndex+visible.length-1)%quotes.length+1)+' of '+quotes.length+'</span><div class="stock-rotation-actions"><button type="button" data-stock-step="-1" title="Previous stocks" aria-label="Previous stocks">‹</button><button type="button" data-stock-step="1" title="Next stocks" aria-label="Next stocks">›</button></div></div>':'';
+ return '<div class="stock-list">'+visible.map(q=>{
+  if(q.price==null)return '<div class="stock-entry"><div class="stock-line"><strong>'+esc(q.symbol)+'</strong><span class="status">'+esc(q.error||'Unavailable')+'</span></div></div>';
   const delta=q.previous?100*(q.price-q.previous)/q.previous:null,trend=delta===null?'neutral':delta>=0?'up':'down';
   const digits=q.price>=100?2:3,state=String(q.state||'UNKNOWN').toUpperCase();
   const marketLabel=state==='REGULAR'?'Market open':state==='PRE'?'Pre-market':state==='POST'?'After hours':state==='CLOSED'?'Market closed':q.marketTime?'Last quote':'Status unavailable';
-  return '<div class="stock-entry"><div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(q.currency==='USD'?'$':'')+q.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits})+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'%')+'</small></div></div><div class="stock-market-row"><small class="market-status'+(state==='REGULAR'?' market-open':'')+'">'+esc(marketLabel)+'</small><small>'+esc(q.stale?'Saved quote':q.chartDay?'Last trading session':'May be delayed')+'</small></div>'+
+  const opening=Number(q.openPrice);
+  const hasOpening=q.openPrice!=null&&Number.isFinite(opening)&&opening>0;
+  const changeFromOpen=hasOpening?(q.price-opening)/opening*100:null;
+  const formatPrice=v=>(q.currency==='USD'?'$':'')+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits});
+  const opened=hasOpening?'<div class="stock-open-row"><span>Session open <strong>'+esc(formatPrice(opening))+'</strong></span><span class="stock-'+(changeFromOpen>=0?'up':'down')+'">'+(changeFromOpen>=0?'+':'')+changeFromOpen.toFixed(2)+'% from open</span></div>':'<div class="stock-open-row"><span>Session opening price unavailable</span></div>';
+  return '<div class="stock-entry"><div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(formatPrice(q.price))+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'% vs previous close')+'</small></div></div>'+opened+
+  '<div class="stock-market-row"><small class="market-status'+(state==='REGULAR'?' market-open':'')+'">'+esc(marketLabel)+'</small><small>'+esc(q.stale?'Saved quote':q.chartDay?'Session '+q.chartDay:'Quote may be delayed')+'</small></div>'+
   (s.showStockCharts!==false?stockSparkline(q.chart,trend,q.symbol,q.chartDay):'')+'</div>';
- }).join('')+'</div><p class="status">'+esc(marketError||'Quotes may be delayed · Not for trading decisions')+'</p>';
+ }).join('')+'</div>'+footer+'<p class="status stock-disclaimer">'+esc(marketError||'Prices may be delayed · Not for trading decisions')+'</p>';
 }
 if(n==='NFL'){
  if(!nflData)return '<p class="status">'+esc(nflError||'Loading NFL team…')+'</p><p class="status">Choose a team in Settings → NFL.</p>';
@@ -533,6 +544,14 @@ function birthdayHolidaysHTML(){
  }).join('')+'<p class="status">Next 65 days · '+(s.showUSHolidays!==false?'U.S. federal holidays':'iCloud calendar events')+'</p>';
 }
 
+function rotateStockSlides(direction=1){
+ const total=marketData?.quotes?.length||0;
+ const count=Math.max(1,Math.min(2,Number(s.stockDisplayCount)||2));
+ if(total<=count)return;
+ stockSlideIndex=((stockSlideIndex+direction*count)%total+total)%total;
+ stockLastRotation=Date.now();
+ replaceWidgetOnly('Stocks');
+}
 function stockSparkline(values,trend,symbol,day){
  if(!Array.isArray(values))return '';
  const nums=values.map(Number).filter(Number.isFinite).slice(-45);
@@ -874,7 +893,7 @@ if(tab==='Home Energy'){
 }
 if(tab==='Birthdays & Holidays')p.innerHTML='<h3>Birthdays and holidays</h3><p class="status">Shows events from connected calendars when their title or calendar name contains Birthday or Anniversary, plus optional U.S. federal holidays. It never guesses birthdays.</p><label><input type="checkbox" data-key="showBirthdayEvents" '+(s.showBirthdayEvents!==false?'checked':'')+'> Show calendar birthdays and anniversaries</label><label><input type="checkbox" data-key="showUSHolidays" '+(s.showUSHolidays!==false?'checked':'')+'> Show U.S. federal holidays</label>';
 if(tab==='Photos')p.innerHTML='<h3>iCloud Shared Album</h3><p class="status">Paste a Shared Album Public Website URL. Both icloud.com/sharedalbum/#... and photos.icloud.com/shared/album/... links are accepted. No Apple password needed.</p>'+field('photoAlbum','iCloud Shared Album link','url')+select('photoInterval','Photo changes every',[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="photoRefresh">Load / refresh album</button></p><p class="status">'+esc(photoError|| (photoData?.photos?.length?photoData.photos.length+' photos loaded':'Photos rotate automatically when the tile is visible.'))+'</p><p class="status">Apple’s shared-album interface is unofficial and might change. Your album URL is stored only in this browser’s dashboard settings.</p>';
-if(tab==='Stocks')p.innerHTML='<h3>Stock watch tile</h3><p class="status">Choose up to eight tickers. Quotes may be delayed; the mini-chart shows the last regular trading session.</p>'+field('stockSymbols','Ticker symbols (e.g., AAPL,NCLH)')+'<label><input type="checkbox" data-key="showStockCharts" '+(s.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label><p><button id="refreshStocks">Refresh stock prices</button></p><p class="status">'+esc(marketError||'Refreshes every five minutes.')+'</p>';
+if(tab==='Stocks')p.innerHTML='<h3>Stock watch tile</h3><p class="status">Rotate through up to eight stocks. The opening price is the first available regular-session price, not the previous closing price. On weekends it shows the last trading session.</p>'+field('stockSymbols','Ticker symbols (e.g., AAPL,NCLH)')+select('stockDisplayCount','Stocks shown at once', [['1','One stock'],['2','Two stocks']])+select('stockRotateInterval','Rotate stocks every', [['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<label><input type="checkbox" data-key="showStockCharts" '+(s.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label><p><button id="refreshStocks">Refresh stock prices</button></p><p class="status">'+esc(marketError||'Stock prices refresh approximately every five minutes.')+'</p>';
 if(tab==='NFL')p.innerHTML='<h3>NFL team tracker</h3><p class="status">Choose a team. The tile automatically switches between kickoff countdown, live scoreboard and final score.</p><label>Favorite team</label><select data-key="nflTeam">'+(nflTeams.length?nflTeams.map(t=>'<option value="'+esc(t.code)+'" '+(s.nflTeam===t.code?'selected':'')+'>'+esc(t.name)+'</option>').join(''):'<option value="'+esc(s.nflTeam)+'">'+esc(s.nflTeam)+' (loading teams…)</option>')+'</select><p><button id="refreshNFL">Refresh NFL status</button></p><p class="status">'+esc(nflError||'Checks live games about every 60 seconds, otherwise every five minutes.')+'</p><p class="status">Data provider: '+esc(nflData?.source||'Not loaded')+(nflData?.partial?' · Partial data':'')+' · Last checked: '+(nflLastUpdate?new Date(nflLastUpdate).toLocaleTimeString():'Not yet checked')+'</p>';
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
 if(tab==='Widgets')p.innerHTML='<p class="status">Use Edit Layout on the dashboard to drag and resize cards. You can also change their order and size here.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+esc(n)+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+esc(n)+'</label><select aria-label="Size for '+esc(n)+'" data-size-widget="'+esc(n)+'" class="widget-size-picker">'+Object.keys(tileWidths).map(size=>'<option value="'+size+'" '+(tileSize(n)===size?'selected':'')+'>'+sizeLabels[size]+'</option>').join('')+'</select><div><button type="button" aria-label="Move '+esc(n)+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+esc(n)+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
@@ -885,7 +904,8 @@ if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;panel()}};
 $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
-if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='nflTeam'){nflData=null;refreshNFL()}if(k==='stockSymbols'){marketData=null;refreshStocks()}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
+if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='nflTeam'){nflData=null;refreshNFL()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
+if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.sizeWidget){if(syncRole==='display')return;setTileSize(t.dataset.sizeWidget,t.value)}
 if(t.dataset.calendarProvider&&t.files[0]){
@@ -931,6 +951,10 @@ if(t.dataset.calendarProvider&&t.files[0]){
 }
 if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());s={...defaults,...x};if(!Array.isArray(s.widgets)||!Array.isArray(s.hidden)||!Array.isArray(s.events)||!Number.isFinite(s.place?.lat))throw Error();s.widgets=names.filter(n=>s.widgets.includes(n)).sort((a,b)=>x.widgets.indexOf(a)-x.widgets.indexOf(b));token='';remote={};save();render();panel();refreshWeather()}catch{$('saved').textContent='Invalid backup'}}
 };
+$('grid').addEventListener('click',e=>{
+ const button=e.target.closest('[data-stock-step]');
+ if(button){e.preventDefault();rotateStockSlides(Number(button.dataset.stockStep)||1)}
+});
 $('panel').onclick=async e=>{
 const t=e.target;
 if(t.id==='syncRefresh'){await refreshSharedSync();return}
@@ -1131,5 +1155,9 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSync,15000);refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSync,15000);refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+setInterval(()=>{
+ const interval=Math.max(10,Number(s.stockRotateInterval)||20)*1000;
+ if(!document.hidden&&marketData?.quotes?.length>Math.max(1,Math.min(2,Number(s.stockDisplayCount)||2))&&Date.now()-stockLastRotation>=interval)rotateStockSlides();
+},1000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
