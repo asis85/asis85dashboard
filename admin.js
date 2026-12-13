@@ -112,7 +112,7 @@ function renderEditor(){
   '<label class="check"><input type="checkbox" data-bool="showStockCharts" '+(config.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label>';
  }else if(activeTab==='nfl'){
   p.innerHTML='<p>Choose the team abbreviation for the live scoreboard.</p>'+pickField('nflTeam','Favorite team',config.nflTeam||'SEA',
-  'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS'.split(' ').map(x=>[x,x]));
+  Object.entries({"ARI":"Arizona Cardinals","ATL":"Atlanta Falcons","BAL":"Baltimore Ravens","BUF":"Buffalo Bills","CAR":"Carolina Panthers","CHI":"Chicago Bears","CIN":"Cincinnati Bengals","CLE":"Cleveland Browns","DAL":"Dallas Cowboys","DEN":"Denver Broncos","DET":"Detroit Lions","GB":"Green Bay Packers","HOU":"Houston Texans","IND":"Indianapolis Colts","JAX":"Jacksonville Jaguars","KC":"Kansas City Chiefs","LV":"Las Vegas Raiders","LAC":"Los Angeles Chargers","LAR":"Los Angeles Rams","MIA":"Miami Dolphins","MIN":"Minnesota Vikings","NE":"New England Patriots","NO":"New Orleans Saints","NYG":"New York Giants","NYJ":"New York Jets","PHI":"Philadelphia Eagles","PIT":"Pittsburgh Steelers","SEA":"Seattle Seahawks","SF":"San Francisco 49ers","TB":"Tampa Bay Buccaneers","TEN":"Tennessee Titans","WAS":"Washington Commanders"}));
  }else if(activeTab==='weather'){
   p.innerHTML='<p>Look up a city or ZIP code, then select the location to update all connected TVs.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
   '<div class="actions"><button type="button" id="adminGeoLookup">Find location</button></div><div id="adminGeoResults"></div>'+
