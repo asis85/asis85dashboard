@@ -173,12 +173,16 @@ async function loadCalendarAdmin(force=false){
  try{
   const status=await api('/status');
   if(!status.authenticated)throw Error('Administrator session expired. Sign in again.');
-  const results=await Promise.all([
+  const results=await Promise.allSettled([
    api('/calendars'),api('/provider-config'),
    api('/events'+(force?'?refresh=1':''))
   ]);
-  calendarState=status;calendarLists=results[0]||{};calendarApps=results[1]||{};
-  calendarEventsStatus=results[2]||{};
+  calendarState=status;
+  if(results[0].status==='fulfilled')calendarLists=results[0].value||{};
+  if(results[1].status==='fulfilled')calendarApps=results[1].value||{};
+  if(results[2].status==='fulfilled')calendarEventsStatus=results[2].value||{};
+  const failed=results.map((item,i)=>item.status==='rejected'?['Connected accounts','OAuth configuration','Event refresh'][i]:null).filter(Boolean);
+  if(failed.length)calendarError=failed.join(', ')+' temporarily unavailable; existing connections remain saved.';
  }catch(error){calendarError=error.message}
  finally{calendarBusy=false;if(activeTab==='calendars')renderEditor()}
 }
