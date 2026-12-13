@@ -120,8 +120,10 @@ if(n==='Calendar'){
  result+=next?'<div class="next-event"><div><small>UP NEXT</small><strong>'+esc(next.title)+'</strong></div><span class="next-event-timer" data-next-event="'+esc(next.date)+'"></span></div>':'';
  for(const section of sections){
   result+='<div class="calendar-section"><h3>'+section.label+'</h3>';
-  if(!events.length&&section.key==='upcoming'&&calendarStatus.authenticated)result+='<p class="status">No upcoming entries received. Check Settings → Calendars → Calendar diagnostics for imported and live event counts.</p>';
- if(!section.items.length)result+='<p class="status">No '+(section.key==='upcoming'?'more upcoming':'scheduled')+' events</p>';
+  if(!section.items.length){
+   if(!events.length&&section.key==='upcoming'&&calendarStatus.authenticated)result+='<p class="status">No upcoming entries received. See Settings → Calendars → Calendar diagnostics for imported and live event counts.</p>';
+   else result+='<p class="status">No '+(section.key==='upcoming'?'more upcoming':'scheduled')+' events</p>';
+  }
   else result+=section.items.map(e=>{
    const day=eventDayKey(e);
    const dateLabel=section.key==='upcoming'?shortDayLabel(day)+' · ':'';
@@ -201,7 +203,7 @@ function calendarDiagnosticsHTML(){
  '<p class="status">Event range: '+esc(d.earliest?shortDayLabel(d.earliest)+' to '+shortDayLabel(d.latest):'No events received')+'</p>'+
  '<p class="status">'+esc(d.error||'No sync status yet')+'</p>'+
  '<p class="status">Only events today or later are shown. The live connector requests the next 35 days.</p>'+
- '<p><button type="button" id="calendarRefresh">Refresh calendar and diagnostics</button></p></details>';
+ '<p><button type="button" id="calendarDiagnosticsRefresh">Refresh calendar and diagnostics</button></p></details>';
 }
 function upcomingCalendarEvents(){
  const now=Date.now(),today=localDayKey(new Date());
@@ -525,7 +527,7 @@ if(t.id==='calendarSetup'){const code=$('calendarSetupCode')?.value||'',password
 if(t.dataset.calconfig){const provider=t.dataset.calconfig,id=$('panel').querySelector('input[data-calclient="'+provider+'"]')?.value||'',secret=$('panel').querySelector('input[data-calsecret="'+provider+'"]')?.value||'';try{await calendarAPI('/provider-config/'+provider,{method:'POST',body:JSON.stringify({id,secret})});calendarError='Credentials saved for '+provider;await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarLogin'){const pwd=$('calendarPassword')?.value||'';try{await calendarAPI('/login',{method:'POST',body:JSON.stringify({password:pwd})});await refreshCalendars();panel()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarLogout'){try{await calendarAPI('/logout',{method:'POST',body:'{}'})}catch{}calendarEvents=[];calendarLists={};await refreshCalendars();render();panel()}
-if(t.id==='calendarRefresh'){await refreshCalendars(true);panel()}
+if(t.id==='calendarRefresh'||t.id==='calendarDiagnosticsRefresh'){await refreshCalendars(true);panel()}
 if(t.id==='icloudConnect'){const username=$('icloudEmail')?.value||'',password=$('icloudPassword')?.value||'';try{await calendarAPI('/icloud/connect',{method:'POST',body:JSON.stringify({username,password})});await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.dataset.calendarSave){const provider=t.dataset.calendarSave,selected=Array.from($('panel').querySelectorAll('input[data-calchoice="'+provider+'"]:checked')).map(x=>x.dataset.calid);try{await calendarAPI('/calendars/'+provider+'/selection',{method:'POST',body:JSON.stringify({selected})});calendarError='Calendar selection saved';await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.dataset.calendarDisconnect){const provider=t.dataset.calendarDisconnect;if(confirm('Disconnect '+provider+' and remove its saved credentials?')){try{await calendarAPI('/disconnect/'+provider,{method:'POST',body:'{}'});await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}}
