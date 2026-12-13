@@ -117,6 +117,7 @@ function renderEditor(){
   p.innerHTML='<p>Look up a city or ZIP code, then select the location to update all connected TVs.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
   '<div class="actions"><button type="button" id="adminGeoLookup">Find location</button></div><div id="adminGeoResults"></div>'+
   pickField('unit','Temperature',config.unit||'F',[['F','Fahrenheit'],['C','Celsius']])+
+  pickField('weatherRotateInterval','Rotate 7-day / today forecast every',String(config.weatherRotateInterval??'20'),[['0','Off — 7-day only'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
   '<p class="subtle">Current weather location: '+esc(config.place?.name||'Not selected')+'</p>';
  }else if(activeTab==='photos'){
   p.innerHTML='<p>Use an iCloud Shared Album Public Website link for the rotating photo tile.</p>'+rowField('photoAlbum','Shared Album URL',config.photoAlbum||'')+
