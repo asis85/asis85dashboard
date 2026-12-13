@@ -25,7 +25,7 @@ const xml=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',removeN
 const pending=new Map(),attempts=new Map();
 let state={accounts:{},settings:{}};
 function decrypt(raw){const b=Buffer.from(raw,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8'))}
-function encrypt(x){const iv=crypto.randomBytes(12),e=crypto.createCipheriv('aes-256-gcm',key,iv);return Buffer.concat([iv,e.getAuthTag(),e.update(JSON.stringify(x),'utf8'),e.final()]).toString('base64')}
+function encrypt(x){const iv=crypto.randomBytes(12),e=crypto.createCipheriv('aes-256-gcm',key,iv);const encrypted=Buffer.concat([e.update(JSON.stringify(x),'utf8'),e.final()]);return Buffer.concat([iv,e.getAuthTag(),encrypted]).toString('base64')}
 if(fs.existsSync(storeFile)){try{state=decrypt(fs.readFileSync(storeFile,'utf8'))}catch(e){console.error('Unable to decrypt saved calendars:',e.message);process.exit(1)}}
 state.accounts||={};state.settings||={};state.settings.sessionSecret||=process.env.CALENDAR_SESSION_SECRET||crypto.randomBytes(32).toString('hex');
 for(const p of Object.keys(providers)){providers[p].id=state.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=state.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
