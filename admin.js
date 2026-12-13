@@ -81,7 +81,7 @@ async function loadSettings(){
  try{
   const doc=await api('/dashboard-sync/settings');
   initialized=doc.initialized;revision=doc.revision||0;
-  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
+  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
   if(!Array.isArray(config.widgets))config.widgets=[...names];
   config.widgets=config.widgets.map(n=>n==='NFL'?'Sports':n);
   config.widgets=[...new Set([...config.widgets.filter(x=>names.includes(x)),...names])];
@@ -109,6 +109,14 @@ function renderEditor(){
  if(activeTab==='widgets'){
   p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
   config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
+ }else if(activeTab==='experience'){
+  p.innerHTML='<p>All three Smart Experience features are optional and share settings across paired TVs. Your existing widget layout and photo rotation are preserved.</p>'+
+  '<label class="check"><input type="checkbox" data-bool="experienceBackground" '+(config.experienceBackground?'checked':'')+'> Living backgrounds · time and weather-aware colors</label>'+
+  '<label class="check"><input type="checkbox" data-bool="experienceMorning" '+(config.experienceMorning?'checked':'')+'> Good Morning briefing · once per day, between 5 and 11 AM</label>'+
+  pickField('experienceMorningSeconds','Morning briefing duration',String(config.experienceMorningSeconds||'45'),[['30','30 seconds'],['45','45 seconds'],['60','1 minute']])+
+  '<label class="check"><input type="checkbox" data-bool="experienceGameDay" '+(config.experienceGameDay?'checked':'')+'> Game Day takeover · expand live NFL/MLB scoreboard</label>'+
+  '<label class="check"><input type="checkbox" data-bool="experienceReducedMotion" '+(config.experienceReducedMotion?'checked':'')+'> Reduce animations and motion</label>'+
+  '<p class="subtle">Game Day requires your selected NFL or MLB team to have a live game. The briefing appears once per day on each screen and dismisses automatically. These effects can be disabled at any time.</p>';
  }else if(activeTab==='stocks'){
   p.innerHTML='<p>Shared stock watchlist and rotation settings.</p>'+rowField('stockSymbols','Stock ticker symbols (comma separated)',config.stockSymbols)+
   pickField('stockDisplayCount','Visible at once',String(config.stockDisplayCount||'2'),[['1','One'],['2','Two']])+
