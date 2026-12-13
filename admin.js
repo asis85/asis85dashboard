@@ -5,6 +5,7 @@ const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home En
 const sizes=['small','medium','large'];
 let config=null,revision=0,initialized=false,activeTab='widgets',dirty=false,devices=[];
 let dashboardTarget='all',selectedUsesMaster=true;
+let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
  const response=await fetch('/api/calendar'+route,{method:options.method||'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
@@ -158,11 +159,108 @@ function rowField(name,label,value,type='text'){
 function pickField(name,label,value,options){
  return '<label>'+esc(label)+'</label><select data-field="'+esc(name)+'">'+options.map(([v,title])=>'<option value="'+esc(v)+'" '+(String(value)===v?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>';
 }
+// Existing Calendar Connect accounts are global, read-only to paired displays.
+// Calendar administration is independent of the selected dashboard destination.
+async function loadCalendarAdmin(force=false){
+ if(calendarBusy)return;
+ calendarBusy=true;calendarError='';
+ try{
+  const status=await api('/status');
+  if(!status.authenticated)throw Error('Administrator session expired. Sign in again.');
+  const results=await Promise.all([
+   api('/calendars'),api('/provider-config'),
+   api('/events'+(force?'?refresh=1':''))
+  ]);
+  calendarState=status;calendarLists=results[0]||{};calendarApps=results[1]||{};
+  calendarEventsStatus=results[2]||{};
+ }catch(error){calendarError=error.message}
+ finally{calendarBusy=false;if(activeTab==='calendars')renderEditor()}
+}
+function calendarProviderHTML(provider,label,subtitle){
+ const info=calendarLists[provider],connected=Boolean(info),isOAuth=provider!=='icloud';
+ const app=calendarApps[provider]||{},available=Boolean(calendarState?.available?.[provider]);
+ let html='<div class="calendar-provider" data-calendar-provider="'+provider+'">'+
+ '<div class="row"><div><strong>'+esc(label)+'</strong><p class="subtle">'+esc(subtitle)+'</p></div>'+
+ '<span class="pill '+(connected?'online':'')+'">'+(connected?'● Connected':'○ Not connected')+'</span></div>';
+ if(connected){
+  const selected=Array.isArray(info.selected)?info.selected:[];
+  const calendars=Array.isArray(info.calendars)?info.calendars:[];
+  html+='<p class="subtle">'+calendars.length+' calendar'+(calendars.length===1?'':'s')+' discovered · '+selected.length+' selected for the dashboard</p>';
+  html+='<div class="calendar-choices">'+calendars.map(cal=>
+   '<label><input type="checkbox" data-calendar-choice="'+provider+'" data-calendar-id="'+esc(cal.id)+'" '+(selected.includes(cal.id)?'checked':'')+'><span>'+esc(cal.name||cal.id)+'</span></label>').join('')+'</div>';
+  if(!calendars.length)html+='<p class="subtle">No calendars were returned by this account.</p>';
+  html+='<div class="actions"><button type="button" data-calendar-action="save" data-provider="'+provider+'">Save calendar selection</button>'+
+   '<button type="button" class="danger" data-calendar-action="disconnect" data-provider="'+provider+'">Disconnect</button></div>';
+ }else if(provider==='icloud'){
+  html+='<p class="subtle">Use your Apple Account email and an <strong>app-specific password</strong> (not your regular Apple password). The credentials are stored encrypted on your server.</p>'+
+   '<label>Apple Account email</label><input data-icloud-email type="email" autocomplete="username" placeholder="you@icloud.com">'+
+   '<label>App-specific password</label><input data-icloud-password type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx">'+
+   '<div class="actions"><button type="button" data-calendar-action="connect" data-provider="icloud" class="primary">Connect iCloud</button></div>';
+ }else if(isOAuth){
+  html+='<div class="actions"><a class="buttonlike calendar-provider-link" href="'+(available?'/api/calendar/'+provider+'/start?returnTo=admin':'#')+'" '+(!available?'data-calendar-unconfigured="'+provider+'"':'')+'>'+
+   (provider==='google'?'Connect Google Calendar':'Connect Microsoft Outlook')+'</a></div>';
+  if(!available)html+='<p class="subtle">This provider needs its OAuth app registration details below before connection.</p>';
+  html+='<details class="calendar-details"><summary>Advanced setup · '+esc(label)+'</summary>'+
+   '<p class="subtle">Only an administrator needs to provide the OAuth client credentials. Previously saved secrets are never displayed.</p>'+
+   '<label>Application client ID</label><input data-calendar-client="'+provider+'" value="'+esc(app.id||'')+'" autocomplete="off">'+
+   '<label>Application client secret</label><input data-calendar-secret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(app.hasSecret?'Saved — leave blank to keep':'Required for setup')+'">'+
+   '<p class="subtle">Authorized callback: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</p>'+
+   '<button type="button" data-calendar-action="configure" data-provider="'+provider+'">Save app configuration</button></details>';
+ }
+ return html+'</div>';
+}
+function calendarAdminHTML(){
+ let count=0;
+ if(calendarEventsStatus?.events)count=calendarEventsStatus.events.length;
+ const errors=Object.keys(calendarEventsStatus?.errors||{});
+ let html='<h3>Calendar Connect</h3><p class="subtle">Manage Apple iCloud, Google Calendar and Outlook connections centrally. These accounts are shared read-only with authorized displays; choosing a TV above does not change account credentials.</p>';
+ html+='<div class="actions"><button type="button" data-calendar-action="refresh">Refresh calendars & events</button></div>';
+ html+='<div id="calendarStatusSummary"><span class="pill '+(calendarError?'':'online')+'">'+
+ (calendarBusy?'Loading…':calendarError?'Unable to load calendar data':count+' upcoming event'+(count===1?'':'s')+' synced')+'</span>'+
+ (calendarEventsStatus?.refreshedAt?'<span class="subtle"> Updated '+esc(new Date(calendarEventsStatus.refreshedAt).toLocaleString())+'</span>':'')+
+ (errors.length?'<p class="subtle">Connection warning: '+esc(errors.join(', '))+'</p>':'')+'</div>';
+ if(calendarError)html+='<p role="alert">'+esc(calendarError)+'</p>';
+ if(!calendarState&&!calendarBusy)html+='<p class="subtle">Calendar data has not loaded yet. Select Refresh calendars & events.</p>';
+ html+=calendarProviderHTML('icloud','Apple iCloud','CalDAV · iCloud Calendar')+
+  calendarProviderHTML('google','Google Calendar','Google Workspace and personal Gmail')+
+  calendarProviderHTML('microsoft','Microsoft Outlook','Outlook.com, Microsoft 365 and Hotmail');
+ html+='<p class="subtle">Calendar selections are saved immediately on the server. Use **Widgets & layout** to show or hide the Calendar tile on any chosen dashboard.</p>';
+ return html;
+}
+async function handleCalendarAdmin(button){
+ const action=button.dataset.calendarAction,provider=button.dataset.provider;
+ if(action==='refresh'){await loadCalendarAdmin(true);message(calendarError||'Calendar connections refreshed.');return}
+ if(!['icloud','google','microsoft'].includes(provider))return;
+ const section=button.closest('[data-calendar-provider]');if(!section)return;
+ if(action==='save'){
+  const selected=Array.from(section.querySelectorAll('input[data-calendar-choice]:checked')).map(input=>input.dataset.calendarId);
+  await api('/calendars/'+provider+'/selection',{method:'POST',body:{selected}});
+  message('Saved selected '+provider+' calendars for all authorized displays.');
+ }else if(action==='disconnect'){
+  if(!confirm('Disconnect '+provider+' from Digitaloxide Calendar Connect? This removes its stored credentials and calendars from all displays.'))return;
+  await api('/disconnect/'+provider,{method:'POST',body:{}});
+  message('Disconnected '+provider+'. Other calendar connections were not changed.');
+ }else if(action==='connect'&&provider==='icloud'){
+  const username=section.querySelector('[data-icloud-email]')?.value.trim()||'';
+  const password=section.querySelector('[data-icloud-password]')?.value||'';
+  if(!username||!password)throw Error('Enter your Apple Account email and app-specific password.');
+  await api('/icloud/connect',{method:'POST',body:{username,password}});
+  message('iCloud connected. Available calendars are now listed below.');
+ }else if(action==='configure'&&provider!=='icloud'){
+  const id=section.querySelector('[data-calendar-client]')?.value.trim()||'';
+  const secret=section.querySelector('[data-calendar-secret]')?.value||'';
+  await api('/provider-config/'+provider,{method:'POST',body:{id,secret}});
+  message('Saved '+provider+' OAuth configuration. You can now connect the account.');
+ }
+ await loadCalendarAdmin(true);
+}
 function renderEditor(){
  if(!config)return;
  $('editTabs').querySelectorAll('button').forEach(el=>el.classList.toggle('active',el.dataset.tab===activeTab));
  const p=$('editor');
- if(activeTab==='widgets'){
+ if(activeTab==='calendars'){
+  p.innerHTML=calendarAdminHTML();
+ }else if(activeTab==='widgets'){
   p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
   config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
  }else if(activeTab==='experience'){
@@ -205,6 +303,7 @@ function renderEditor(){
 }
 $('editTabs').onclick=e=>{
  const button=e.target.closest('[data-tab]');if(!button)return;activeTab=button.dataset.tab;renderEditor();
+ if(activeTab==='calendars'&&!calendarState)loadCalendarAdmin();
 };
 $('editor').oninput=e=>{
  const t=e.target;
@@ -248,7 +347,16 @@ async function searchWeatherLocations(){
   }
  }catch(error){holder.textContent='Lookup unavailable: '+error.message}
 }
-$('editor').onclick=e=>{
+$('editor').onclick=async e=>{
+ const calendarButton=e.target.closest('[data-calendar-action]');
+ if(calendarButton){
+  calendarButton.disabled=true;
+  try{await handleCalendarAdmin(calendarButton)}catch(error){calendarError=error.message;message('Calendar action failed: '+error.message)}
+  finally{calendarButton.disabled=false}
+  return;
+ }
+ const unavailable=e.target.closest('[data-calendar-unconfigured]');
+ if(unavailable){e.preventDefault();message('Configure this provider using Advanced setup before signing in.');return}
  if(e.target.id==='adminGeoLookup'){searchWeatherLocations();return}
  const button=e.target.closest('[data-move]');if(!button)return;
  const widget=button.closest('[data-widget]')?.dataset.widget;
