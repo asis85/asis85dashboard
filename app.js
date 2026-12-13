@@ -80,6 +80,7 @@ let syncKey=localStorage.getItem('dx-display-key')||'';
 let pairedDeviceToken=localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
 let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
 let tvLayoutMode='standard',tvCompact=false,tvAutoExpand=false,tvKeepAwake=false,wakeLockSentinel=null;
+let tvButtonVisibility={night:true,full:true,settings:true};
 let syncHasDisplayKey=false;
 let syncNewDisplayKey='';
 let lastDisplayDataFetch=0;
@@ -228,6 +229,12 @@ async function revokeDisplayKey(){
  catch(e){syncError=e.message;panel()}
 }
 
+function applyTVButtonVisibility(){
+ for(const [id,visible] of Object.entries(tvButtonVisibility)){
+  const button=$(id);
+  if(button)button.hidden=!visible;
+ }
+}
 function applyTVLayout(){
  document.body.classList.toggle('tv-optimized',tvLayoutMode==='tv');
  document.body.classList.toggle('tv-minimal',tvLayoutMode==='minimal');
@@ -259,6 +266,8 @@ function applyRemoteControls(controls){
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
  tvAutoExpand=typeof controls.autoExpand==='boolean'?controls.autoExpand:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
+ tvButtonVisibility={night:controls.showNightButton!==false,full:controls.showFullscreenButton!==false,settings:controls.showSettingsButton!==false};
+ applyTVButtonVisibility();
  applyTVLayout();syncTVWakeLock();
  // These are device-local preferences driven only by its administrator.
  for(const prop of ['fitScreen','displayMode'])if(typeof controls[prop]==='boolean')s[prop]=controls[prop];
@@ -466,6 +475,7 @@ function calculateTVSpans(namesOnScreen){
  return widths;
 }
 function render(){
+ applyTVButtonVisibility();
  applyTVLayout();
  applyLivingBackground();
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
