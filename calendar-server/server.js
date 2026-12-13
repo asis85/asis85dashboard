@@ -731,6 +731,65 @@ app.get('/public/mlb/teams',async(_req,res)=>{
   const result={teams};putCache(nflCache,'mlb:teams',result);res.json(result);
  }catch(e){res.json({teams:mlbFallback,stale:true})}
 });
+// Live MLB diamond for the web Sports card and Game Day overlay.
+// ESPN's scoreboard situation has the base occupancy, B/S/O count and latest play.
+// Nullable values distinguish a missing upstream field from an empty base.
+const mlbLiveCache=new Map();
+function mlbLiveSituation(board,summary,eventId){
+ const b=board?.competitions?.[0]||{},c=summary?.header?.competitions?.[0]||{};
+ const active=b?.situation||c?.situation||summary?.situation||{};
+ const firstPresent=Object.prototype.hasOwnProperty.call(active,'onFirst');
+ const secondPresent=Object.prototype.hasOwnProperty.call(active,'onSecond');
+ const thirdPresent=Object.prototype.hasOwnProperty.call(active,'onThird');
+ const numeric=(v,max)=>v!==undefined&&v!==null&&Number.isInteger(Number(v))&&Number(v)>=0&&Number(v)<=max?Number(v):null;
+ const gameStatus=board?.status||b.status||c.status||{};
+ const st=String(gameStatus?.type?.state||'');
+ const halfText=String(gameStatus?.type?.shortDetail||gameStatus?.type?.detail||'');
+ const last=(summary?.plays||[]).at(-1)||{};
+ const recent=active.lastPlay||{};
+ const half=/\btop\b/i.test(halfText)?'Top':/\bbot(?:tom)?\b/i.test(halfText)?'Bottom':
+   ['Top','Bottom'].includes(last.period?.type)?last.period.type:'';
+ const playerName=x=>String(x?.athlete?.displayName||x?.athlete?.shortName||'').slice(0,75);
+ const value={
+  eventId,live:st==='in',updatedAt:Date.now(),
+  inning:numeric(gameStatus.period,30),
+  half,balls:numeric(active.balls,4),strikes:numeric(active.strikes,3),outs:numeric(active.outs,3),
+  bases:{first:firstPresent?active.onFirst===true:null,
+   second:secondPresent?active.onSecond===true:null,
+   third:thirdPresent?active.onThird===true:null},
+  batter:playerName(active.batter),pitcher:playerName(active.pitcher),
+  latestPlay:String(recent.text||last.text||'').slice(0,360),
+  source:'ESPN public MLB scoreboard'
+ };
+ if(value.live!==true){
+  value.bases={first:null,second:null,third:null};
+ }
+ return value;
+}
+app.get('/public/mlb/live',async(req,res)=>{
+ const id=String(req.query.eventId||'');
+ if(!/^\d{1,15}$/.test(id))return res.status(400).json({error:'Valid MLB event ID required'});
+ const cached=mlbLiveCache.get(id);
+ if(cached&&Date.now()-cached.savedAt<12000)return res.json(cached.data);
+ try{
+  const results=await Promise.allSettled([
+   publicJSON(mlbRoot+'scoreboard?limit=100',12000),
+   publicJSON(mlbRoot+'summary?event='+encodeURIComponent(id),12000)
+  ]);
+  const boards=results[0].status==='fulfilled'?results[0].value?.events||[]:[];
+  const board=boards.find(e=>String(e.id)===id);
+  const summary=results[1].status==='fulfilled'?results[1].value:null;
+  if(!board&&!summary)throw Error('Scoreboard and summary unavailable');
+  const data=mlbLiveSituation(board,summary,id);
+  mlbLiveCache.set(id,{savedAt:Date.now(),data});
+  if(mlbLiveCache.size>40)mlbLiveCache.delete(mlbLiveCache.keys().next().value);
+  return res.json(data);
+ }catch(e){
+  if(cached)return res.json({...cached.data,stale:true});
+  console.warn('MLB live situation unavailable:',e.message);
+  res.status(502).json({error:'MLB live situation temporarily unavailable'});
+ }
+});
 app.get('/public/mlb',async(req,res)=>{
  const code=mlbAliases[String(req.query.team||'SEA').toUpperCase()]||String(req.query.team||'SEA').toUpperCase();
  if(!mlbCodes.has(code))return res.status(400).json({error:'Unknown MLB team'});
