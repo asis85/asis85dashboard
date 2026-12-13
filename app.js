@@ -37,6 +37,7 @@ let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 let marketData=null,marketError='',nflData=null,nflError='',nflTeams=[];
 let nflLiveDetail=null,nflLiveBusy=false,nflLiveLastEvent='';
+let mlbLiveDetail=null,mlbLiveBusy=false,mlbLiveLastEvent='';
 let mlbData=null,mlbError='',mlbTeams=[],mlbLastUpdate=0,sportsLeague='nfl',sportsSwitchedAt=Date.now();
 let stockSlideIndex=0,stockLastRotation=Date.now();
 let nflLastUpdate=0,marketLastUpdate=0;
@@ -446,7 +447,7 @@ function refreshGameTakeover(){
  '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+
  '<div><small>'+esc(away?.name||'Away')+'</small><strong>'+esc(away?.score??'—')+'</strong></div><span>–</span>'+
  '<div><small>'+esc(home?.name||'Home')+'</small><strong>'+esc(home?.score??'—')+'</strong></div></div>'+
- '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML():'')+'<button class="experience-close" id="gameDismiss">Return to dashboard</button></div>';
+ '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML():mlbLiveHTML())+'<button class="experience-close" id="gameDismiss">Return to dashboard</button></div>';
  if(overlay.innerHTML!==markup)overlay.innerHTML=markup;
  overlay.hidden=false;activeGameKey=key;
 }
@@ -687,7 +688,7 @@ if(n==='Sports'){
    '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
    (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" data-sport="'+esc(league)+'" aria-live="off"></div>':'')+
    '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
-   (live?nflLiveHTML()+'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
+   (live?(league==='nfl'?nflLiveHTML():mlbLiveHTML())+'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
  }else out+='<p class="status">'+(league==='mlb'?'No scheduled MLB game available. The season may be over; upcoming fixtures appear when the provider publishes them.':'No upcoming NFL game available from the current feed.')+'</p>';
  const actualError=error&&!/Browser fallback/.test(error);
  return out+(actualError?'<p class="status nfl-warning">'+esc(error)+'</p>':'')+
@@ -992,6 +993,83 @@ function nflLiveHTML(){
  nflFieldHTML()+
  (d.lastPlay?'<p class="nfl-last-play">'+esc(d.lastPlay)+'</p>':'')+'</div>';
 }
+// ESPN scoreboard live situation for MLB. Never label an unknown base as empty.
+function parseMLBLiveSource(board,summary,id){
+ const competition=board?.competitions?.[0]||{};
+ const header=summary?.header?.competitions?.[0]||{};
+ const situation=competition.situation||header.situation||summary?.situation||{};
+ const status=board?.status||competition.status||header.status||{};
+ const last=(summary?.plays||[]).at(-1)||{},recent=situation.lastPlay||{};
+ const number=(v,max)=>v!==undefined&&v!==null&&Number.isInteger(Number(v))&&Number(v)>=0&&Number(v)<=max?Number(v):null;
+ const base=key=>Object.prototype.hasOwnProperty.call(situation,key)?situation[key]===true:null;
+ const detail=String(status.type?.shortDetail||status.type?.detail||'');
+ const half=/\btop\b/i.test(detail)?'Top':/\bbot(?:tom)?\b/i.test(detail)?'Bottom':
+  ['Top','Bottom'].includes(last.period?.type)?last.period.type:'';
+ return {eventId:id,live:status.type?.state==='in',updatedAt:Date.now(),
+  inning:number(status.period,30),half,balls:number(situation.balls,4),
+  strikes:number(situation.strikes,3),outs:number(situation.outs,3),
+  bases:{first:base('onFirst'),second:base('onSecond'),third:base('onThird')},
+  batter:String(situation.batter?.athlete?.displayName||'').slice(0,75),
+  pitcher:String(situation.pitcher?.athlete?.displayName||'').slice(0,75),
+  latestPlay:String(recent.text||last.text||'').slice(0,360)};
+}
+async function refreshMLBLiveDetail(){
+ const game=mlbData?.game,id=String(game?.id||'');
+ if(game?.status?.state!=='live'||!/^\d{1,15}$/.test(id)){
+  if(mlbLiveDetail){mlbLiveDetail=null;replaceWidgetOnly('Sports',false)}
+  mlbLiveLastEvent='';return;
+ }
+ if(mlbLiveBusy)return;
+ mlbLiveBusy=true;
+ try{
+  if(mlbLiveLastEvent!==id){mlbLiveDetail=null;mlbLiveLastEvent=id}
+  let d;
+  try{
+   const r=await fetch('/api/calendar/public/mlb/live?eventId='+encodeURIComponent(id),{cache:'no-store'});
+   if(!r.ok)throw Error('MLB server HTTP '+r.status);
+   d=await r.json();
+  }catch(error){
+   // Browser fallback for hosts whose server cannot reach ESPN.
+   const root='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
+   const rs=await Promise.allSettled([
+    fetch(root+'scoreboard?limit=100',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('scoreboard');return r.json()}),
+    fetch(root+'summary?event='+encodeURIComponent(id),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('summary');return r.json()})
+   ]);
+   const board=rs[0].status==='fulfilled'?(rs[0].value.events||[]).find(x=>String(x.id)===id):null;
+   const summary=rs[1].status==='fulfilled'?rs[1].value:null;
+   if(!board&&!summary)throw Error('ESPN live game details unavailable');
+   d=parseMLBLiveSource(board,summary,id);
+  }
+  if(String(mlbData?.game?.id||'')!==id)return;
+  mlbLiveDetail=d?.live?d:null;
+  replaceWidgetOnly('Sports',false);
+  refreshGameTakeover();
+ }catch(error){if(mlbLiveDetail)mlbLiveDetail.stale=true}
+ finally{mlbLiveBusy=false}
+}
+// Visible base markers are driven by true/false/null, not guessed coordinates.
+function mlbLiveHTML(){
+ const d=mlbLiveDetail;
+ if(!d?.live)return '';
+ const stat=n=>n===null||n===undefined?'—':String(n);
+ const base=(name,x,y)=>'<rect x="'+x+'" y="'+y+'" width="28" height="28" rx="3" transform="rotate(45 '+(Number(x)+14)+' '+(Number(y)+14)+')" class="mlb-base '+(d.bases?.[name]===true?'occupied':d.bases?.[name]===false?'empty':'unknown')+'"/>';
+ const count=stat(d.balls)+'–'+stat(d.strikes);
+ const dated=d.stale||Date.now()-Number(d.updatedAt||0)>45000;
+ const inning=(d.half==='Top'?'▲ ':d.half==='Bottom'?'▼ ':'')+(d.inning||'—');
+ return '<div class="mlb-live-details">'+
+  '<div class="mlb-live-heading"><strong>⚾ '+esc(inning)+' · '+(dated?'Delayed':'Last reported')+'</strong><span>Count '+esc(count)+' · '+esc(stat(d.outs))+' outs</span></div>'+
+  '<div class="mlb-game-diamond" role="img" aria-label="'+esc('Baseball diamond, first base '+(d.bases?.first===true?'occupied':d.bases?.first===false?'empty':'unknown')+', second base '+(d.bases?.second===true?'occupied':d.bases?.second===false?'empty':'unknown')+', third base '+(d.bases?.third===true?'occupied':d.bases?.third===false?'empty':'unknown'))+'">'+
+  '<svg viewBox="0 0 280 220" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'+
+  '<path d="M140 191 L42 99 L140 7 L238 99 Z" class="mlb-diamond-outline"/>'+
+  '<path d="M140 191 L140 7 M42 99 L238 99" class="mlb-diamond-lines"/>'+
+  base('second',126,0)+base('third',28,85)+base('first',224,85)+
+  '<path d="M130 185 L140 195 L150 185" class="mlb-home-plate"/></svg>'+
+  '</div><div class="mlb-live-meta"><strong>B '+esc(stat(d.balls))+' · S '+esc(stat(d.strikes))+' · O '+esc(stat(d.outs))+'</strong>'+
+  (d.batter?'<span>At bat: '+esc(d.batter)+'</span>':'')+
+  (d.pitcher?'<span>Pitching: '+esc(d.pitcher)+'</span>':'')+'</div>'+
+  (d.latestPlay?'<p class="mlb-last-play">'+esc(d.latestPlay)+'</p>':'')+
+  '</div>';
+}
 async function refreshNFL(){
  try{
   const r=await fetch('/api/calendar/public/nfl?team='+encodeURIComponent(s.nflTeam||'SEA'),{cache:'no-store'});
@@ -1023,7 +1101,7 @@ async function refreshMLB(){
    mlbData=await mlbBrowserFallback(chosen);mlbError='';mlbLastUpdate=Date.now();
   }catch(err){mlbError='MLB status unavailable: '+err.message}
  }
- updateSportsVisibility();refreshGameTakeover();
+ updateSportsVisibility();refreshGameTakeover();refreshMLBLiveDetail();
 }
 async function mlbBrowserFallback(team){
  const root='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
@@ -1653,7 +1731,7 @@ async function refreshCalendars(force=false){
 render();updateSharedSyncBadge();refreshSmartExperience();refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&weather?.hourly?.time?.length&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);

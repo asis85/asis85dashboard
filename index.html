@@ -500,6 +500,24 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 .nfl-field-caption span:first-child{font-weight:800;color:#fff}
 .experience-dialog .nfl-field-widget{width:min(820px,100%);margin:16px auto}
 @media(max-width:650px){.nfl-field-layout{height:72px;grid-template-columns:40px minmax(0,1fr) 40px}.nfl-field-yards{font-size:9px;top:6px}.nfl-field-ball{font-size:22px}}
+
+/* MLB live diamond — same dark-blue Game Day language as the NFL field. */
+.mlb-live-details{margin:12px 0;padding:12px 16px;background:#0b2743a6;border:1px solid #27618a;border-radius:14px;min-width:0}
+.mlb-live-heading{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:7px 20px;font-size:clamp(15px,1.2vw,21px);color:#a9daf5}
+.mlb-live-heading strong{color:#67d2ff}
+.mlb-game-diamond{display:flex;justify-content:center;align-items:center;min-height:165px;margin:12px 0 4px;border-radius:12px;background:radial-gradient(ellipse at center,#256d43,#174733 64%,#123e35);border:1px solid #4b9c7c}
+.mlb-game-diamond svg{width:min(100%,310px);height:clamp(156px,17vw,230px);display:block;overflow:visible}
+.mlb-diamond-outline{fill:#86623d;stroke:#e2caa3;stroke-width:3}
+.mlb-diamond-lines{stroke:#dfc39a;stroke-width:1.3;stroke-dasharray:4 5;opacity:.7}
+.mlb-base{stroke:#f5e7c6;stroke-width:2;transition:fill .2s}
+.mlb-base.empty{fill:#fff3d5}.mlb-base.occupied{fill:#ffcd4e;stroke:#fff2bf;stroke-width:3;filter:drop-shadow(0 0 5px #ffc936)}
+.mlb-base.unknown{fill:#ffffff18;stroke:#d6e9db66;stroke-dasharray:4 3}
+.mlb-home-plate{fill:#fff;stroke:#fff;stroke-width:3}
+.mlb-live-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 18px;color:#d4e9f6;font-size:clamp(13px,1vw,17px);margin-top:8px}
+.mlb-last-play{margin:10px 0 2px;font-size:clamp(14px,1.08vw,19px);line-height:1.4;color:var(--text)}
+.experience-dialog .mlb-live-details{width:min(740px,100%);margin:16px auto;text-align:left}
+.experience-dialog .mlb-game-diamond svg{width:min(100%,350px);height:clamp(180px,19vw,255px)}
+@media(max-width:640px){.mlb-live-details{padding:10px}.mlb-game-diamond{min-height:145px}.mlb-game-diamond svg{height:165px}}
 header .row button[hidden]{display:none!important}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>
