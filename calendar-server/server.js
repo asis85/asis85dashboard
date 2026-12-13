@@ -160,7 +160,7 @@ app.post('/energy/ecoflow/disconnect',guard,(_req,res)=>{
 // Read-only public iCloud Shared Album bridge. The photo API is undocumented.
 // Only Apple sharedstreams hosts are contacted; never accept a remote host from input.
 const albumCache=new Map();
-const albumIdPattern=/^[A-Za-z0-9_-]{10,200}$/;
+const albumIdPattern=/^[A-Za-z0-9_-]{10,100}$/;
 const appleAlbumHost=/^p\d{1,4}-sharedstreams\.icloud\.com$/;
 function appleAlbumPartition(token){
  const chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -222,7 +222,7 @@ async function cloudkitAlbum(key){
  const access=resolved.anonymousPublicAccess||{};
  if(!access.token||!access.databasePartition||!resolved.zoneID)throw Error('CloudKit could not resolve public album');
  const partition=new URL(access.databasePartition);
- if(partition.protocol!=='https:'||!/^ckdatabasews(?:-\w+)?\.icloud\.com$/.test(partition.hostname))throw Error('Unexpected CloudKit host');
+ if(partition.protocol!=='https:'||!(/^(?:ckdatabasews|p\d{1,4}-ckdatabasews)\.icloud\.com$/.test(partition.hostname)))throw Error('Unexpected CloudKit host');
  const params=new URLSearchParams({remapEnums:'true',sharing_url_key:key,publicAccessAuthToken:access.token});
  const cloudURL=op=>partition.origin+'/'+ckDatabase+'/shared/'+op+'?'+params.toString();
  let records=[],start=0;
