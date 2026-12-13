@@ -78,3 +78,34 @@ For private calendar and EcoFlow account setup, visit the existing dashboard **S
 - **Master settings missing:** Publish the dashboard in the main Settings → Dashboard Sync section or save the configuration from /admin.
 
 No connected account should have to be reauthorized solely to deploy Remote Display Manager.
+
+## v3.5 — Choose where dashboard changes go
+
+The Admin Portal now includes **Send dashboard changes to** with a destination picker. Administrators may select:
+
+- **All displays · Shared master:** Updates the existing master dashboard. TVs that follow the master receive the changes.
+- **A named paired display:** Loads that TV's effective settings and lets you save a separate configuration for that TV only. Its own custom layout and widget preferences are stored encrypted in the existing `calendar_data` volume.
+
+The device selector includes online and offline paired TVs. A TV does **not** need to be online when you save its settings. It will retrieve its custom configuration on the next sync, generally within 15 seconds after reconnecting.
+
+### Change a single TV
+
+1. Open `https://dashboard.digitaloxide.online/admin` and sign in.
+2. Under **Send dashboard changes to**, select the named TV instead of the master.
+3. Choose **Widgets & layout**, **Smart Experience**, **Stocks**, **Sports**, **Weather**, **Photos**, or **MyVoyageBoard** and edit the settings.
+4. Click **Save to [TV name]**. This creates or updates settings for that TV only. The other TVs and shared master remain unchanged.
+5. To undo per-TV customization, select the TV and click **Use shared master for this TV**.
+
+### How inheritance works
+
+A newly paired TV follows the master until you save a custom configuration to it. Once customized, its configuration is **independent**: subsequent master changes do not overwrite its settings. Click **Use shared master for this TV** to clear the override and resume inheriting all shared settings.
+
+Device-only controls such as **Fit screen**, **Wall mode**, **Clock only**, and **Refresh TV** remain in the **Connected displays** section and remain independent from the chosen master or custom dashboard.
+
+If there are unsaved Admin edits, changing the destination asks for confirmation before discarding them. Concurrent saves check the selected document's revision to avoid overwriting changes made by another administrator.
+
+**Compatibility:** The original long-key paired displays can continue following the master but cannot be targeted individually; pair them using the newer six-digit `/pair` flow so they appear in Connected displays.
+
+### Deployment
+
+Redeploy both the `dashboard` and `calendar` services from the latest branch. The dashboard footer and Admin Portal should show **v3.5**. Do not delete your existing persistent volume or re-pair already registered TVs.
