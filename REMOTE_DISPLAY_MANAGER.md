@@ -129,3 +129,23 @@ The independently running display heartbeat continues to report the TV Online wh
 **Deploy both services:** Rebuild the **dashboard** service from source so the Dockerfile generates `app.compat.js`, `compat-polyfills.js`, `compat-fetch.js` and `compat-abort.js`, then redeploy the `calendar` service too if it has not been updated since the Samsung heartbeat fix. The site footer should show **v3.7**. Do not delete the encrypted `calendar_data` volume or remove your paired TV.
 
 If the built-in browser continues showing a blank page, first try reloading/clearing its browser cache. If it displays a startup warning after 9 seconds, photograph the warning; the message distinguishes missing compatibility assets from a script startup failure. No need to re-pair an already Online TV.
+
+## v3.8 — 1920 × 1080 Living Room TV layout and browser wake option
+
+The per-display **Connected displays** controls now include **Screen layout**, **Reduce margins & spacing**, **Fill available space**, and **Keep browser awake (if supported)**.
+
+**Living Room TV** defaults to **TV Optimized**, with compact spacing and automatic empty-space expansion enabled. Other paired TVs default to the existing **Standard** layout until selected in Admin. Existing displays do not need to be paired again. These visual preferences belong to the display itself; the normal desktop dashboard and its master configuration are unchanged.
+
+TV Optimized makes the content use the full 1920 × 1080 screen width, increases the clock's prominence, uses a two-column TV-focused layout, limits extra padding, and lets the final visible card fill gaps when off-season Sports is hidden. **Minimal** is an alternate layout showing only Clock, Weather and Photos without changing which widgets are enabled in the master dashboard. Switching back to **Standard** restores the previous layout.
+
+From **/admin → Connected displays → Living Room TV**, select TV Optimized, enable the two spacing settings, and click **Save device**. Changes are applied through the paired TV heartbeat without rebuilding the shared master layout.
+
+### Samsung built-in browser screensaver
+
+**Keep browser awake** requests the browser's standard Screen Wake Lock API when available and renews the request when the page regains visibility. This option is off by default, and Samsung's built-in browser may not support the API. It **cannot override the TV's hardware screensaver, OLED panel protection, or auto power-off**.
+
+To adjust those, consult the Samsung TV's **Settings → All Settings → General & Privacy → Power and Energy Saving** or the model's **Auto Protection Time** options. Some Samsung models prohibit disabling screen protection. Do not use simulated mouse movements or hidden audio to bypass panel protection.
+
+### Deployment
+
+Rebuild the **dashboard** and **calendar** services from the latest `main` branch. The dashboard footer and Admin Portal should display **v3.8**. Your paired TV and existing encrypted `calendar_data` volume are preserved. No additional permissions or external services are required.
