@@ -679,7 +679,10 @@ gridEl.addEventListener('pointermove',e=>{
 });
 function finishLayoutResize(){
  const state=layoutResize;if(!state)return;
- if(state.moved)state.handle.dataset.resized='yes';
+ // A tap cycles Small → Medium → Wide. Dragging snaps to the closest size.
+ // Consume the synthesized click after pointerup so a touch never sizes twice.
+ if(!state.moved)advanceTileSize(state.name);
+ state.handle.dataset.resized='yes';
  layoutResize=null;
 }
 gridEl.addEventListener('pointerup',finishLayoutResize);
