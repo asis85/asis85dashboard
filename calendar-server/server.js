@@ -807,6 +807,7 @@ app.post('/display/pair/approve',guard,(req,res)=>{
   createdAt:Date.now(),controls:{fitScreen:true,displayMode:true,nightClock:false,
    layoutMode:/living\s*room\s*tv/i.test(name)?'tv':'standard',compactSpacing:/living\s*room\s*tv/i.test(name),autoExpand:/living\s*room\s*tv/i.test(name),keepAwake:false,
    showNightButton:true,showFullscreenButton:true,showSettingsButton:true,
+   backgroundColor:'#07111f',textColor:'#edf6ff',
    revision:1,refreshNonce:0}};
  pair.deviceId=id;pair.deviceToken=token;pair.approved=true;
  persist();
@@ -827,6 +828,12 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
   if(input[key]!==undefined){
    if(typeof input[key]!=='boolean')return res.status(400).json({error:'Invalid display setting'});
    device.controls[key]=input[key];
+  }
+ }
+ for(const colorKey of ['backgroundColor','textColor']){
+  if(input[colorKey]!==undefined){
+   if(typeof input[colorKey]!=='string'||!/^#[0-9a-fA-F]{6}$/.test(input[colorKey]))return res.status(400).json({error:'Color must be a six-digit hex value'});
+   device.controls[colorKey]=input[colorKey].toLowerCase();
   }
  }
  if(input.layoutMode!==undefined){
