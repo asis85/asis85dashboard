@@ -498,7 +498,14 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 .nfl-field-ball{position:absolute;top:55%;transform:translate(-50%,-50%);z-index:4;font-size:clamp(24px,2.5vw,38px);filter:drop-shadow(0 2px 3px #001a12);line-height:1}
 .nfl-field-caption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 16px;color:#aed9ef;padding:6px 1px;font-size:clamp(12px,.9vw,16px)}
 .nfl-field-caption span:first-child{font-weight:800;color:#fff}
-.experience-dialog .nfl-field-widget{width:min(820px,100%);margin:16px auto}
+.experience-dialog .nfl-field-widget{width:100%;max-width:none;margin:16px 0;box-sizing:border-box}
+/* Full-screen NFL Game Day: span the available viewport with generous side margins.
+   Compact Sports tiles retain their original sizing. */
+#gameTakeover .experience-scoreboard{width:min(1100px,100%);max-width:100%;min-width:0;box-sizing:border-box}
+#gameTakeover .experience-scoreboard .nfl-live-details{width:100%;max-width:none;align-self:stretch;box-sizing:border-box;margin:15px 0}
+#gameTakeover .experience-scoreboard .nfl-field-widget{width:100%;max-width:none;margin:16px 0}
+#gameTakeover .experience-scoreboard .nfl-field-layout{height:clamp(100px,12vh,190px)}
+@media(max-width:650px){#gameTakeover .experience-scoreboard .nfl-field-layout{height:85px}}
 @media(max-width:650px){.nfl-field-layout{height:72px;grid-template-columns:40px minmax(0,1fr) 40px}.nfl-field-yards{font-size:9px;top:6px}.nfl-field-ball{font-size:22px}}
 
 /* MLB live diamond — same dark-blue Game Day language as the NFL field. */
