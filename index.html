@@ -143,4 +143,41 @@ body.display-only footer{padding-top:12px;padding-bottom:12px}
 .widget-sort-row[draggable="true"]{border-radius:10px}
 .widget-sort-row[draggable="true"]:hover{background:var(--card2)}
 @media(max-width:720px){.card[data-widget="Photos"]{grid-column:span 12}}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.5 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Calendar agenda: concise today/tomorrow/upcoming groupings */
+.calendar-section{margin-top:15px}
+.calendar-section h3{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);font-weight:800;margin:0 0 8px}
+.calendar-section .status{margin:5px 0 11px}
+.calendar-event{display:grid;grid-template-columns:minmax(90px,115px) minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid #8bb9dc24;align-items:start}
+.calendar-event:last-child{border-bottom:0}
+.calendar-event-time{font-size:12px;color:var(--muted);line-height:1.45}
+.calendar-event-title{font-size:14px;font-weight:620;line-height:1.45;overflow-wrap:anywhere}
+.next-event{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 14px;margin-bottom:18px;border:1px solid #38bdf858;border-radius:14px;background:linear-gradient(135deg,#0878bd22,#38bdf806)}
+.next-event div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.next-event small{font-size:10px;letter-spacing:1.3px;color:var(--accent);font-weight:800}
+.next-event strong{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.next-event-timer{color:var(--accent);font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Birthday, anniversary and official holiday tile */
+.card[data-widget="Birthdays & Holidays"]{grid-column:span 6}
+.occasion{display:flex;align-items:center;gap:13px;padding:12px 0;border-bottom:1px solid var(--line)}
+.occasion:last-of-type{border-bottom:none}
+.occasion-symbol{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:13px;background:var(--card2);font-size:23px}
+.occasion div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.occasion strong{font-weight:630;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.occasion small{font-size:12px;color:var(--muted)}
+/* Weather summary */
+.weather-description{color:var(--muted);font-size:13px}
+.weather-insights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:15px 0 6px}
+.weather-insights>div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:10px 4px;border:1px solid var(--line);border-radius:12px;background:#07162824;text-align:center}
+.weather-insights span{font-size:20px}
+.weather-insights small{font-size:10px;line-height:1.3;color:var(--muted)}
+.weather-insights strong{font-size:12px;font-weight:750;white-space:nowrap}
+.card[data-widget="Weather"] .forecast-day .forecast-rain{font-size:10px;line-height:1.2;color:var(--accent);white-space:nowrap}
+@media(max-width:720px){
+ .card[data-widget="Birthdays & Holidays"]{grid-column:span 12}
+ .calendar-event{grid-template-columns:90px minmax(0,1fr)}
+}
+@container (max-width:320px){
+ .card[data-widget="Weather"] .forecast-day .forecast-rain{font-size:9px}
+}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.6 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
