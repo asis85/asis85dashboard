@@ -406,6 +406,7 @@ function espnMatch(event,team){
  if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
  return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
 }
+const nflTeamFallback=[{"code":"ARI","name":"Arizona Cardinals"},{"code":"ATL","name":"Atlanta Falcons"},{"code":"BAL","name":"Baltimore Ravens"},{"code":"BUF","name":"Buffalo Bills"},{"code":"CAR","name":"Carolina Panthers"},{"code":"CHI","name":"Chicago Bears"},{"code":"CIN","name":"Cincinnati Bengals"},{"code":"CLE","name":"Cleveland Browns"},{"code":"DAL","name":"Dallas Cowboys"},{"code":"DEN","name":"Denver Broncos"},{"code":"DET","name":"Detroit Lions"},{"code":"GB","name":"Green Bay Packers"},{"code":"HOU","name":"Houston Texans"},{"code":"IND","name":"Indianapolis Colts"},{"code":"JAX","name":"Jacksonville Jaguars"},{"code":"KC","name":"Kansas City Chiefs"},{"code":"LV","name":"Las Vegas Raiders"},{"code":"LAC","name":"Los Angeles Chargers"},{"code":"LAR","name":"Los Angeles Rams"},{"code":"MIA","name":"Miami Dolphins"},{"code":"MIN","name":"Minnesota Vikings"},{"code":"NE","name":"New England Patriots"},{"code":"NO","name":"New Orleans Saints"},{"code":"NYG","name":"New York Giants"},{"code":"NYJ","name":"New York Jets"},{"code":"PHI","name":"Philadelphia Eagles"},{"code":"PIT","name":"Pittsburgh Steelers"},{"code":"SEA","name":"Seattle Seahawks"},{"code":"SF","name":"San Francisco 49ers"},{"code":"TB","name":"Tampa Bay Buccaneers"},{"code":"TEN","name":"Tennessee Titans"},{"code":"WAS","name":"Washington Commanders"}];
 app.get('/public/nfl/teams',async(_req,res)=>{
  const old=fresh(nflCache,'teams',24*3600000);
  if(old)return res.json(old);
@@ -417,7 +418,7 @@ app.get('/public/nfl/teams',async(_req,res)=>{
    .sort((a,b)=>a.name.localeCompare(b.name));
   if(!teams.length)throw Error('Teams missing');
   const result={teams};putCache(nflCache,'teams',result);res.json(result);
- }catch{res.status(502).json({error:'NFL team list temporarily unavailable'})}
+ }catch(e){console.warn('ESPN team list unavailable; using NFL team names:',e.message);res.json({teams:nflTeamFallback,stale:true})}
 });
 app.get('/public/nfl',async(req,res)=>{
  let team=String(req.query.team||'SEA').toUpperCase();
