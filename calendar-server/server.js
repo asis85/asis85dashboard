@@ -584,11 +584,127 @@ function sanitizeDashboardConfig(input){
  if(size>160000)throw Error('Dashboard configuration exceeds 160 KB');
  return clean;
 }
+
+// Remote Display Manager: short-lived pairing requests, long-lived device keys
+// and administrator-only control. No wall display receives admin credentials.
+const pairingRequests=new Map(),displayHeartbeats=new Map(),pairRate=new Map();
+const pairTTL=5*60*1000;
+state.displayDevices||={};
+function deviceFromRequest(req){
+ const token=String(req.get('X-Digitaloxide-Device-Token')||'');
+ if(!/^[a-f0-9]{64}$/.test(token))return null;
+ const hashValue=crypto.createHash('sha256').update(token).digest('hex');
+ for(const device of Object.values(state.displayDevices)){
+  if(device.tokenHash&&equal(device.tokenHash,hashValue))return device;
+ }
+ return null;
+}
+dashboardRole=function(req){
+ return logged(req)?'admin':deviceFromRequest(req)?'display':displayAccess(req)?'display':'none';
+};
+function safeDevice(device){
+ const heartbeat=displayHeartbeats.get(device.id);
+ return {id:device.id,name:device.name,createdAt:device.createdAt,
+  lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
+  width:heartbeat?.width||null,height:heartbeat?.height||null,controls:device.controls};
+}
+function cleanupPairing(){
+ const now=Date.now();
+ for(const [id,r] of pairingRequests)if(r.expiresAt<now)pairingRequests.delete(id);
+}
+app.post('/display/pair/start',(req,res)=>{
+ cleanupPairing();
+ const ip=req.ip||'unknown',now=Date.now();
+ const r=pairRate.get(ip)||{start:now,count:0};
+ if(now-r.start>15*60000){r.start=now;r.count=0}
+ r.count++;pairRate.set(ip,r);
+ if(r.count>12)return res.status(429).json({error:'Too many pairing attempts. Try again later.'});
+ if(!ready())return res.status(503).json({error:'Administrator setup required'});
+ if(pairingRequests.size>60)return res.status(429).json({error:'Too many pending displays'});
+ const id=crypto.randomBytes(16).toString('hex'),code=String(crypto.randomInt(0,1000000)).padStart(6,'0');
+ const claim=crypto.randomBytes(32).toString('hex');
+ pairingRequests.set(id,{id,code,claimHash:crypto.createHash('sha256').update(claim).digest('hex'),
+  expiresAt:now+pairTTL,approved:false,deviceId:null,deviceToken:null});
+ res.status(201).json({pairId:id,pairSecret:claim,code,expiresAt:now+pairTTL});
+});
+function lookupPair(req){
+ const id=String(req.params.id||'');
+ const r=pairingRequests.get(id);
+ const secret=String(req.get('X-Digitaloxide-Pair-Secret')||'');
+ if(!r||!(/^[a-f0-9]{64}$/.test(secret))||!equal(r.claimHash,crypto.createHash('sha256').update(secret).digest('hex')))return null;
+ return r;
+}
+app.get('/display/pair/status/:id',(req,res)=>{
+ cleanupPairing();
+ const pair=lookupPair(req);if(!pair)return res.status(404).json({error:'Pairing expired or invalid'});
+ if(pair.approved&&pair.deviceToken){
+  // One-time token delivery: the pairing claim cannot be reused after success.
+  const token=pair.deviceToken,deviceId=pair.deviceId;
+  pairingRequests.delete(pair.id);
+  return res.json({status:'approved',deviceToken:token,deviceId});
+ }
+ res.json({status:'waiting',expiresAt:pair.expiresAt});
+});
+app.get('/display/pair/pending',guard,(_req,res)=>{
+ cleanupPairing();
+ res.json({requests:[...pairingRequests.values()].filter(p=>!p.approved).map(p=>({id:p.id,code:p.code,expiresAt:p.expiresAt}))});
+});
+app.post('/display/pair/approve',guard,(req,res)=>{
+ cleanupPairing();
+ const code=String(req.body?.code||'');
+ if(!/^[0-9]{6}$/.test(code))return res.status(400).json({error:'Enter the six-digit pairing code'});
+ const pair=[...pairingRequests.values()].find(p=>p.code===code&&!p.approved);
+ if(!pair)return res.status(404).json({error:'Code not found or expired'});
+ const name=String(req.body?.name||'Wall Display').trim().slice(0,60)||'Wall Display';
+ const token=crypto.randomBytes(32).toString('hex'),id=crypto.randomBytes(12).toString('hex');
+ state.displayDevices[id]={id,name,tokenHash:crypto.createHash('sha256').update(token).digest('hex'),
+  createdAt:Date.now(),controls:{fitScreen:true,displayMode:true,nightClock:false,revision:1,refreshNonce:0}};
+ pair.deviceId=id;pair.deviceToken=token;pair.approved=true;
+ persist();
+ res.json({ok:true,device:safeDevice(state.displayDevices[id])});
+});
+app.get('/display/devices',guard,(_req,res)=>{
+ res.json({devices:Object.values(state.displayDevices).map(safeDevice).sort((a,b)=>(b.lastSeen||b.createdAt)-(a.lastSeen||a.createdAt))});
+});
+app.patch('/display/devices/:id',guard,(req,res)=>{
+ const device=state.displayDevices[String(req.params.id||'')];
+ if(!device)return res.status(404).json({error:'Device not found'});
+ const input=req.body||{};
+ if(input.name!==undefined){
+  if(typeof input.name!=='string'||!input.name.trim()||input.name.length>60)return res.status(400).json({error:'Invalid display name'});
+  device.name=input.name.trim();
+ }
+ for(const key of ['fitScreen','displayMode','nightClock']){
+  if(input[key]!==undefined){
+   if(typeof input[key]!=='boolean')return res.status(400).json({error:'Invalid display setting'});
+   device.controls[key]=input[key];
+  }
+ }
+ if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
+ device.controls.revision=(device.controls.revision||0)+1;
+ persist();
+ res.json({device:safeDevice(device)});
+});
+app.delete('/display/devices/:id',guard,(req,res)=>{
+ const id=String(req.params.id||'');
+ if(!state.displayDevices[id])return res.status(404).json({error:'Device not found'});
+ delete state.displayDevices[id];displayHeartbeats.delete(id);persist();res.json({ok:true});
+});
+app.post('/display/heartbeat',(req,res)=>{
+ const device=deviceFromRequest(req);
+ if(!device)return res.status(401).json({error:'Display authorization expired'});
+ const b=req.body||{},width=Number(b.width),height=Number(b.height);
+ displayHeartbeats.set(device.id,{lastSeen:Date.now(),
+  width:Number.isInteger(width)&&width>0&&width<15000?width:null,
+  height:Number.isInteger(height)&&height>0&&height<15000?height:null});
+ res.json({name:device.name,controls:device.controls,deviceId:device.id});
+});
+
 app.get('/dashboard-sync/status',(req,res)=>{
- const role=dashboardRole(req),document=dashboardDocument();
+ const role=dashboardRole(req),document=dashboardDocument(),device=deviceFromRequest(req);
  res.json({role,initialized:document.initialized,revision:document.revision,
-  updatedAt:document.updatedAt,
-  hasDisplayKey:!!state.dashboardSync?.displayKeyHash});
+  updatedAt:document.updatedAt,deviceId:device?.id||null,deviceControls:device?.controls||null,
+  hasDisplayKey:role==='admin'&&!!state.dashboardSync?.displayKeyHash});
 });
 // Read-only data for paired wall displays. Calendar passwords and EcoFlow
 // developer keys never leave this server.
