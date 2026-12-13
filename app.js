@@ -16,9 +16,11 @@ if(n==='Calendar'){const events=[...(Array.isArray(s.events)?s.events:[]),...(Ar
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
 if(n==='MyVoyageBoard'){const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};return v.name?'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>'}
 if(n==='Home Energy'){
- const e=remote.energy||{percent:s.energyPercent,load:s.energyLoad,solar:s.energySolar,capacity:s.energyCapacity};
+ const mapped=ecoData?.readings||{};
+ const hasEcoBattery=ecoStatus.connected&&Number.isFinite(mapped.percent);
+ const e=hasEcoBattery?{percent:mapped.percent,load:Number.isFinite(mapped.load)?mapped.load:(Number.isFinite(mapped.output)?mapped.output:''),solar:Number.isFinite(mapped.solar)?mapped.solar:'',capacity:s.energyCapacity}:(remote.energy||{percent:s.energyPercent,load:s.energyLoad,solar:s.energySolar,capacity:s.energyCapacity});
  const net=Number(e.load)-Number(e.solar);
- let html='<div class="big">'+esc(e.percent===''?'—':e.percent+'%')+'</div><p>Home '+esc(e.load||'—')+' W · Solar '+esc(e.solar||'—')+' W</p><p>'+(net>0&&e.percent!==''&&Number(e.capacity)>0?'Estimated runtime: '+(Number(e.capacity)*1000*Number(e.percent)/100/net).toFixed(1)+' hours':'Runtime unavailable')+'</p><small>'+(remote.energy?'Connected feed':'Manual estimate; excludes losses')+'</small>';
+ let html='<div class="big">'+esc(e.percent===''?'—':e.percent+'%')+'</div><p>Home '+esc(e.load||'—')+' W · Solar '+esc(e.solar||'—')+' W</p><p>'+(net>0&&e.percent!==''&&Number(e.capacity)>0?'Estimated runtime: '+(Number(e.capacity)*1000*Number(e.percent)/100/net).toFixed(1)+' hours':'Runtime unavailable')+'</p><small>'+(hasEcoBattery?'EcoFlow readings · runtime estimate excludes losses':remote.energy?'Connected feed':'Manual estimate; excludes losses')+'</small>';
  if(ecoStatus.connected){
  const r=ecoData?.readings||{};
  const value=(k,unit)=>Number.isFinite(r[k])?esc(r[k])+' '+unit:'—';
