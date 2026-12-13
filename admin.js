@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','NFL','Services'];
+const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const sizes=['small','medium','large'];
 let config=null,revision=0,initialized=false,activeTab='widgets',dirty=false,devices=[];
 function message(value){$('message').textContent=value||''}
@@ -81,11 +81,15 @@ async function loadSettings(){
  try{
   const doc=await api('/dashboard-sync/settings');
   initialized=doc.initialized;revision=doc.revision||0;
-  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
+  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsRotateInterval:'20',stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
   if(!Array.isArray(config.widgets))config.widgets=[...names];
+  config.widgets=config.widgets.map(n=>n==='NFL'?'Sports':n);
   config.widgets=[...new Set([...config.widgets.filter(x=>names.includes(x)),...names])];
   if(!Array.isArray(config.hidden))config.hidden=[];
+  config.hidden=[...new Set(config.hidden.map(n=>n==='NFL'?'Sports':n))];
   if(!config.tileSizes||typeof config.tileSizes!=='object')config.tileSizes={};
+  if(config.tileSizes.NFL&&!config.tileSizes.Sports)config.tileSizes.Sports=config.tileSizes.NFL;
+  delete config.tileSizes.NFL;
   $('revision').textContent=initialized?'Server revision '+revision+' · last saved '+new Date(doc.updatedAt).toLocaleString():'No shared dashboard has been published yet. Use Save changes to publish this one.';
   dirty=false;updateDirty();renderEditor();
  }catch(e){message('Could not load shared settings: '+e.message)}
@@ -110,9 +114,16 @@ function renderEditor(){
   pickField('stockDisplayCount','Visible at once',String(config.stockDisplayCount||'2'),[['1','One'],['2','Two']])+
   pickField('stockRotateInterval','Rotate every',String(config.stockRotateInterval||'20'),[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
   '<label class="check"><input type="checkbox" data-bool="showStockCharts" '+(config.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label>';
- }else if(activeTab==='nfl'){
-  p.innerHTML='<p>Choose the team abbreviation for the live scoreboard.</p>'+pickField('nflTeam','Favorite team',config.nflTeam||'SEA',
-  Object.entries({"ARI":"Arizona Cardinals","ATL":"Atlanta Falcons","BAL":"Baltimore Ravens","BUF":"Buffalo Bills","CAR":"Carolina Panthers","CHI":"Chicago Bears","CIN":"Cincinnati Bengals","CLE":"Cleveland Browns","DAL":"Dallas Cowboys","DEN":"Denver Broncos","DET":"Detroit Lions","GB":"Green Bay Packers","HOU":"Houston Texans","IND":"Indianapolis Colts","JAX":"Jacksonville Jaguars","KC":"Kansas City Chiefs","LV":"Las Vegas Raiders","LAC":"Los Angeles Chargers","LAR":"Los Angeles Rams","MIA":"Miami Dolphins","MIN":"Minnesota Vikings","NE":"New England Patriots","NO":"New Orleans Saints","NYG":"New York Giants","NYJ":"New York Jets","PHI":"Philadelphia Eagles","PIT":"Pittsburgh Steelers","SEA":"Seattle Seahawks","SF":"San Francisco 49ers","TB":"Tampa Bay Buccaneers","TEN":"Tennessee Titans","WAS":"Washington Commanders"}));
+ }else if(activeTab==='sports'){
+  const nflTeams=Object.entries({"ARI":"Arizona Cardinals","ATL":"Atlanta Falcons","BAL":"Baltimore Ravens","BUF":"Buffalo Bills","CAR":"Carolina Panthers","CHI":"Chicago Bears","CIN":"Cincinnati Bengals","CLE":"Cleveland Browns","DAL":"Dallas Cowboys","DEN":"Denver Broncos","DET":"Detroit Lions","GB":"Green Bay Packers","HOU":"Houston Texans","IND":"Indianapolis Colts","JAX":"Jacksonville Jaguars","KC":"Kansas City Chiefs","LV":"Las Vegas Raiders","LAC":"Los Angeles Chargers","LAR":"Los Angeles Rams","MIA":"Miami Dolphins","MIN":"Minnesota Vikings","NE":"New England Patriots","NO":"New Orleans Saints","NYG":"New York Giants","NYJ":"New York Jets","PHI":"Philadelphia Eagles","PIT":"Pittsburgh Steelers","SEA":"Seattle Seahawks","SF":"San Francisco 49ers","TB":"Tampa Bay Buccaneers","TEN":"Tennessee Titans","WAS":"Washington Commanders"});
+  const mlbTeams=Object.entries({"ARI":"Arizona Diamondbacks","ATL":"Atlanta Braves","BAL":"Baltimore Orioles","BOS":"Boston Red Sox","CHC":"Chicago Cubs","CHW":"Chicago White Sox","CIN":"Cincinnati Reds","CLE":"Cleveland Guardians","COL":"Colorado Rockies","DET":"Detroit Tigers","HOU":"Houston Astros","KC":"Kansas City Royals","LAA":"Los Angeles Angels","LAD":"Los Angeles Dodgers","MIA":"Miami Marlins","MIL":"Milwaukee Brewers","MIN":"Minnesota Twins","NYM":"New York Mets","NYY":"New York Yankees","ATH":"Athletics","PHI":"Philadelphia Phillies","PIT":"Pittsburgh Pirates","SD":"San Diego Padres","SF":"San Francisco Giants","SEA":"Seattle Mariners","STL":"St. Louis Cardinals","TB":"Tampa Bay Rays","TEX":"Texas Rangers","TOR":"Toronto Blue Jays","WSH":"Washington Nationals"});
+  p.innerHTML='<p>Configure the combined NFL and MLB Sports card. Select a team in each league, enable either or both, then choose automatic rotation.</p>'+
+   '<label class="check"><input type="checkbox" data-bool="sportsNFL" '+(config.sportsNFL!==false?'checked':'')+'> Show NFL</label>'+
+   pickField('nflTeam','NFL team',config.nflTeam||'SEA',nflTeams)+
+   '<label class="check"><input type="checkbox" data-bool="sportsMLB" '+(config.sportsMLB!==false?'checked':'')+'> Show MLB</label>'+
+   pickField('mlbTeam','MLB team',config.mlbTeam||'SEA',mlbTeams)+
+   pickField('sportsRotateInterval','Switch leagues every',String(config.sportsRotateInterval??'20'),[['0','Manual only'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
+   '<p class="subtle">Both leagues receive automatic scoreboard updates. When MLB is out of season, the card displays team information without a misleading live score.</p>';
  }else if(activeTab==='weather'){
   p.innerHTML='<p>Look up a city or ZIP code, then select the location to update all connected TVs.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
   '<div class="actions"><button type="button" id="adminGeoLookup">Find location</button></div><div id="adminGeoResults"></div>'+
