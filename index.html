@@ -331,4 +331,20 @@ body.display-only .nfl-update-time{display:none}
 .card[data-widget="Stocks"] .stock-disclaimer{font-size:10px}
 .card[data-widget="Stocks"][data-tile-size="small"] .stock-open-row{font-size:10px}
 body.display-only .stock-rotation-actions{display:none}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.6 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Managed wall display pairing and remotely enabled nighttime clock */
+.tv-pair-overlay[hidden]{display:none!important}
+.tv-pair-overlay{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#041021ef;padding:24px;color:#edf6ff}
+.tv-pair-box{max-width:550px;width:100%;background:#12243b;border:1px solid #396589;border-radius:25px;padding:clamp(24px,5vw,45px);text-align:center;box-shadow:0 25px 80px #0009}
+.tv-pair-box h2{font-size:clamp(22px,3vw,32px);margin-bottom:14px}
+.tv-pair-code{font-size:clamp(42px,8vw,76px);font-weight:850;letter-spacing:.16em;font-variant-numeric:tabular-nums;margin:18px 0;color:#38bdf8}
+.tv-pair-box p{color:#b6cde3;line-height:1.6;margin:10px 0 20px}
+.tv-pair-box button{margin:6px}
+.remote-night-clock:not(.layout-editing) #grid,.remote-night-clock:not(.layout-editing) .layout-actions,.remote-night-clock:not(.layout-editing) footer,.remote-night-clock:not(.layout-editing) #greeting{display:none!important}
+.remote-night-clock:not(.layout-editing) main{height:100vh;height:100dvh;width:100%!important;max-width:none!important;transform:none!important;display:grid;place-items:center;position:relative}
+.remote-night-clock:not(.layout-editing) header{border:0;display:none}
+.remote-night-clock #remoteClock{display:grid}
+#remoteClock{display:none;text-align:center;gap:12px;padding:24px}
+#remoteClock strong{font-size:clamp(52px,10vw,160px);font-weight:750;font-variant-numeric:tabular-nums;line-height:1.05}
+#remoteClock small{font-size:clamp(17px,2vw,28px);color:#9cb2ca}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.0 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><script src="app.js"></script></body></html>
