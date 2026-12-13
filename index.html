@@ -347,4 +347,33 @@ body.display-only .stock-rotation-actions{display:none}
 #remoteClock{display:none;text-align:center;gap:12px;padding:24px}
 #remoteClock strong{font-size:clamp(52px,10vw,160px);font-weight:750;font-variant-numeric:tabular-nums;line-height:1.05}
 #remoteClock small{font-size:clamp(17px,2vw,28px);color:#9cb2ca}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.0 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><script src="app.js"></script></body></html>
+
+/* Weather slideshow: both views contribute to natural card height, so 
+   swapping panes never shifts adjacent cards or scales the wall display. */
+.card[data-widget="Weather"] .weather-switcher{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:15px 0 0}
+.card[data-widget="Weather"] .weather-view-label{font-size:10px;letter-spacing:1.5px;font-weight:850;color:var(--muted)}
+.weather-switch-actions{display:flex;gap:9px;align-items:center}
+.weather-dot{display:block;width:9px;height:9px;min-width:9px;min-height:9px;border:1px solid var(--muted);border-radius:50%;padding:0;background:transparent;cursor:pointer}
+.weather-dot.active{background:var(--accent);border-color:var(--accent)}
+body.display-only .weather-switch-actions{display:none}
+.weather-panes{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.weather-pane{grid-area:1/1;min-width:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s ease}
+.weather-pane.active{opacity:1;visibility:visible;pointer-events:auto}
+.weather-pane .forecast-grid{margin-top:12px!important}
+.today-forecast{padding:12px 0 8px}
+.today-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#07162824}
+.today-summary>div{display:flex;flex-direction:column;gap:3px}
+.today-summary>div:last-child{text-align:right}
+.today-summary strong{font-size:15px;color:var(--text)}
+.today-summary small{font-size:11px;color:var(--muted)}
+.hourly-heading{font-size:11px;font-weight:650;color:var(--muted);margin:12px 0 9px}
+.hourly-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.hourly-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10px 3px;background:#07162824;border:1px solid var(--line);border-radius:12px;text-align:center;min-width:0}
+.hourly-slot small{font-size:10px;color:var(--muted);white-space:nowrap}
+.hourly-slot strong{font-size:15px;font-weight:760}
+.hourly-slot .forecast-symbol{font-size:19px;line-height:1.3}
+.hourly-slot .hourly-rain{font-size:10px;color:var(--accent)}
+.hourly-wind{font-size:10px;color:var(--muted);margin-top:10px}
+@container (min-width:440px){.hourly-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.weather-pane{transition:none}}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.1 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><script src="app.js"></script></body></html>
