@@ -120,7 +120,8 @@ if(n==='Calendar'){
  result+=next?'<div class="next-event"><div><small>UP NEXT</small><strong>'+esc(next.title)+'</strong></div><span class="next-event-timer" data-next-event="'+esc(next.date)+'"></span></div>':'';
  for(const section of sections){
   result+='<div class="calendar-section"><h3>'+section.label+'</h3>';
-  if(!section.items.length)result+='<p class="status">No '+(section.key==='upcoming'?'more upcoming':'scheduled')+' events</p>';
+  if(!events.length&&section.key==='upcoming'&&calendarStatus.authenticated)result+='<p class="status">No upcoming entries received. Check Settings → Calendars → Calendar diagnostics for imported and live event counts.</p>';
+ if(!section.items.length)result+='<p class="status">No '+(section.key==='upcoming'?'more upcoming':'scheduled')+' events</p>';
   else result+=section.items.map(e=>{
    const day=eventDayKey(e);
    const dateLabel=section.key==='upcoming'?shortDayLabel(day)+' · ':'';
@@ -492,6 +493,12 @@ if(t.dataset.calendarProvider&&t.files[0]){
    if(Number.isNaN(new Date(date).getTime())){skipped++;continue}
    ev.push({title,source:provider,date,allDay,day:allDay?year+'-'+month+'-'+day:undefined});
   }
+  if(!ev.length){
+   calendarError='No readable events found in '+file.name+'. Your existing calendar entries were preserved. Check the file is a calendar .ics export.';
+   $('saved').textContent=calendarError;
+   const note=$('calendarMessage');if(note)note.textContent=calendarError;
+   return;
+  }
   s.events=[...(Array.isArray(s.events)?s.events:[]).filter(e=>e.source!==provider),...ev];
   save();render();panel();
   const message='Imported '+ev.length+' of '+blocks.length+' events from '+file.name+(skipped?' ('+skipped+' unsupported entries skipped).':'')+'.';
@@ -499,7 +506,7 @@ if(t.dataset.calendarProvider&&t.files[0]){
   const notice=$('calendarMessage');if(notice)notice.textContent=message;
   const diagnostics=$('panel').querySelector('.calendar-diagnostics');if(diagnostics)diagnostics.open=true;
   const summary=$('panel').querySelector('.calendar-diagnostics .status');if(summary)summary.textContent='Connection: '+(calendarStatus.authenticated?'Connected / unlocked':'Locked or not configured')+' · Imported '+ev.length+' entries';
-  if(!ev.length)calendarError+=' No readable DTSTART/SUMMARY entries. Check the file is an exported .ics calendar.';
+
   $('saved').textContent=calendarError;
  }catch(error){calendarError='Calendar import failed: '+error.message;$('saved').textContent=calendarError}
 }
