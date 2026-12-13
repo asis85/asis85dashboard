@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 // Upgrade prior NFL widget position, size and visibility without losing layout.
@@ -70,7 +70,7 @@ document.addEventListener('error',event=>{
 const sharedFields=[
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
- 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','services','events',
+ 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
@@ -137,6 +137,7 @@ function applySharedSettings(config,version,updatedAt){
   if(previous.mlbTeam!==s.mlbTeam){mlbData=null;refreshMLB()}
   if(previous.sportsNFL!==s.sportsNFL||previous.sportsMLB!==s.sportsMLB||previous.sportsAutoSeason!==s.sportsAutoSeason||previous.sportsRotateInterval!==s.sportsRotateInterval){sportsSwitchedAt=Date.now();updateSportsVisibility()}
   if(previous.zip!==s.zip||previous.unit!==s.unit||previous.place!==JSON.stringify(s.place))refreshWeather();
+  refreshSmartExperience();
  }
 }
 async function refreshSharedSync(){
@@ -348,7 +349,75 @@ function updateSportsVisibility(){
  if(Boolean(card)!==shouldShow){render();return}
  if(card)replaceWidgetOnly('Sports',false);
 }
+// Digitaloxide Smart Experience. The overlays are independent of dashboard tiles.
+let morningTimer=0,gameTakeoverClosed='',activeGameKey='',experienceMinute=-1;
+function applyLivingBackground(){
+ const h=new Date().getHours(),code=Number(weather?.current?.weather_code);
+ let sky=h>=5&&h<11?'morning':h<17&&h>=11?'day':h>=17&&h<21?'evening':'night';
+ if(weather&&Number.isFinite(code)){
+  if([95,96,99].includes(code))sky='storm';
+  else if([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code))sky='rain';
+  else if([71,73,75,77,85,86].includes(code))sky='snow';
+ }
+ document.body.classList.toggle('experience-living',Boolean(s.experienceBackground));
+ document.body.classList.toggle('experience-reduced',Boolean(s.experienceReducedMotion));
+ document.body.dataset.sky=s.experienceBackground?sky:'';
+}
+function morningBriefingHTML(){
+ const today=localDayKey(new Date()),events=upcomingCalendarEvents().filter(e=>eventDayKey(e)===today).slice(0,3);
+ const high=weather?.daily?.temperature_2m_max?.[0],rain=weather?.daily?.precipitation_probability_max?.[0];
+ const forecast=(Number.isFinite(Number(high))?'High '+Math.round(Number(high))+'°'+s.unit:'Forecast unavailable')+
+  (rain!=null&&Number.isFinite(Number(rain))?' · '+Math.round(Number(rain))+'% chance of rain':'');
+ const sports=[['NFL',nflData],['MLB',mlbData]].filter(([league,d])=>(league==='NFL'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game?.status?.state==='live'||d?.game?.status?.state==='scheduled'&&new Date(d.game.date).getTime()-Date.now()<=36*3600000&&new Date(d.game.date).getTime()>Date.now());
+ const voyage=remote.voyage||{name:s.voyageName,startDate:s.voyageDate};
+ const days=voyage.startDate?Math.ceil((new Date(voyage.startDate).getTime()-Date.now())/86400000):NaN;
+ return '<div class="experience-dialog"><div class="experience-eyebrow">DIGITALOXIDE · MORNING BRIEFING</div><h2>Good morning'+(s.name?', '+esc(s.name):'')+'</h2><p>'+esc(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))+'</p>'+
+ '<div class="experience-facts"><section><span>☀️</span><strong>Weather</strong><p>'+esc(forecast)+'</p></section>'+
+ '<section><span>📅</span><strong>Your day</strong><p>'+(events.length?events.map(e=>esc(e.title)).join(' · '):'No events scheduled today')+'</p></section>'+
+ (sports.length?'<section><span>🏆</span><strong>Sports</strong><p>'+sports.map(([league,d])=>esc(league+' · '+d.teamName)).join(' · ')+'</p></section>':'')+
+ (voyage.name&&Number.isFinite(days)&&days>=0?'<section><span>🚢</span><strong>Next voyage</strong><p>'+esc(voyage.name)+' · '+days+' days away</p></section>':'')+
+ '</div><button class="experience-close" id="morningDismiss">Continue to dashboard</button></div>';
+}
+function hideMorningBriefing(){
+ clearTimeout(morningTimer);morningTimer=0;
+ if($('morningOverlay'))$('morningOverlay').hidden=true;
+}
+function maybeShowMorningBriefing(){
+ if(!s.experienceMorning||layoutEditing||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
+ const hour=new Date().getHours();if(hour<5||hour>=11)return;
+ const key='dx-morning-'+localDayKey(new Date());
+ if(localStorage.getItem(key)==='1')return;
+ const overlay=$('morningOverlay');if(!overlay)return;
+ overlay.innerHTML=morningBriefingHTML();overlay.hidden=false;
+ localStorage.setItem(key,'1');
+ clearTimeout(morningTimer);
+ morningTimer=setTimeout(hideMorningBriefing,Math.max(30,Math.min(60,Number(s.experienceMorningSeconds)||45))*1000);
+}
+function refreshGameTakeover(){
+ const overlay=$('gameTakeover');if(!overlay)return;
+ if(!s.experienceGameDay||layoutEditing||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false){overlay.hidden=true;return}
+ const leagues=[['nfl',nflData],['mlb',mlbData]];
+ const item=leagues.find(([league,d])=>(league==='nfl'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game?.status?.state==='live');
+ if(!item){overlay.hidden=true;activeGameKey='';return}
+ const [league,data]=item,game=data.game,key=league+':'+game.id;
+ if(gameTakeoverClosed===key){overlay.hidden=true;return}
+ const away=game.teams?.find(t=>!t.home),home=game.teams?.find(t=>t.home);
+ const detail=game.status?.detail|| (league==='nfl'?'Quarter '+(game.status?.period||'?'):'Inning '+(game.status?.period||'?'));
+ const markup='<div class="experience-dialog experience-scoreboard"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div>'+
+ '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+
+ '<div><small>'+esc(away?.name||'Away')+'</small><strong>'+esc(away?.score??'—')+'</strong></div><span>–</span>'+
+ '<div><small>'+esc(home?.name||'Home')+'</small><strong>'+esc(home?.score??'—')+'</strong></div></div>'+
+ '<p>'+esc(detail)+'</p><button class="experience-close" id="gameDismiss">Return to dashboard</button></div>';
+ if(overlay.innerHTML!==markup)overlay.innerHTML=markup;
+ overlay.hidden=false;activeGameKey=key;
+}
+function refreshSmartExperience(){
+ applyLivingBackground();
+ if(!s.experienceMorning)hideMorningBriefing();
+ refreshGameTakeover();
+}
 function render(){
+ applyLivingBackground();
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
  document.body.classList.toggle('layout-editing',layoutEditing);
@@ -771,7 +840,7 @@ async function refreshNFL(){
    nflError='NFL feed unavailable: '+browserError.message;
   }
  }
- updateSportsVisibility();
+ updateSportsVisibility();refreshGameTakeover();
 }
 async function refreshMLB(){
  const chosen=String(s.mlbTeam||'SEA').toUpperCase();
@@ -787,7 +856,7 @@ async function refreshMLB(){
    mlbData=await mlbBrowserFallback(chosen);mlbError='';mlbLastUpdate=Date.now();
   }catch(err){mlbError='MLB status unavailable: '+err.message}
  }
- updateSportsVisibility();
+ updateSportsVisibility();refreshGameTakeover();
 }
 async function mlbBrowserFallback(team){
  const root='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
@@ -969,7 +1038,7 @@ function moveWidget(from,to){
  save();panel();render();
 }
 
-function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+function tick(){const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-Date.now();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){
@@ -1061,16 +1130,27 @@ function weatherDescription(code){
  return 'Forecast conditions';
 }
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
-async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
+async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq){render();refreshSmartExperience()}}catch{if(id===seq){weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
-const tabs=['Dashboard Sync','General','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','Sports','Services','Widgets','Connections','Backup'];
+const tabs=['Dashboard Sync','General','Smart Experience','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','Sports','Services','Widgets','Connections','Backup'];
 const field=(k,l,type='text')=>'<label>'+l+'</label><input data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'">';
 const select=(k,l,items)=>'<label>'+l+'</label><select data-key="'+k+'">'+items.map(([v,t])=>'<option value="'+v+'" '+(s[k]===v?'selected':'')+'>'+t+'</option>').join('')+'</select>';
+function smartExperienceSettings(){
+ const checkbox=(key,label,description)=>'<div class="entry"><label><input type="checkbox" data-key="'+key+'" '+(s[key]?'checked':'')+'> '+label+'</label><p class="status">'+description+'</p></div>';
+ return '<h3>Digitaloxide Smart Experience</h3><p class="status">Optional effects synchronize to paired TVs without changing your tile layout or Photos slideshow.</p>'+
+ checkbox('experienceBackground','Living backgrounds','Subtle time-of-day and weather-reactive gradients behind your dashboard.')+
+ checkbox('experienceMorning','Good Morning briefing','Once each day between 5 and 11 AM, show a short summary of weather, calendar, sports and voyages.')+
+ select('experienceMorningSeconds','Morning briefing duration',[['30','30 seconds'],['45','45 seconds'],['60','1 minute']])+
+ checkbox('experienceGameDay','Game Day takeover','During a live selected NFL or MLB game, temporarily highlight the scoreboard in a larger view.')+
+ checkbox('experienceReducedMotion','Minimize animations','Use static gradients and transitions, including on wall displays.')+
+ '<p class="status">These settings are also available at <a href="/admin" target="_blank" rel="noopener">Admin → Smart Experience</a>.</p>';
+}
 function panel(){
 $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(t===tab?'active':'')+'">'+t+'</button>').join('');
 const p=$('panel');
 if(tab==='Dashboard Sync')p.innerHTML=sharedSyncPanel();
 if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="fitScreen" '+(s.fitScreen?'checked':'')+'> Fit dashboard to one screen (no scrolling)</label><p class="status">Automatically resizes the entire dashboard to fit the display. Very small displays or many tiles will make text smaller. Edit Layout temporarily turns fitting off.</p></div>'+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
+if(tab==='Smart Experience')p.innerHTML=smartExperienceSettings();
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+select('weatherRotateInterval','Alternate Today and 7-day forecast every',[['0','Off — show 7-day forecast'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div><p class="status">The weather tile changes views without refreshing the dashboard. This setting synchronizes to paired TVs.</p>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
@@ -1144,7 +1224,7 @@ if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;panel()}};
 $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
-if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='weatherRotateInterval'){weatherSlide=0;weatherSlideChangedAt=Date.now()}render();if(k==='nflTeam'){nflData=null;refreshNFL()}
+if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='weatherRotateInterval'){weatherSlide=0;weatherSlideChangedAt=Date.now()}render();if(k.startsWith('experience'))refreshSmartExperience();if(k==='nflTeam'){nflData=null;refreshNFL()}
 if(k==='mlbTeam'){mlbData=null;refreshMLB()}
 if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsAutoSeason'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();updateSportsVisibility()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
 if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
@@ -1403,7 +1483,7 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
+render();updateSharedSyncBadge();refreshSmartExperience();refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
 if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
@@ -1422,4 +1502,7 @@ setInterval(()=>{
  if(interval<=0||document.hidden||sportsEnabledLeagues().length<2||Date.now()-sportsSwitchedAt<interval)return;
  changeSportsLeague(sportsLeague==='nfl'?'mlb':'nfl');
 },1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+$('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss')hideMorningBriefing()});
+$('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;$('gameTakeover').hidden=true}});
+setInterval(()=>{if(s.experienceGameDay)refreshGameTakeover()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
