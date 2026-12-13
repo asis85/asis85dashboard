@@ -60,6 +60,8 @@ const sharedFields=[
 let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0;
 let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
 let syncKey=localStorage.getItem('dx-display-key')||'';
+let pairedDeviceToken=localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
+let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
 let syncHasDisplayKey=false;
 let syncNewDisplayKey='';
 let lastDisplayDataFetch=0;
@@ -84,6 +86,7 @@ function save(){
 async function syncRequest(route,options={}){
  const headers={'Content-Type':'application/json'};
  if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
+ if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
  const response=await fetch('/api/calendar/dashboard-sync/'+route,{
   method:options.method||'GET',credentials:'same-origin',cache:'no-store',
   headers, ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
@@ -123,6 +126,7 @@ async function refreshSharedSync(){
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
   if(syncRole==='display'&&layoutEditing){layoutEditing=false;render()}
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
+  if(status.deviceControls)applyRemoteControls(status.deviceControls);
   if(syncRole!=='none'&&syncInitialized&&!syncConflict&&(status.revision!==syncVersion||!syncUpdatedAt)){
    const doc=await syncRequest('settings');
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);
@@ -198,6 +202,64 @@ async function revokeDisplayKey(){
  try{await syncRequest('display-key',{method:'DELETE'});syncHasDisplayKey=false;syncNewDisplayKey='';syncError='Display key revoked';panel()}
  catch(e){syncError=e.message;panel()}
 }
+
+function applyRemoteControls(controls){
+ if(!controls||typeof controls!=='object')return;
+ const revision=Number(controls.revision)||0;
+ const nonce=Number(controls.refreshNonce)||0;
+ if(lastDeviceRevision<0){lastDeviceRefreshNonce=nonce}
+ else if(nonce!==lastDeviceRefreshNonce){location.reload();return}
+ lastDeviceRefreshNonce=nonce;
+ if(revision===lastDeviceRevision)return;
+ lastDeviceRevision=revision;
+ // These are device-local preferences driven only by its administrator.
+ for(const prop of ['fitScreen','displayMode'])if(typeof controls[prop]==='boolean')s[prop]=controls[prop];
+ localStorage.setItem('dxhome',JSON.stringify(s));
+ document.body.classList.toggle('remote-night-clock',Boolean(controls.nightClock));
+ render();
+}
+async function heartbeatDisplay(){
+ if(!pairedDeviceToken)return;
+ try{
+  const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
+   body:JSON.stringify({width:screen.width,height:screen.height})});
+  if(response.status===401){localStorage.removeItem('dx-device-token');pairedDeviceToken='';updateSharedSyncBadge();return}
+  if(!response.ok)return;
+  const data=await response.json();
+  deviceName=data.name||deviceName;
+  applyRemoteControls(data.controls);
+ }catch{}
+}
+async function beginTvPairing(){
+ try{
+  const response=await fetch('/api/calendar/display/pair/start',{method:'POST',credentials:'same-origin',
+   headers:{'Content-Type':'application/json'},body:'{}'});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Unable to start pairing');
+  pairData=data;showTvPairing();clearInterval(pairPolling);
+  pairPolling=setInterval(checkTvPairing,3500);
+ }catch(e){alert('Could not start TV pairing: '+e.message)}
+}
+function showTvPairing(){
+ const overlay=$('tvPairOverlay');if(!overlay||!pairData)return;
+ overlay.hidden=false;
+ $('tvPairCode').textContent=pairData.code.slice(0,3)+' '+pairData.code.slice(3);
+ $('tvPairMessage').textContent='Open dashboard.digitaloxide.online/admin on your phone or computer, sign in, and approve this code.';
+}
+async function checkTvPairing(){
+ if(!pairData)return;
+ if(Date.now()>=pairData.expiresAt){clearInterval(pairPolling);pairPolling=0;$('tvPairMessage').textContent='Code expired. Select New code to try again.';return}
+ try{
+  const response=await fetch('/api/calendar/display/pair/status/'+encodeURIComponent(pairData.pairId),{
+   cache:'no-store',headers:{'X-Digitaloxide-Pair-Secret':pairData.pairSecret}});
+  const result=await response.json();
+  if(result.status!=='approved'||!result.deviceToken)return;
+  pairedDeviceToken=result.deviceToken;localStorage.setItem('dx-device-token',pairedDeviceToken);
+  pairData=null;clearInterval(pairPolling);pairPolling=0;$('tvPairOverlay').hidden=true;
+  syncVersion=0;syncUpdatedAt=0;await refreshSharedSync();await heartbeatDisplay();
+ }catch{}
+}
 function updateSharedSyncBadge(){
  const el=$('syncStatus');if(!el)return;
  const label=syncRole==='admin'?'Shared · Admin':syncRole==='display'?'Shared · Display':syncError.startsWith('Server sync unavailable')?'Offline · Local':'Local only';
@@ -217,7 +279,7 @@ function sharedSyncPanel(){
  }else if(syncRole==='display'){
   top+='<p class="status">This display is read-only. Layout updates from your administrator screen appear automatically.</p><p><button type="button" id="syncUnpair">Disconnect this display</button></p>';
  }else{
-  top+='<p class="status">To manage the shared layout, sign in via Settings → Calendars. For a wall screen, paste the read-only display key generated on the administrator screen.</p>'+
+  top+='<p class="status">To manage this screen remotely, select Pair this screen and approve the six-digit code at /admin. Existing long-key pairing is still supported.</p><p><button id="beginTvPairing" type="button">Pair this screen</button></p>'+
   '<label>Read-only display key</label><input id="displayPairKey" type="password" spellcheck="false" autocomplete="off" placeholder="Paste the key from administrator screen">'+
   '<p><button type="button" id="syncJoin">Connect this display</button></p>';
  }
@@ -965,7 +1027,8 @@ if(t.id==='syncCreateKey'){await createDisplayKey();return}
 if(t.id==='syncCopyKey'){try{await navigator.clipboard.writeText(syncNewDisplayKey);reportSyncStatus('Display key copied')}catch{reportSyncStatus('Copy the key shown above manually')}return}
 if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
 if(t.id==='syncJoin'){await joinDisplay();return}
-if(t.id==='syncUnpair'){localStorage.removeItem('dx-display-key');syncKey='';syncRole='none';syncVersion=0;syncError='Display disconnected';panel();return}
+if(t.id==='beginTvPairing'){await beginTvPairing();return}
+if(t.id==='syncUnpair'){localStorage.removeItem('dx-device-token');pairedDeviceToken='';localStorage.removeItem('dx-display-key');syncKey='';syncRole='none';syncVersion=0;syncError='Display disconnected';panel();return}
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number);moveWidget(i,i+d)}
 if(t.id==='photoRefresh')refreshPhotos();
 if(t.id==='refreshStocks')refreshStocks();
@@ -1155,7 +1218,10 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSync,15000);refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
+$('tvPairNew').onclick=beginTvPairing;
+$('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
+if(new URLSearchParams(location.search).has('pair')&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const interval=Math.max(10,Number(s.stockRotateInterval)||20)*1000;
  if(!document.hidden&&marketData?.quotes?.length>Math.max(1,Math.min(2,Number(s.stockDisplayCount)||2))&&Date.now()-stockLastRotation>=interval)rotateStockSlides();
