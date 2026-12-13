@@ -576,7 +576,10 @@ app.get('/public/nfl/live',async(req,res)=>{
   const lastDrive=(summary?.drives?.previous||[]).slice(-1)[0]||{};
   const plays=currentDrive.plays||lastDrive.plays||[];
   const lastPlay=plays[plays.length-1]||{};
-  const situation=nflSituation(summary,competition,currentDrive,lastPlay,coreSituation);
+  // Previous-drive plays may be shown as the latest description, but they
+  // must not place the CURRENT ball on the field.
+  const hasCurrentDrive=Array.isArray(currentDrive.plays)&&currentDrive.plays.length>0;
+  const situation=nflSituation(summary,competition,currentDrive,hasCurrentDrive?lastPlay:null,coreSituation);
   const field=nflFieldPosition(situation,competition,currentDrive,coreSituation);
   const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
   const state=String(raw.type?.state||'pre');
