@@ -521,7 +521,7 @@ if(n==='Sports'){
   const displayDate=scheduled?new Date(g.date).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(live?(g.status.detail||periodText+clock):g.status.detail||'Game finished');
   out+='<div class="nfl-game '+(live?'nfl-game-live':final?'nfl-game-final':'nfl-game-next')+'">'+
    '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
-   (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" aria-live="off"></div>':'')+
+   (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" data-sport="'+esc(league)+'" aria-live="off"></div>':'')+
    '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
    (live?'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
  }else out+='<p class="status">'+(league==='mlb'?'No scheduled MLB game available. The season may be over; upcoming fixtures appear when the provider publishes them.':'No upcoming NFL game available from the current feed.')+'</p>';
@@ -948,7 +948,8 @@ function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Goo
   const remaining=new Date(kickoff.dataset.kickoff).getTime()-Date.now();
   if(Number.isFinite(remaining)){
    const total=Math.max(0,Math.ceil(remaining/60000)),days=Math.floor(total/1440),hours=Math.floor(total%1440/60),minutes=total%60;
-   kickoff.textContent=remaining<=0?'Kickoff approaching':days?'Kickoff in '+days+'d '+hours+'h':hours?'Kickoff in '+hours+'h '+minutes+'m':'Kickoff in '+minutes+'m';
+   const eventLabel=kickoff.dataset.sport==='mlb'?'First pitch':'Kickoff';
+   kickoff.textContent=remaining<=0?eventLabel+' approaching':days?eventLabel+' in '+days+'d '+hours+'h':hours?eventLabel+' in '+hours+'h '+minutes+'m':eventLabel+' in '+minutes+'m';
   }
  }
  const updated=$('grid')?.querySelector('.nfl-update-time');
