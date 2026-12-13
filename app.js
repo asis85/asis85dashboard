@@ -1,11 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
 let token='',weather=null,remote={},tab='General',seq=0;
+let layoutEditing=false,layoutDrag=null,layoutResize=null;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let calendarLastSuccessful=0,calendarStale=false;
 try{
@@ -46,10 +47,18 @@ document.addEventListener('error',event=>{
 },true);
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
+const tileWidths={small:4,medium:6,large:12};
+const sizeLabels={small:'Small',medium:'Medium',large:'Wide'};
+function tileSize(name){const chosen=s.tileSizes?.[name];return Object.hasOwn(tileWidths,chosen)?chosen:'medium'}
+function applyTileSize(card,name){card.dataset.tileSize=tileSize(name);card.style.gridColumn='span '+tileWidths[tileSize(name)]}
+function layoutControlsHTML(name){const i=s.widgets.indexOf(name);return '<div class="tile-editor"><span class="tile-drag" draggable="true" role="button" tabindex="0" aria-label="Drag '+esc(name)+' to reorder" title="Drag to move">⠿ Move</span><span class="tile-size-name">'+sizeLabels[tileSize(name)]+'</span><button class="tile-step" data-layout-shift="-1" aria-label="Move '+esc(name)+' up">↑</button><button class="tile-step" data-layout-shift="1" aria-label="Move '+esc(name)+' down">↓</button><button class="tile-resizer" data-tile-resize title="Drag to resize, or click to cycle sizes" aria-label="Resize '+esc(name)+': '+sizeLabels[tileSize(name)]+'. Drag or click to change">↘</button></div>'}
 const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦','Photos':'▧','Birthdays & Holidays':'🎂'};
 function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
+ document.body.classList.toggle('layout-editing',layoutEditing);
+ const editBtn=$('editLayout');if(editBtn){editBtn.textContent=layoutEditing?'✓ Done editing':'▦ Edit Layout';editBtn.setAttribute('aria-pressed',String(layoutEditing))}
+ const resetBtn=$('resetLayout');if(resetBtn)resetBtn.hidden=!layoutEditing;
  const grid=$('grid');
  const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n));
  const visible=new Set(wanted);
@@ -75,6 +84,13 @@ function render(){
    if(contentNode.innerHTML!==content)contentNode.innerHTML=content;
   }
   if(name==='Photos')card.dataset.photoState=photoReady?'ready':s.photoAlbum?'empty':'unset';
+  applyTileSize(card,name);
+  const editor=card.querySelector('.tile-editor');
+  if(layoutEditing){
+   if(!editor)card.insertAdjacentHTML('beforeend',layoutControlsHTML(name));
+   else if(editor.dataset.renderSize!==tileSize(name))editor.outerHTML=layoutControlsHTML(name);
+   const active=card.querySelector('.tile-editor');if(active)active.dataset.renderSize=tileSize(name);
+  }else if(editor)editor.remove();
   if(grid.children[position]!==card)grid.insertBefore(card,grid.children[position]||null);
  }
  tick();
@@ -352,6 +368,37 @@ async function refreshPhotos(){
   if(tab==='Photos'&&$('dlg').open)panel();
  }
 }
+
+function refreshLayoutOnly(){
+ const grid=$('grid');
+ if(!grid)return;
+ for(const card of grid.querySelectorAll('.card')){
+  const name=card.dataset.widget;
+  applyTileSize(card,name);
+  const label=card.querySelector('.tile-size-name');if(label)label.textContent=sizeLabels[tileSize(name)];
+  const resize=card.querySelector('.tile-resizer');if(resize)resize.setAttribute('aria-label','Resize '+name+': '+sizeLabels[tileSize(name)]);
+ }
+ scheduleGridLayout();
+}
+function setTileSize(name,size){
+ if(!Object.hasOwn(tileWidths,size)||!names.includes(name))return;
+ if(!s.tileSizes||typeof s.tileSizes!=='object'||Array.isArray(s.tileSizes))s.tileSizes={};
+ s.tileSizes[name]=size;
+ save();refreshLayoutOnly();
+}
+function advanceTileSize(name){
+ const order=['small','medium','large'];
+ setTileSize(name,order[(order.indexOf(tileSize(name))+1)%order.length]);
+}
+function toggleLayoutEditor(force){
+ layoutEditing=typeof force==='boolean'?force:!layoutEditing;
+ render();
+ if(layoutEditing)$('editLayout')?.focus();
+}
+function resetDashboardLayout(){
+ if(!confirm('Reset card order and sizes to the default layout? Hidden cards and your other settings will stay unchanged.'))return;
+ s.widgets=[...names];s.tileSizes={};save();render();
+}
 function moveWidget(from,to){
  if(from<0||to<0||from>=s.widgets.length||to>=s.widgets.length||from===to)return;
  const [item]=s.widgets.splice(from,1);
@@ -551,6 +598,92 @@ $('panel').addEventListener('drop',e=>{
  draggedWidget=null;
 });
 $('panel').addEventListener('dragend',()=>{draggedWidget=null});
+
+$('editLayout').onclick=()=>toggleLayoutEditor();
+$('resetLayout').onclick=resetDashboardLayout;
+const gridEl=$('grid');
+gridEl.addEventListener('click',e=>{
+ if(!layoutEditing)return;
+ const btn=e.target.closest('.tile-resizer,.tile-step');
+ if(!btn||!gridEl.contains(btn))return;
+ const card=btn.closest('.card');if(!card)return;
+ if(btn.matches('.tile-resizer')){
+  // A pointer drag sets the size on pointerup; a plain click cycles sizes.
+  if(btn.dataset.resized==='yes'){delete btn.dataset.resized;return}
+  advanceTileSize(card.dataset.widget);
+ }else{
+  const offset=Number(btn.dataset.layoutShift);
+  const current=s.widgets.indexOf(card.dataset.widget);
+  moveWidget(current,current+offset);
+ }
+});
+gridEl.addEventListener('dragstart',e=>{
+ const grip=e.target.closest('.tile-drag');
+ if(!layoutEditing||!grip)return;
+ const card=grip.closest('.card');
+ if(!card)return;
+ layoutDrag=card.dataset.widget;
+ e.dataTransfer.effectAllowed='move';
+ e.dataTransfer.setData('text/plain',layoutDrag);
+ card.classList.add('tile-dragging');
+});
+gridEl.addEventListener('dragover',e=>{
+ if(!layoutEditing||!layoutDrag)return;
+ const target=e.target.closest('.card');
+ if(target){e.preventDefault();e.dataTransfer.dropEffect='move'}
+});
+gridEl.addEventListener('drop',e=>{
+ if(!layoutEditing||!layoutDrag)return;
+ const target=e.target.closest('.card');
+ if(target){
+  e.preventDefault();
+  const from=s.widgets.indexOf(layoutDrag),to=s.widgets.indexOf(target.dataset.widget);
+  if(from>=0&&to>=0)moveWidget(from,to);
+ }
+ layoutDrag=null;gridEl.querySelectorAll('.tile-dragging').forEach(n=>n.classList.remove('tile-dragging'));
+});
+gridEl.addEventListener('dragend',()=>{
+ layoutDrag=null;gridEl.querySelectorAll('.tile-dragging').forEach(n=>n.classList.remove('tile-dragging'));
+});
+gridEl.addEventListener('keydown',e=>{
+ if(!layoutEditing)return;
+ const grip=e.target.closest('.tile-drag');
+ if(grip&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+  e.preventDefault();const i=s.widgets.indexOf(grip.closest('.card')?.dataset.widget);
+  if(i>=0)moveWidget(i,i+(e.key==='ArrowUp'?-1:1));
+ }
+});
+gridEl.addEventListener('pointerdown',e=>{
+ if(!layoutEditing||e.button!==0)return;
+ const handle=e.target.closest('.tile-resizer');
+ if(!handle)return;
+ const card=handle.closest('.card'),grid=$('grid');
+ if(!card||!grid)return;
+ const gridWidth=grid.getBoundingClientRect().width;
+ const gap=parseFloat(getComputedStyle(grid).columnGap)||18;
+ const unit=(gridWidth-gap*11)/12+gap;
+ layoutResize={handle,card,name:card.dataset.widget,startX:e.clientX,startSize:tileWidths[tileSize(card.dataset.widget)],unit,moved:false};
+ handle.setPointerCapture(e.pointerId);
+ e.preventDefault();
+});
+gridEl.addEventListener('pointermove',e=>{
+ const state=layoutResize;
+ if(!state||!layoutEditing)return;
+ const delta=e.clientX-state.startX;
+ if(Math.abs(delta)<9)return;
+ state.moved=true;
+ const desired=Math.max(4,Math.min(12,state.startSize+delta/state.unit));
+ const closest=Object.keys(tileWidths).reduce((best,k)=>Math.abs(tileWidths[k]-desired)<Math.abs(tileWidths[best]-desired)?k:best,'small');
+ if(tileSize(state.name)!==closest)setTileSize(state.name,closest);
+});
+function finishLayoutResize(){
+ const state=layoutResize;if(!state)return;
+ if(state.moved)state.handle.dataset.resized='yes';
+ layoutResize=null;
+}
+gridEl.addEventListener('pointerup',finishLayoutResize);
+gridEl.addEventListener('pointercancel',finishLayoutResize);
+
 $('settings').onclick=()=>{panel();$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();
 $('night').onclick=()=>document.body.classList.toggle('dim');
