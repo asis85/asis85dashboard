@@ -34,18 +34,19 @@ $('logout').onclick=async()=>{
 function cleanName(input){return String(input||'').slice(0,60)}
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
+ const chosenMode=d.controls?.layoutMode||(/living\s*room\s*tv/i.test(d.name)?'tv':'standard');
  return '<div class="device" data-id="'+esc(d.id)+'">'+
  '<div class="row"><div><span class="tv-icon" aria-hidden="true">▣ </span><span class="device-name">'+esc(d.name)+'</span> <span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span></div><span class="subtle">'+esc(d.width&&d.height?d.width+' × '+d.height:'Resolution unavailable')+'</span></div>'+
  '<p class="subtle">Last seen: '+esc(age)+(d.dashboardError?' · Dashboard warning: '+esc(d.dashboardError):'')+'</p>'+
  '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
  ['fitScreen','displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Fit screen','Wall mode','Clock only'][i]+'</label>').join('')+
  '</div></div><div class="tv-layout-options"><label>Screen layout</label><select data-tv-layout>'+
- '<option value="standard" '+((d.controls?.layoutMode||'standard')==='standard'?'selected':'')+'>Standard · Desktop dashboard</option>'+
- '<option value="tv" '+((d.controls?.layoutMode||(/living\\s*room\\s*tv/i.test(d.name)?'tv':'standard'))==='tv'?'selected':'')+'>TV Optimized · 1920 × 1080</option>'+
- '<option value="minimal" '+((d.controls?.layoutMode||'standard')==='minimal'?'selected':'')+'>Minimal · Clock, weather & photos</option></select>'+
+ '<option value="standard" '+(chosenMode==='standard'?'selected':'')+'>Standard · Desktop dashboard</option>'+
+ '<option value="tv" '+(chosenMode==='tv'?'selected':'')+'>TV Optimized · 1920 × 1080</option>'+
+ '<option value="minimal" '+(chosenMode==='minimal'?'selected':'')+'>Minimal · Clock, weather & photos</option></select>'+
  '<div class="device-actions">'+
- '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\\s*room\\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
- '<label><input type="checkbox" data-tv-option="autoExpand" '+((d.controls?.autoExpand??(/living\\s*room\\s*tv/i.test(d.name)))?'checked':'')+'> Fill available space</label>'+
+ '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
+ '<label><input type="checkbox" data-tv-option="autoExpand" '+((d.controls?.autoExpand??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Fill available space</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label>'+
  '</div><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
  '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
