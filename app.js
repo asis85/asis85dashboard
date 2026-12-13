@@ -36,6 +36,7 @@ try{
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 let marketData=null,marketError='',nflData=null,nflError='',nflTeams=[];
+let nflLiveDetail=null,nflLiveBusy=false,nflLiveLastEvent='';
 let mlbData=null,mlbError='',mlbTeams=[],mlbLastUpdate=0,sportsLeague='nfl',sportsSwitchedAt=Date.now();
 let stockSlideIndex=0,stockLastRotation=Date.now();
 let nflLastUpdate=0,marketLastUpdate=0;
@@ -445,7 +446,7 @@ function refreshGameTakeover(){
  '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+
  '<div><small>'+esc(away?.name||'Away')+'</small><strong>'+esc(away?.score??'—')+'</strong></div><span>–</span>'+
  '<div><small>'+esc(home?.name||'Home')+'</small><strong>'+esc(home?.score??'—')+'</strong></div></div>'+
- '<p>'+esc(detail)+'</p><button class="experience-close" id="gameDismiss">Return to dashboard</button></div>';
+ '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML():'')+'<button class="experience-close" id="gameDismiss">Return to dashboard</button></div>';
  if(overlay.innerHTML!==markup)overlay.innerHTML=markup;
  overlay.hidden=false;activeGameKey=key;
 }
@@ -686,7 +687,7 @@ if(n==='Sports'){
    '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
    (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" data-sport="'+esc(league)+'" aria-live="off"></div>':'')+
    '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
-   (live?'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
+   (live?nflLiveHTML()+'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
  }else out+='<p class="status">'+(league==='mlb'?'No scheduled MLB game available. The season may be over; upcoming fixtures appear when the provider publishes them.':'No upcoming NFL game available from the current feed.')+'</p>';
  const actualError=error&&!/Browser fallback/.test(error);
  return out+(actualError?'<p class="status nfl-warning">'+esc(error)+'</p>':'')+
@@ -891,6 +892,47 @@ async function nflBrowserFallback(){
   game:live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',updatedAt:Date.now(),source:'ESPN direct browser scores',
   direct:true,partial:boardResult.status!=='fulfilled'||scheduleResult.status!=='fulfilled'};
 }
+// Live NFL play details: reported game clock, down, distance, field position
+// and last play. Do not synthesize a ticking game clock between feed updates.
+async function refreshNFLLiveDetail(){
+ const game=nflData?.game,id=String(game?.id||'');
+ if(game?.status?.state!=='live'||!/^\d{1,15}$/.test(id)){
+  if(nflLiveDetail){nflLiveDetail=null;replaceWidgetOnly('Sports',false)}
+  nflLiveLastEvent='';return;
+ }
+ if(nflLiveBusy)return;
+ nflLiveBusy=true;
+ try{
+  if(nflLiveLastEvent!==id){nflLiveDetail=null;nflLiveLastEvent=id}
+  let d;
+  try{
+   const r=await fetch('/api/calendar/public/nfl/live?eventId='+encodeURIComponent(id),{cache:'no-store'});
+   if(!r.ok)throw Error('Server '+r.status);
+   d=await r.json();
+  }catch(error){
+   // Browser fallback for a host that cannot reach ESPN itself.
+   const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+encodeURIComponent(id),{cache:'no-store'});
+   if(!r.ok)throw Error('ESPN '+r.status);
+   const body=await r.json(),c=body?.header?.competitions?.[0]||{},situation=c.situation||{},status=c.status||{};
+   const last=(body?.drives?.current?.plays||[]).slice(-1)[0]||{};
+   d={live:status?.type?.state==='in',period:status.period||0,clock:status.displayClock||'',
+      downDistance:situation.downDistanceText||'',lastPlay:last.text||'',updatedAt:Date.now()};
+  }
+  if(nflData?.game?.id!==id)return;
+  nflLiveDetail=d?.live?d:null;
+  replaceWidgetOnly('Sports',false);
+  refreshGameTakeover();
+ }catch(error){if(nflLiveDetail)nflLiveDetail.stale=true}
+ finally{nflLiveBusy=false}
+}
+function nflLiveHTML(){
+ const d=nflLiveDetail;if(!d?.live)return '';
+ const heading=(d.period?'Q'+Number(d.period):'In progress')+(d.clock?' · '+d.clock:'');
+ const stale=d.stale||Date.now()-Number(d.updatedAt||0)>45000;
+ return '<div class="nfl-live-details"><strong>● '+esc(heading)+' · '+(stale?'Delayed':'Last reported')+'</strong>'+
+ (d.downDistance?'<p class="nfl-down-distance">'+esc(d.downDistance)+'</p>':'')+
+ (d.lastPlay?'<p class="nfl-last-play">'+esc(d.lastPlay)+'</p>':'')+'</div>';
+}
 async function refreshNFL(){
  try{
   const r=await fetch('/api/calendar/public/nfl?team='+encodeURIComponent(s.nflTeam||'SEA'),{cache:'no-store'});
@@ -906,7 +948,7 @@ async function refreshNFL(){
    nflError='NFL feed unavailable: '+browserError.message;
   }
  }
- updateSportsVisibility();refreshGameTakeover();
+ updateSportsVisibility();refreshGameTakeover();refreshNFLLiveDetail();
 }
 async function refreshMLB(){
  const chosen=String(s.mlbTeam||'SEA').toUpperCase();
@@ -1552,7 +1594,7 @@ async function refreshCalendars(force=false){
 render();updateSharedSyncBadge();refreshSmartExperience();refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&weather?.hourly?.time?.length&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);
