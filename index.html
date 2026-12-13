@@ -317,4 +317,18 @@ body.display-only .nfl-update-time{display:none}
 .sync-key{border:1px solid #38bdf87a;border-radius:13px;padding:13px;margin-top:10px;background:var(--card2)}
 .sync-key code{display:block;overflow-wrap:anywhere;padding:10px 0;letter-spacing:.5px;font-size:12px;user-select:all}
 .sync-key button{margin-top:8px}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.5 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Rotating stock watch: fixed-height groups prevent jumps on wall displays. */
+.card[data-widget="Stocks"] .stock-entry{min-height:126px;display:flex;flex-direction:column;justify-content:flex-start}
+.card[data-widget="Stocks"] .stock-line{align-items:start}
+.card[data-widget="Stocks"] .stock-open-row{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:11px;color:var(--muted);padding:2px 0 7px}
+.card[data-widget="Stocks"] .stock-open-row strong{color:var(--text);font-variant-numeric:tabular-nums}
+.card[data-widget="Stocks"] .stock-open-row .stock-up{color:#3bd69b}
+.card[data-widget="Stocks"] .stock-open-row .stock-down{color:#f08080}
+.card[data-widget="Stocks"] .stock-rotation{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);margin-top:8px;padding-top:10px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.stock-rotation-actions{display:flex;gap:5px}
+.stock-rotation-actions button{width:34px;height:30px;display:grid;place-items:center;font-size:23px;line-height:1;padding:0;border-radius:9px}
+.card[data-widget="Stocks"] .stock-disclaimer{font-size:10px}
+.card[data-widget="Stocks"][data-tile-size="small"] .stock-open-row{font-size:10px}
+body.display-only .stock-rotation-actions{display:none}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.6 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
