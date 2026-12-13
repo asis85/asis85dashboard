@@ -134,9 +134,11 @@ async function refreshPhotos(){
  if(!token){photoData=null;photoError=s.photoAlbum?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';render();return}
  photoBusy=true;
  try{
-  const data=await json('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
+  const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||('Album service returned HTTP '+response.status));
   if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
-  photoData=data;photoError=data.photos.length?'':'No photos in this album yet';photoIndex=0;
+  photoData=data;photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';photoIndex=0;
  }catch(e){photoData=null;photoError=e.message}
  finally{photoBusy=false;render();if(tab==='Photos'&&$('dlg').open)panel()}
 }
