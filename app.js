@@ -38,17 +38,20 @@ if(!calendarStatus.configured)top+='<div class="entry"><strong>First-time Calend
 else if(!calendarStatus.authenticated)top+='<label>Digitaloxide Calendar Connect password</label><input type="password" id="calendarPassword" autocomplete="current-password" placeholder="Dashboard calendar password"><p><button id="calendarLogin">Unlock calendar connections</button></p><p class="status">This is the private Calendar Connect password you saved during initial setup, not your Google, Microsoft or Apple password.</p>';
 else {
 top+='<div class="row"><b>Calendar sync unlocked · saved on your server</b><div><button id="calendarRefresh">Refresh now</button> <button id="calendarLogout">Lock</button></div></div>';
-for(const [provider,label] of [['google','Google Calendar'],['microsoft','Outlook / Microsoft 365'],['icloud','Apple iCloud Calendar']]){
+for(const [provider,label,sub] of [['microsoft','Microsoft Outlook','Outlook.com · Hotmail · Microsoft 365'],['google','Google Calendar','Gmail · Google Workspace'],['icloud','Apple iCloud','iCloud Calendar']]){
 const connected=(calendarStatus.connected||[]).includes(provider),available=calendarStatus.available?.[provider];
-top+='<div class="entry"><div class="row"><strong>'+label+'</strong><small>'+(connected?'Connected':'Not connected')+'</small></div>';
+top+='<div class="entry"><div class="row"><div><strong>'+label+'</strong><div class="status">'+sub+'</div></div><small>'+(connected?'✓ Connected':'Not connected')+'</small></div>';
 if(connected){
 const info=calendarLists[provider]||{calendars:[],selected:[]};
-top+=info.calendars.map(c=>'<label><input type="checkbox" data-calchoice="'+provider+'" data-calid="'+esc(c.id)+'" '+(info.selected.includes(c.id)?'checked':'')+'> '+esc(c.name)+'</label>').join('');
+top+='<p class="status">Choose which calendars appear on Home:</p>'+info.calendars.map(c=>'<label><input type="checkbox" data-calchoice="'+provider+'" data-calid="'+esc(c.id)+'" '+(info.selected.includes(c.id)?'checked':'')+'> '+esc(c.name)+'</label>').join('');
 top+='<p><button data-calendar-save="'+provider+'">Save calendars</button> <button data-calendar-disconnect="'+provider+'">Disconnect</button></p>';
-}else if(provider==='icloud')top+='<p class="status">Use a dedicated Apple app-specific password for private CalDAV access. Do not enter your main Apple Account password.</p><label>Apple Account email</label><input id="icloudEmail" type="email" autocomplete="username"><label>App-specific password</label><input id="icloudPassword" type="password" autocomplete="off"><p><button id="icloudConnect">Connect iCloud</button></p>';
-else if(available)top+='<p><a href="/api/calendar/'+provider+'/start">Connect '+label+' securely ↗</a></p>';
-else top+='<p class="status">Enter the OAuth app credentials below. These are created once in Google Cloud or Microsoft Entra, then saved securely on your server.</p>';
-if(provider!=='icloud'){const cfg=calendarProviders[provider]||{};top+='<details><summary>Configure '+label+' OAuth application</summary><label>Client ID</label><input data-calclient="'+provider+'" value="'+esc(cfg.id||'')+'" autocomplete="off"><label>Client secret</label><input data-calsecret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(cfg.hasSecret?'Already saved (leave blank to keep)':'Required')+'"><p><button data-calconfig="'+provider+'">Save OAuth credentials</button></p><small>Callback URL: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</small></details>'}
+}else if(provider==='icloud')top+='<p class="status">Apple iCloud uses CalDAV with an app-specific password instead of OAuth sign-in.</p><label>Apple Account email</label><input id="icloudEmail" type="email" autocomplete="username"><label>App-specific password</label><input id="icloudPassword" type="password" autocomplete="off"><p><button id="icloudConnect">Connect iCloud Calendar</button></p>';
+else{
+top+='<p><a class="calendar-connect-link" '+(available?'href="/api/calendar/'+provider+'/start"':'href="#" data-unconfigured="'+provider+'"')+'>'+ (provider==='microsoft'?'Sign in with Microsoft':'Sign in with Google') +' →</a></p>';
+if(!available)top+='<p class="status">First-time app authorization is required before sign-in can work. Open Advanced setup below to save the app registration details once.</p>';
+const cfg=calendarProviders[provider]||{};
+top+='<details><summary>Advanced setup · '+label+' app registration</summary><p class="status">Only the dashboard owner completes this once. Your calendar users sign in normally afterward.</p><label>Application client ID</label><input data-calclient="'+provider+'" value="'+esc(cfg.id||'')+'" autocomplete="off"><label>Application client secret</label><input data-calsecret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(cfg.hasSecret?'Already saved — leave blank to keep':'Required for initial setup')+'"><p><button data-calconfig="'+provider+'">Save app configuration</button></p><small>Authorized callback: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</small></details>';
+}
 top+='</div>';
 }
 top+='<p class="status">Events refresh every 5 minutes when this dashboard is open. Connected provider calendars are read-only.</p>';
@@ -75,6 +78,7 @@ if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text())
 $('panel').onclick=async e=>{
 const t=e.target;
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number),j=i+d;if(j>=0&&j<s.widgets.length){[s.widgets[i],s.widgets[j]]=[s.widgets[j],s.widgets[i]];save();panel();render()}}
+if(t.dataset.unconfigured){calendarError='Sign-in requires one-time '+(t.dataset.unconfigured==='microsoft'?'Microsoft Entra':'Google Cloud')+' application registration. Open Advanced setup for this provider. The saved registration is reused for future sign-ins.';panel()}
 if(t.id==='calendarSetup'){const code=$('calendarSetupCode')?.value||'',password=$('calendarNewPassword')?.value||'';try{await calendarAPI('/setup',{method:'POST',body:JSON.stringify({setupCode:code,password})});await calendarAPI('/login',{method:'POST',body:JSON.stringify({password})});await refreshCalendars(true);calendarError='Calendar Connect is saved and ready. Add Google, Outlook, or iCloud below.';panel()}catch(e){calendarError=e.message;panel()}}
 if(t.dataset.calconfig){const provider=t.dataset.calconfig,id=$('panel').querySelector('input[data-calclient="'+provider+'"]')?.value||'',secret=$('panel').querySelector('input[data-calsecret="'+provider+'"]')?.value||'';try{await calendarAPI('/provider-config/'+provider,{method:'POST',body:JSON.stringify({id,secret})});calendarError='Credentials saved for '+provider;await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarLogin'){const pwd=$('calendarPassword')?.value||'';try{await calendarAPI('/login',{method:'POST',body:JSON.stringify({password:pwd})});await refreshCalendars();panel()}catch(e){calendarError=e.message;panel()}}
