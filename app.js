@@ -180,6 +180,28 @@ function shortDayLabel(key){
  const d=new Date(key+'T12:00:00');
  return Number.isNaN(d.getTime())?key:d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
 }
+function calendarDiagnostics(){
+ const imported=Array.isArray(s.events)?s.events:[];
+ const connected=Array.isArray(calendarEvents)?calendarEvents:[];
+ const remoteEvents=Array.isArray(remote.events)?remote.events:[];
+ const combined=[...imported,...connected,...remoteEvents];
+ const visible=upcomingCalendarEvents();
+ const dates=combined.filter(e=>e?.date&&!Number.isNaN(Date.parse(e.date))).map(e=>eventDayKey(e)).sort();
+ return {imported:imported.length,synced:connected.length,remote:remoteEvents.length,total:combined.length,visible:visible.length,
+  earliest:dates[0]||'',latest:dates[dates.length-1]||'',authenticated:Boolean(calendarStatus.authenticated),connectedProviders:(calendarStatus.connected||[]).length,
+  error:calendarError};
+}
+function calendarDiagnosticsHTML(){
+ const d=calendarDiagnostics();
+ const status=d.authenticated?'Connected / unlocked':'Locked or not configured';
+ return '<details class="calendar-diagnostics"><summary>Calendar diagnostics</summary>'+
+ '<p class="status">Connection: '+esc(status)+' · '+d.connectedProviders+' provider(s)</p>'+
+ '<p class="status">Imported: '+d.imported+' · Live sync: '+d.synced+' · Feed: '+d.remote+' · Showing: '+d.visible+'</p>'+
+ '<p class="status">Event range: '+esc(d.earliest?shortDayLabel(d.earliest)+' to '+shortDayLabel(d.latest):'No events received')+'</p>'+
+ '<p class="status">'+esc(d.error||'No sync status yet')+'</p>'+
+ '<p class="status">Only events today or later are shown. The live connector requests the next 35 days.</p>'+
+ '<p><button type="button" id="calendarRefresh">Refresh calendar and diagnostics</button></p></details>';
+}
 function upcomingCalendarEvents(){
  const now=Date.now(),today=localDayKey(new Date());
  return [...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents]
@@ -408,7 +430,7 @@ top+='</div>';
 }
 top+='<p class="status">Events refresh every 5 minutes when this dashboard is open. Connected provider calendars are read-only.</p>';
 }
-top+='<p class="status" id="calendarMessage">'+esc(calendarError)+'</p><details><summary>Import an exported .ics file instead</summary>'+[['Google','Google Calendar'],['Outlook','Outlook'],['iCloud','iCloud']].map(([p,l])=>'<label>'+l+' import</label><input type="file" data-calendar-provider="'+p+'" accept=".ics,text/calendar">').join('')+'<p><button id="clearEvents">Clear imported events</button></p></details>';
+top+='<p class="status" id="calendarMessage">'+esc(calendarError)+'</p>'+calendarDiagnosticsHTML()+'<details><summary>Import an exported .ics file instead</summary>'+[['Google','Google Calendar'],['Outlook','Outlook'],['iCloud','iCloud']].map(([p,l])=>'<label>'+l+' import</label><input type="file" data-calendar-provider="'+p+'" accept=".ics,text/calendar">').join('')+'<p><button id="clearEvents">Clear imported events</button></p></details>';
 p.innerHTML=top;
 }
 if(tab==='Music & TV')p.innerHTML='<p>Apple Music and Apple TV now-playing data require Digitaloxide Connect or a compatible Home Assistant / Mac source. Configure a feed in Connections.</p>';
@@ -446,7 +468,41 @@ $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
 if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
-if(t.dataset.calendarProvider&&t.files[0]){const provider=t.dataset.calendarProvider,raw=(await t.files[0].text()).replace(/\r?\n[ \t]/g,'');const ev=[];for(const b of raw.split('BEGIN:VEVENT').slice(1)){const title=b.match(/^SUMMARY(?:;[^:]*)?:(.*)$/m)?.[1],d=b.match(/^DTSTART(?:;[^:]*)?:(\d{8})(?:T(\d{6})(Z)?)?/m);if(title&&d&&!/^RRULE:/m.test(b)){const a=d[1],h=d[2]||'000000';ev.push({title:title.replace(/\\,/g,',').replace(/\\n/gi,' '),source:provider,date:a.slice(0,4)+'-'+a.slice(4,6)+'-'+a.slice(6)+'T'+h.slice(0,2)+':'+h.slice(2,4)+':'+h.slice(4)+(d[3]||''),allDay:!d[2]})}}s.events=[...(s.events||[]).filter(e=>e.source!==provider),...ev];save();render();$('saved').textContent='Imported '+ev.length+' nonrecurring '+provider+' events. For live sync, configure a private connector.'}
+if(t.dataset.calendarProvider&&t.files[0]){
+ const provider=t.dataset.calendarProvider;
+ try{
+  const file=t.files[0];
+  const raw=(await file.text()).replace(/\r?\n[ \t]/g,'');
+  const blocks=raw.split(/BEGIN:VEVENT/i).slice(1);
+  const ev=[];
+  let skipped=0;
+  for(const block of blocks){
+   const lines=block.split(/\r?\n/);
+   const getValue=label=>{
+    const line=lines.find(l=>new RegExp('^'+label+'(?:;[^:]*)?:','i').test(l));
+    return line?line.slice(line.indexOf(':')+1).trim():'';
+   };
+   const title=getValue('SUMMARY').replace(/\\,/g,',').replace(/\\n/gi,' ').replace(/\\;/g,';');
+   const rawDate=getValue('DTSTART');
+   const match=rawDate.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);
+   if(!title||!match){skipped++;continue}
+   const [,year,month,day,hour,minute,second,utc]=match;
+   const allDay=hour===undefined;
+   const date=year+'-'+month+'-'+day+(allDay?'T00:00:00':'T'+hour+':'+minute+':'+second+(utc||''));
+   if(Number.isNaN(new Date(date).getTime())){skipped++;continue}
+   ev.push({title,source:provider,date,allDay,day:allDay?year+'-'+month+'-'+day:undefined});
+  }
+  s.events=[...(Array.isArray(s.events)?s.events:[]).filter(e=>e.source!==provider),...ev];
+  save();render();panel();
+  const message='Imported '+ev.length+' of '+blocks.length+' events from '+file.name+(skipped?' ('+skipped+' unsupported entries skipped).':'')+'.';
+  calendarError=message;
+  const notice=$('calendarMessage');if(notice)notice.textContent=message;
+  const diagnostics=$('panel').querySelector('.calendar-diagnostics');if(diagnostics)diagnostics.open=true;
+  const summary=$('panel').querySelector('.calendar-diagnostics .status');if(summary)summary.textContent='Connection: '+(calendarStatus.authenticated?'Connected / unlocked':'Locked or not configured')+' · Imported '+ev.length+' entries';
+  if(!ev.length)calendarError+=' No readable DTSTART/SUMMARY entries. Check the file is an exported .ics calendar.';
+  $('saved').textContent=calendarError;
+ }catch(error){calendarError='Calendar import failed: '+error.message;$('saved').textContent=calendarError}
+}
 if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());s={...defaults,...x};if(!Array.isArray(s.widgets)||!Array.isArray(s.hidden)||!Array.isArray(s.events)||!Number.isFinite(s.place?.lat))throw Error();s.widgets=names.filter(n=>s.widgets.includes(n)).sort((a,b)=>x.widgets.indexOf(a)-x.widgets.indexOf(b));token='';remote={};save();render();panel();refreshWeather()}catch{$('saved').textContent='Invalid backup'}}
 };
 $('panel').onclick=async e=>{
