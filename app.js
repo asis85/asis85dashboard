@@ -60,6 +60,7 @@ let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0;
 let syncError='',syncBusy=false,syncDirty=false,syncTimer=0,syncApplying=false;
 let syncKey=localStorage.getItem('dx-display-key')||'';
 let syncHasDisplayKey=false;
+let lastDisplayDataFetch=0;
 function sharedSnapshot(){
  const out={};
  for(const field of sharedFields)out[field]=s[field];
@@ -122,7 +123,7 @@ async function refreshSharedSync(){
    const doc=await syncRequest('settings');
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);
   }
-  if(syncRole==='display'&&syncInitialized&&(!calendarEvents.length||!ecoStatus.connected))refreshCalendars();
+  if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in as administrator to publish your dashboard.';
   else syncError='';
  }catch(e){syncError='Server sync unavailable; using last saved settings: '+e.message}
@@ -336,7 +337,7 @@ if(n==='Calendar'){
  const next=events.find(e=>!isDisplayAllDay(e)&&new Date(e.date).getTime()>now&&new Date(e.date).getTime()-now<=48*3600000);
  let result='';
  if(calendarStale&&calendarEvents.length)result+='<p class="calendar-sync-note">Showing last saved events · Calendar sync unavailable</p>';
- else if(!calendarStatus.authenticated)result+='<p class="calendar-sync-note">Calendar Connect is locked. Open Settings → Calendars to reconnect.</p>';
+ else if(!calendarStatus.authenticated&&syncRole!=='display')result+='<p class="calendar-sync-note">Calendar Connect is locked. Open Settings → Calendars to reconnect.</p>';
  else if(calendarError&&/sync|unavailable|failed|error/i.test(calendarError))result+='<p class="calendar-sync-note">'+esc(calendarError)+'</p>';
  result+=next?'<div class="next-event"><div><small>UP NEXT</small><strong>'+esc(next.title)+'</strong></div><span class="next-event-timer" data-next-event="'+esc(next.date)+'"></span></div>':'';
  for(const section of sections){
@@ -1062,6 +1063,7 @@ gridEl.addEventListener('pointerup',finishLayoutResize);
 gridEl.addEventListener('pointercancel',finishLayoutResize);
 
 $('settings').onclick=()=>{panel();$('dlg').showModal()};
+$('syncStatus').onclick=()=>{tab='Dashboard Sync';panel();$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();
 $('night').onclick=()=>document.body.classList.toggle('dim');
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Fullscreen unavailable')}};
@@ -1122,5 +1124,5 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();refreshSharedSync();setInterval(refreshSharedSync,15000);refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+render();updateSharedSyncBadge();refreshSharedSync();setInterval(refreshSharedSync,15000);refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
