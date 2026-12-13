@@ -1101,7 +1101,7 @@ async function refreshMLB(){
    mlbData=await mlbBrowserFallback(chosen);mlbError='';mlbLastUpdate=Date.now();
   }catch(err){mlbError='MLB status unavailable: '+err.message}
  }
- updateSportsVisibility();refreshGameTakeover();
+ updateSportsVisibility();refreshGameTakeover();refreshMLBLiveDetail();
 }
 async function mlbBrowserFallback(team){
  const root='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
