@@ -660,7 +660,7 @@ app.get('/public/mlb',async(req,res)=>{
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
