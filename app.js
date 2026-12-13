@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','NFL','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',nflTeam:'SEA',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,nflTeam:'SEA',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
@@ -216,10 +216,11 @@ if(n==='Stocks'){
  if(!quotes.length)return '<p class="status">'+esc(marketError||'Loading market quotes…')+'</p><p class="status">Choose up to eight ticker symbols in Settings → Stocks.</p>';
  return '<div class="stock-list">'+quotes.map(q=>{
   if(q.price==null)return '<div class="stock-line"><strong>'+esc(q.symbol)+'</strong><span class="status">'+esc(q.error||'Unavailable')+'</span></div>';
-  const delta=q.previous?100*(q.price-q.previous)/q.previous:null;
-  const trend=delta===null?'neutral':delta>=0?'up':'down';
-  const digits=q.price>=100?2:3;
-  return '<div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(q.currency==='USD'?'$':'')+q.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits})+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'%')+'</small></div></div>';
+  const delta=q.previous?100*(q.price-q.previous)/q.previous:null,trend=delta===null?'neutral':delta>=0?'up':'down';
+  const digits=q.price>=100?2:3,state=String(q.state||'UNKNOWN').toUpperCase();
+  const marketLabel=state==='REGULAR'?'Market open':state==='PRE'?'Pre-market':state==='POST'?'After hours':state==='CLOSED'?'Market closed':q.marketTime?'Last quote':'Status unavailable';
+  return '<div class="stock-entry"><div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(q.currency==='USD'?'$':'')+q.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits})+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'%')+'</small></div></div><div class="stock-market-row"><small class="market-status'+(state==='REGULAR'?' market-open':'')+'">'+esc(marketLabel)+'</small><small>'+esc(q.stale?'Saved quote':q.chartDay?'Last trading session':'May be delayed')+'</small></div>'+
+  (s.showStockCharts!==false?stockSparkline(q.chart,trend,q.symbol,q.chartDay):'')+'</div>';
  }).join('')+'</div><p class="status">'+esc(marketError||'Quotes may be delayed · Not for trading decisions')+'</p>';
 }
 if(n==='NFL'){
@@ -230,11 +231,19 @@ if(n==='NFL'){
  if(d.divisionRank||d.conferenceRank)out+='<p class="status">'+(d.divisionRank?'Division: '+esc(d.divisionRank):'')+(d.conferenceRank?' · Conference: '+esc(d.conferenceRank):'')+'</p>';
  if(g){
   const away=g.teams.find(t=>!t.home),home=g.teams.find(t=>t.home);
-  out+='<div class="nfl-game"><div class="nfl-game-top"><strong>'+esc(g.status.state==='live'?'● LIVE':g.status.state==='final'?'FINAL':'NEXT GAME')+'</strong><small>'+esc(g.status.state==='scheduled'?new Date(g.date).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):g.status.detail||'')+'</small></div>'+
-  '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
-  (g.status.state==='live'?'<p class="nfl-live">Live · '+esc(g.status.detail||'Game in progress')+'</p>':'')+'</div>';
+  const live=g.status.state==='live',final=g.status.state==='final',scheduled=g.status.state==='scheduled';
+  const period=Number(g.status.period)||0;
+  const periodText=period>4?'OT':period>0?'Q'+period:'Game in progress';
+  const clock=g.status.clock?' · '+g.status.clock:'';
+  const displayDate=scheduled?new Date(g.date).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(live?periodText+clock:g.status.detail||'Game finished');
+  out+='<div class="nfl-game '+(live?'nfl-game-live':final?'nfl-game-final':'nfl-game-next')+'">'+
+   '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
+   (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" aria-live="off"></div>':'')+
+   '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
+   (live?'<p class="nfl-live">Live score · refreshing about every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
  }else out+='<p class="status">No upcoming game available from the current feed.</p>';
- return out+'<p class="status">'+esc(nflError||'NFL data refreshes automatically · Unofficial ESPN feed')+'</p>';
+ const problem=nflError&&!/Browser fallback/.test(nflError);
+ return out+(problem?'<p class="status nfl-warning">'+esc(nflError)+'</p>':'')+'<p class="status nfl-update-time" data-nfl-updated="'+Number(nflLastUpdate||d.updatedAt||0)+'">Scores may be delayed</p>';
 }
 if(n==='Services')return '<div class="links">'+String(s.services).split('\n').map(l=>l.split('|')).filter(a=>safeURL(a[1])).map(a=>'<a href="'+esc(safeURL(a[1]))+'" target="_blank" rel="noopener">'+esc(a[0])+' ↗</a>').join('')+'</div>';return ''
 }
@@ -349,6 +358,14 @@ function birthdayHolidaysHTML(){
  }).join('')+'<p class="status">Next 65 days · '+(s.showUSHolidays!==false?'U.S. federal holidays':'iCloud calendar events')+'</p>';
 }
 
+function stockSparkline(values,trend,symbol,day){
+ if(!Array.isArray(values))return '';
+ const nums=values.map(Number).filter(Number.isFinite).slice(-45);
+ if(nums.length<2)return '';
+ const min=Math.min(...nums),max=Math.max(...nums),range=Math.max(max-min,.001);
+ const points=nums.map((v,i)=>(4+i*152/Math.max(1,nums.length-1)).toFixed(1)+','+(32-(v-min)/range*27).toFixed(1)).join(' ');
+ return '<div class="stock-sparkline"><svg viewBox="0 0 160 36" role="img" aria-label="'+esc('Intraday price movement for '+symbol+(day?' on '+day:''))+'" preserveAspectRatio="none"><polyline class="sparkline-'+trend+'" points="'+points+'" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+}
 function replaceWidgetOnly(name){
  const card=Array.from($('grid')?.children||[]).find(c=>c.dataset.widget===name);
  if(!card)return;
@@ -399,7 +416,9 @@ async function nflBrowserFallback(){
   const state=rawState==='in'?'live':rawState==='post'?'final':'scheduled';
   if(state==='scheduled')for(const side of sides)side.score=null;
   return {id:String(event.id||''),date:event.date,teams:sides,status:{
-   state,detail:event.status?.type?.shortDetail||event.competitions?.[0]?.status?.type?.shortDetail||''
+   state,detail:event.status?.type?.shortDetail||event.competitions?.[0]?.status?.type?.shortDetail||'',
+   period:Number(event.status?.period||event.competitions?.[0]?.status?.period)||0,
+   clock:String(event.status?.displayClock||event.competitions?.[0]?.status?.displayClock||'')
   }};
  };
  const parsed=events.map(parseGame).filter(Boolean);
