@@ -857,7 +857,7 @@ function scopedDashboardDocument(req){
   settings:upgradeSportsSettings(override.config),source:'device',deviceId:device.id,
   syncTag:'device:'+device.id+':'+(Number(override.revision)||0)
  };
- return {...master,source:'master',deviceId:device?.id||null,
+ return {...master,revision:requested?0:master.revision,source:'master',deviceId:device?.id||null,
   syncTag:'master:'+(Number(master.revision)||0)};
 }
 app.get('/dashboard-sync/status',(req,res)=>{
