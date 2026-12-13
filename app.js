@@ -145,12 +145,30 @@ function parsePhotoAlbum(value){
   return /^[A-Za-z0-9]{8,40}$/.test(token)?token:'';
  }catch{return ''}
 }
+let photoSwapSequence=0;
 function updatePhotoSlide(){
  const img=$('photoSlide');if(!img||!photoData?.photos?.length)return;
  const photos=photoData.photos;
  photoIndex%=photos.length;
  const slide=photos[photoIndex];
- if(img.dataset.src!==slide.url){img.src=slide.url;img.dataset.src=slide.url}
+ if(img.dataset.src!==slide.url&&img.dataset.pendingSrc!==slide.url){
+  const swap=++photoSwapSequence;
+  img.dataset.pendingSrc=slide.url;
+  const preload=new Image();
+  preload.onload=()=>{
+   if(swap!==photoSwapSequence||!img.isConnected)return;
+   img.src=slide.url;
+   img.dataset.src=slide.url;
+   delete img.dataset.pendingSrc;
+  };
+  preload.onerror=()=>{
+   if(swap!==photoSwapSequence||!img.isConnected)return;
+   delete img.dataset.pendingSrc;
+   const status=$('photoCaption');
+   if(status)status.textContent='Photo temporarily unavailable';
+  };
+  preload.src=slide.url;
+ }
  if($('photoCaption'))$('photoCaption').textContent=slide.caption||'';
  if($('photoProgress'))$('photoProgress').textContent=(photoIndex+1)+' / '+photos.length;
 }
