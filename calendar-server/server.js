@@ -470,8 +470,8 @@ app.get('/public/nfl/teams',async(_req,res)=>{
 // ESPN supplies game situation in different places depending on game state
 // and feed version. Prefer the official current situation, then the reported
 // end-of-play state; never compute a new down or ball location from yardage.
-function nflSituation(summary,competition,currentDrive,lastPlay){
- const direct=[competition?.situation,summary?.situation,summary?.header?.situation,
+function nflSituation(summary,competition,currentDrive,lastPlay,coreSituation){
+ const direct=[coreSituation,competition?.situation,summary?.situation,summary?.header?.situation,
   summary?.boxscore?.situation,summary?.gameInfo?.situation];
  const latest=(currentDrive?.plays||[]).at(-1)||lastPlay||{};
  const recent=(summary?.plays||[]).at(-1)||{};
@@ -517,6 +517,44 @@ function nflSituation(summary,competition,currentDrive,lastPlay){
  }
  return {downDistance:'',fieldPosition:'',situationSource:'unavailable'};
 }
+// Renderable field coordinates are absolute from the AWAY team's own goal
+// line (0) toward the HOME goal line (100). Only labeled team yardlines or
+// midfield are accepted. Never use an unlabeled numeric yardline.
+function nflFieldPosition(situation,competition,currentDrive,coreSituation){
+ const teams=(competition.competitors||[]).map(c=>({
+  code:String(c.team?.abbreviation||'').toUpperCase(),
+  home:c.homeAway==='home'
+ }));
+ const away=teams.find(t=>!t.home)?.code||'';
+ const home=teams.find(t=>t.home)?.code||'';
+ if(!away||!home||away===home)return null;
+ const raw=String(situation.fieldPosition||'').trim().toUpperCase();
+ let yards=null;
+ if(raw==='MIDFIELD')yards=50;
+ else{
+  const m=raw.match(/^([A-Z]{2,4})\s+(\d{1,2})$/);
+  if(!m)return null;
+  const n=Number(m[2]);
+  if(n<0||n>50)return null;
+  if(m[1]===away)yards=n;
+  else if(m[1]===home)yards=100-n;
+  else return null;
+ }
+ const driveTeam=String(currentDrive?.team?.abbreviation||'').toUpperCase();
+ const rawPossession=String(coreSituation?.possession?.abbreviation||competition.situation?.possession?.abbreviation||'').toUpperCase();
+ const possession=[driveTeam,rawPossession].find(v=>v===away||v===home)||'';
+ const down=String(situation.downDistance||'');
+ const dist=down.match(/\b(?:1st|2nd|3rd|4th)\s*&\s*(\d{1,2})\b/i);
+ // First-down line is only directional when the offense is identified.
+ let firstDownYards=null;
+ if(possession&&dist){
+  const n=Number(dist[1]);
+  const x=yards+(possession===away?n:-n);
+  if(n>0&&x>0&&x<100)firstDownYards=x;
+ }
+ return {away,home,yards,spot:raw,possession,firstDownYards,
+  source:String(situation.situationSource||'').slice(0,40)};
+}
 // Live NFL game details for browser and native TV clients.
 // Mirrors ESPN's *reported* clock, never guesses elapsed game seconds.
 const nflLiveCache=new Map();
@@ -526,13 +564,20 @@ app.get('/public/nfl/live',async(req,res)=>{
  const cached=nflLiveCache.get(eventId);
  if(cached&&Date.now()-cached.saved<12000)return res.json(cached.value);
  try{
-  const summary=await publicJSON(espnRoot+'summary?event='+encodeURIComponent(eventId),12000);
+  const [summaryResult,coreResult]=await Promise.allSettled([
+   publicJSON(espnRoot+'summary?event='+encodeURIComponent(eventId),12000),
+   publicJSON('https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/'+encodeURIComponent(eventId)+'/competitions/'+encodeURIComponent(eventId)+'/situation',8500)
+  ]);
+  if(summaryResult.status!=='fulfilled')throw summaryResult.reason;
+  const summary=summaryResult.value;
+  const coreSituation=coreResult.status==='fulfilled'?coreResult.value:null;
   const competition=summary?.header?.competitions?.[0]||{};
   const currentDrive=summary?.drives?.current||{};
   const lastDrive=(summary?.drives?.previous||[]).slice(-1)[0]||{};
   const plays=currentDrive.plays||lastDrive.plays||[];
   const lastPlay=plays[plays.length-1]||{};
-  const situation=nflSituation(summary,competition,currentDrive,lastPlay);
+  const situation=nflSituation(summary,competition,currentDrive,lastPlay,coreSituation);
+  const field=nflFieldPosition(situation,competition,currentDrive,coreSituation);
   const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
   const state=String(raw.type?.state||'pre');
   const live=state==='in';
@@ -543,6 +588,7 @@ app.get('/public/nfl/live',async(req,res)=>{
    downDistance:live?situation.downDistance:'',
    fieldPosition:live?situation.fieldPosition:'',
    situationSource:live?situation.situationSource:'',
+   field:live?field:null,
    possession:live?String(competition.situation?.possession||summary?.situation?.possession||'').slice(0,60):'',
    lastPlay:live?String(lastPlay.text||situation.lastPlay?.text||'').slice(0,320):'',
    playId:live?String(lastPlay.id||'').slice(0,30):'',
