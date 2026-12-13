@@ -1085,7 +1085,7 @@ async function publishSportsRelay(league,force=false){
  if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
  if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
  const detail=league==='nfl'&&nflLiveDetail?.live&&
-  String(nflLiveDetail.eventId||'')===String(feed.game.id)?nflLiveDetail:null;
+  (!nflLiveDetail.eventId||String(nflLiveDetail.eventId)===String(feed.game.id))?{...nflLiveDetail,eventId:String(feed.game.id)}:null;
  try{
   await fetch('/api/calendar/public/sports/relay',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers,body:JSON.stringify({league,team:feed.team||(league==='nfl'?s.nflTeam:s.mlbTeam),feed,detail})});
