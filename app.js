@@ -221,7 +221,7 @@ function birthdayHolidaysHTML(){
   const days=Math.round((new Date(e.date+'T12:00:00')-new Date(today+'T12:00:00'))/86400000);
   const when=days===0?'Today':days===1?'Tomorrow':shortDayLabel(e.date);
   return '<div class="occasion"><span class="occasion-symbol">'+(e.type==='birthday'?'🎂':e.type==='anniversary'?'💝':'🎉')+'</span><div><strong>'+esc(e.title)+'</strong><small>'+esc(when)+'</small></div></div>';
- }).join('')+'<p class="status">Upcoming 65 days · '+(s.showUSHolidays!==false?'U.S. federal holidays':'iCloud calendar events')+'</p>';
+ }).join('')+'<p class="status">Next 65 days · '+(s.showUSHolidays!==false?'U.S. federal holidays':'iCloud calendar events')+'</p>';
 }
 
 function parsePhotoAlbum(value){
@@ -320,8 +320,8 @@ function weatherHTML(){
  const {current:c,daily:d}=weather;
  const days=(d.time||[]).slice(0,7);
  const fmtTime=iso=>iso?new Date(iso).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'—';
- const chance=Number(d.precipitation_probability_max?.[0]);
- const rain=Number.isFinite(chance)?Math.round(chance)+'%':'—';
+ const chance=d.precipitation_probability_max?.[0];
+ const rain=chance!=null&&Number.isFinite(Number(chance))?Math.round(Number(chance))+'%':'—';
  const currentSummary=weatherDescription(c.weather_code);
  return '<small>'+esc(s.place.name)+'</small>'+
  '<div class="big">'+ico(c.weather_code)+' '+Math.round(c.temperature_2m)+'°'+s.unit+'</div>'+
@@ -332,7 +332,7 @@ function weatherHTML(){
  '<div><span>🌇</span><small>Sunset</small><strong>'+esc(fmtTime(d.sunset?.[0]))+'</strong></div></div>'+
  '<div class="forecast-grid" aria-label="Seven day weather forecast">'+days.map((t,i)=>
  '<div class="forecast-day"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
- '</small><span class="forecast-symbol" aria-hidden="true">'+ico(d.weather_code[i])+'</span><span class="forecast-high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="forecast-low">'+Math.round(d.temperature_2m_min[i])+'°</span><span class="forecast-rain">'+(Number.isFinite(Number(d.precipitation_probability_max?.[i]))?Math.round(Number(d.precipitation_probability_max[i]))+'% rain':'')+'</span></div>'
+ '</small><span class="forecast-symbol" aria-hidden="true">'+ico(d.weather_code[i])+'</span><span class="forecast-high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="forecast-low">'+Math.round(d.temperature_2m_min[i])+'°</span><span class="forecast-rain">'+(d.precipitation_probability_max?.[i]!=null&&Number.isFinite(Number(d.precipitation_probability_max[i]))?Math.round(Number(d.precipitation_probability_max[i]))+'% rain':'')+'</span></div>'
  ).join('')+'</div>'+(!s.displayMode?'<p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>':weather.alert&&weather.alert!=='No active NWS alerts'?'<p class="status" role="status">'+esc(weather.alert)+'</p>':'');
 }
 function weatherDescription(code){
@@ -423,7 +423,7 @@ $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
 if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
-if(t.dataset.calendarProvider&&t.files[0]){const provider=t.dataset.calendarProvider,raw=(await t.files[0].text()).replace(/\r?\n[ \t]/g,'');const ev=[];for(const b of raw.split('BEGIN:VEVENT').slice(1)){const title=b.match(/^SUMMARY(?:;[^:]*)?:(.*)$/m)?.[1],d=b.match(/^DTSTART(?:;[^:]*)?:(\d{8})(?:T(\d{6})(Z)?)?/m);if(title&&d&&!/^RRULE:/m.test(b)){const a=d[1],h=d[2]||'000000';ev.push({title:title.replace(/\\,/g,',').replace(/\\n/gi,' '),source:provider,date:a.slice(0,4)+'-'+a.slice(4,6)+'-'+a.slice(6)+'T'+h.slice(0,2)+':'+h.slice(2,4)+':'+h.slice(4)+(d[3]||'')})}}s.events=[...(s.events||[]).filter(e=>e.source!==provider),...ev];save();render();$('saved').textContent='Imported '+ev.length+' nonrecurring '+provider+' events. For live sync, configure a private connector.'}
+if(t.dataset.calendarProvider&&t.files[0]){const provider=t.dataset.calendarProvider,raw=(await t.files[0].text()).replace(/\r?\n[ \t]/g,'');const ev=[];for(const b of raw.split('BEGIN:VEVENT').slice(1)){const title=b.match(/^SUMMARY(?:;[^:]*)?:(.*)$/m)?.[1],d=b.match(/^DTSTART(?:;[^:]*)?:(\d{8})(?:T(\d{6})(Z)?)?/m);if(title&&d&&!/^RRULE:/m.test(b)){const a=d[1],h=d[2]||'000000';ev.push({title:title.replace(/\\,/g,',').replace(/\\n/gi,' '),source:provider,date:a.slice(0,4)+'-'+a.slice(4,6)+'-'+a.slice(6)+'T'+h.slice(0,2)+':'+h.slice(2,4)+':'+h.slice(4)+(d[3]||''),allDay:!d[2]})}}s.events=[...(s.events||[]).filter(e=>e.source!==provider),...ev];save();render();$('saved').textContent='Imported '+ev.length+' nonrecurring '+provider+' events. For live sync, configure a private connector.'}
 if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());s={...defaults,...x};if(!Array.isArray(s.widgets)||!Array.isArray(s.hidden)||!Array.isArray(s.events)||!Number.isFinite(s.place?.lat))throw Error();s.widgets=names.filter(n=>s.widgets.includes(n)).sort((a,b)=>x.widgets.indexOf(a)-x.widgets.indexOf(b));token='';remote={};save();render();panel();refreshWeather()}catch{$('saved').textContent='Invalid backup'}}
 };
 $('panel').onclick=async e=>{
