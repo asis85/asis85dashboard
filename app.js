@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],photoAlbum:'',photoInterval:'20',showUSHolidays:true,showBirthdayEvents:true,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
@@ -102,7 +102,8 @@ if(n==='Calendar'){
  const sections=[{key:today,label:'Today',items:events.filter(e=>eventDayKey(e)===today).slice(0,5)},
   {key:tomorrow,label:'Tomorrow',items:events.filter(e=>eventDayKey(e)===tomorrow).slice(0,5)},
   {key:'upcoming',label:'Upcoming',items:events.filter(e=>eventDayKey(e)>tomorrow).slice(0,5)}];
- const next=events.find(e=>!e.allDay&&new Date(e.date)>new Date());
+ const now=Date.now();
+ const next=events.find(e=>!isDisplayAllDay(e)&&new Date(e.date).getTime()>now&&new Date(e.date).getTime()-now<=48*3600000);
  let result=next?'<div class="next-event"><div><small>UP NEXT</small><strong>'+esc(next.title)+'</strong></div><span class="next-event-timer" data-next-event="'+esc(next.date)+'"></span></div>':'';
  for(const section of sections){
   result+='<div class="calendar-section"><h3>'+section.label+'</h3>';
@@ -110,7 +111,7 @@ if(n==='Calendar'){
   else result+=section.items.map(e=>{
    const day=eventDayKey(e);
    const dateLabel=section.key==='upcoming'?shortDayLabel(day)+' · ':'';
-   const time=e.allDay?'All day':new Date(e.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+   const time=isDisplayAllDay(e)?'All day':new Date(e.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
    return '<div class="calendar-event"><span class="calendar-event-time">'+esc(dateLabel+time)+'</span><span class="calendar-event-title">'+esc(e.title)+'</span></div>';
   }).join('');
   result+='</div>';
@@ -148,10 +149,18 @@ if(n==='Services')return '<div class="links">'+String(s.services).split('\n').ma
 function localDayKey(d){
  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
+function isDisplayAllDay(e){
+ if(e.allDay)return true;
+ // The calendar source can supply midnight for a voyage itinerary day
+ // rather than a deliberate appointment time. This is user-configurable.
+ if(s.midnightAsAllDay===false)return false;
+ if(!['icloud','Google','Outlook','google','microsoft'].includes(e.source))return false;
+ const d=new Date(e.date);
+ return Number.isFinite(d.getTime())&&d.getHours()===0&&d.getMinutes()===0&&d.getSeconds()===0;
+}
 function eventDayKey(e){
- // Providers report all-day events as a date without an associated clock time.
- // Respect that original calendar day instead of shifting midnight UTC to the prior day.
- if(e.allDay&&/^\d{4}-\d{2}-\d{2}/.test(String(e.date)))return String(e.date).slice(0,10);
+ if(e.allDay&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.day||'')))return e.day;
+ if(e.allDay&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.date)))return e.date;
  const d=new Date(e.date);return Number.isNaN(d.getTime())?'':localDayKey(d);
 }
 function shortDayLabel(key){
@@ -161,8 +170,8 @@ function shortDayLabel(key){
 function upcomingCalendarEvents(){
  const now=Date.now(),today=localDayKey(new Date());
  return [...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents]
- .filter(e=>e?.date&&e.title&&!Number.isNaN(new Date(e.date).getTime())&&eventDayKey(e)>=today&&(e.allDay||new Date(e.date).getTime()>=now-60*60*1000))
- .sort((a,b)=>eventDayKey(a).localeCompare(eventDayKey(b))||Number(Boolean(b.allDay))-Number(Boolean(a.allDay))||new Date(a.date)-new Date(b.date));
+ .filter(e=>e?.date&&e.title&&!Number.isNaN(new Date(e.date).getTime())&&eventDayKey(e)>=today&&(isDisplayAllDay(e)||new Date(e.date).getTime()>=now-60*60*1000))
+ .sort((a,b)=>eventDayKey(a).localeCompare(eventDayKey(b))||Number(isDisplayAllDay(b))-Number(isDisplayAllDay(a))||new Date(a.date)-new Date(b.date));
 }
 function observedHoliday(date){
  const d=new Date(date.getFullYear(),date.getMonth(),date.getDate());
@@ -362,7 +371,8 @@ if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
-let top='<p>Live, read-only calendar syncing. Sign in to your private Digitaloxide Calendar Connect service once, then connect the accounts you want. No file uploads required.</p>';
+let top='<div class="entry"><label><input type="checkbox" data-key="midnightAsAllDay" '+(s.midnightAsAllDay!==false?'checked':'')+'> Show midnight calendar entries as “All day”</label><p class="status">Useful for imported cruise itineraries. Turn off if you have genuine 12:00 AM appointments. Events marked all-day by the provider always display as all-day.</p></div>'+
+'<p>Live, read-only calendar syncing. Sign in to your private Digitaloxide Calendar Connect service once, then connect the accounts you want. No file uploads required.</p>';
 if(!calendarStatus.configured)top+='<div class="entry"><strong>First-time Calendar Connect setup</strong><p class="status">Find your one-time setup code in Dokploy → Compose → calendar service → Logs. Set a private password here; both setup and connected account settings will be saved on the server.</p><label>One-time setup code from calendar logs</label><input id="calendarSetupCode" type="password" autocomplete="off"><label>Create Calendar Connect password (16+ characters)</label><input id="calendarNewPassword" type="password" autocomplete="new-password"><p><button id="calendarSetup">Save and activate Calendar Connect</button></p></div>';
 else if(!calendarStatus.authenticated)top+='<label>Digitaloxide Calendar Connect password</label><input type="password" id="calendarPassword" autocomplete="current-password" placeholder="Dashboard calendar password"><p><button id="calendarLogin">Unlock calendar connections</button></p><p class="status">This is the private Calendar Connect password you saved during initial setup, not your Google, Microsoft or Apple password.</p>';
 else {
