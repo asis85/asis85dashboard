@@ -109,3 +109,11 @@ If there are unsaved Admin edits, changing the destination asks for confirmation
 ### Deployment
 
 Redeploy both the `dashboard` and `calendar` services from the latest branch. The dashboard footer and Admin Portal should show **v3.5**. Do not delete your existing persistent volume or re-pair already registered TVs.
+
+## v3.6 — Samsung TV online status troubleshooting
+
+A Samsung TV should report **Online** after its browser has loaded the dashboard and successfully checked in with the server. The status updates from a lightweight dedicated heartbeat script (`display-heartbeat.js`) every 15 seconds, independently of the main `app.js` dashboard initialization. This is important for older TV browsers that might fail to run a newer JavaScript feature while still displaying part of the page.
+
+The dedicated `/pair` page now verifies the first heartbeat before redirecting to the dashboard. If it cannot reach the server, the TV stays on the pairing page and shows a connection error instead of silently appearing Offline. The backend also allows a missing `Origin` header specifically for an authenticated device heartbeat; all other administrative write protections are unchanged.
+
+**If your TV still shows Offline:** Redeploy both the `dashboard` and `calendar` services, open `/pair` again on the TV, approve the new code from `/admin`, and verify the display reports a successful connection. Keep the browser on the dashboard. In Admin, click **Refresh** under Connected displays. If a JavaScript startup error is detected, the device card can show the error text under Last seen. This status represents browser connectivity, not TV power or physical network status.
