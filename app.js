@@ -47,7 +47,174 @@ document.addEventListener('error',event=>{
  const fallback=img.parentElement?.querySelector('.ship-photo-fallback');
  if(fallback)fallback.hidden=false;
 },true);
-const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
+// One server-controlled dashboard shared across screens. The browser keeps only
+// device-specific display choices and a last-known copy for offline operation.
+const sharedFields=[
+ 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes',
+ 'photoAlbum','photoInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
+ 'stockSymbols','showStockCharts','nflTeam','services','events',
+ 'voyageName','voyageDate','voyageShip','voyagePort',
+ 'energyCapacity','energyPercent','energyLoad','energySolar'
+];
+let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0;
+let syncError='',syncBusy=false,syncDirty=false,syncTimer=0,syncApplying=false;
+let syncKey=localStorage.getItem('dx-display-key')||'';
+let syncHasDisplayKey=false;
+function sharedSnapshot(){
+ const out={};
+ for(const field of sharedFields)out[field]=s[field];
+ return out;
+}
+function reportSyncStatus(message){
+ const output=$('saved');if(output)output.textContent=message;
+}
+function save(){
+ localStorage.setItem('dxhome',JSON.stringify(s));
+ if(!syncApplying&&syncRole==='admin'&&syncInitialized){
+  syncDirty=true;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>writeSharedSettings(),800);
+  reportSyncStatus('Saving to Digitaloxide server…');
+ }else if(syncRole==='display')reportSyncStatus('Read-only display · local display settings saved');
+ else reportSyncStatus(syncRole==='admin'?'Saved locally · publish your layout in Dashboard Sync':'Saved on this device');
+}
+async function syncRequest(route,options={}){
+ const headers={'Content-Type':'application/json'};
+ if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
+ const response=await fetch('/api/calendar/dashboard-sync/'+route,{
+  method:options.method||'GET',credentials:'same-origin',cache:'no-store',
+  headers, ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
+ });
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok){const err=new Error(result.error||('Server returned HTTP '+response.status));err.status=response.status;throw err}
+ return result;
+}
+function applySharedSettings(config,version,updatedAt){
+ if(!config||typeof config!=='object'||Array.isArray(config))return;
+ const previous={photoAlbum:s.photoAlbum,stockSymbols:s.stockSymbols,nflTeam:s.nflTeam,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
+ const before=JSON.stringify(sharedSnapshot());
+ syncApplying=true;
+ try{
+  for(const field of sharedFields)if(Object.hasOwn(config,field))s[field]=config[field];
+  // Device-only preferences retain their own setting across updates.
+  const order=Array.isArray(s.widgets)?s.widgets.filter(n=>names.includes(n)):[];
+  s.widgets=[...new Set([...order,...names.filter(n=>!order.includes(n))])];
+  localStorage.setItem('dxhome',JSON.stringify(s));
+  syncVersion=version;syncUpdatedAt=updatedAt;
+  syncInitialized=true;syncError='';
+ }finally{syncApplying=false}
+ if(before!==JSON.stringify(sharedSnapshot())){
+  render();
+  if(previous.photoAlbum!==s.photoAlbum){photoData=null;refreshPhotos()}
+  if(previous.stockSymbols!==s.stockSymbols){marketData=null;refreshStocks()}
+  if(previous.nflTeam!==s.nflTeam){nflData=null;refreshNFL()}
+  if(previous.zip!==s.zip||previous.unit!==s.unit||previous.place!==JSON.stringify(s.place))refreshWeather();
+ }
+}
+async function refreshSharedSync(){
+ if(syncBusy||syncDirty)return;
+ syncBusy=true;
+ try{
+  const status=await syncRequest('status');
+  syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
+  syncHasDisplayKey=Boolean(status.hasDisplayKey);
+  syncVersion=syncInitialized&&syncVersion===0?status.revision:syncVersion;
+  if(syncRole!=='none'&&syncInitialized&&status.revision!==syncVersion){
+   const doc=await syncRequest('settings');
+   applySharedSettings(doc.settings,doc.revision,doc.updatedAt);
+  }
+  if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in as administrator to publish your dashboard.';
+  else syncError='';
+ }catch(e){syncError='Server sync unavailable; using last saved settings: '+e.message}
+ finally{
+  syncBusy=false;
+  updateSharedSyncBadge();
+  if(tab==='Dashboard Sync'&&$('dlg')?.open)panel();
+ }
+}
+async function writeSharedSettings(force=false){
+ if(syncBusy){syncDirty=true;return}
+ if(syncRole!=='admin'||!syncInitialized)return;
+ syncBusy=true;syncDirty=false;
+ try{
+  const data=await syncRequest('settings',{method:'PUT',body:{revision:syncVersion,settings:sharedSnapshot()}});
+  syncVersion=data.revision;syncUpdatedAt=data.updatedAt;syncError='';
+  reportSyncStatus('Saved to Digitaloxide server');
+ }catch(e){
+  syncError=e.status===409?'Another screen changed the layout. Review Dashboard Sync before publishing again.':('Unable to save shared layout: '+e.message);
+  reportSyncStatus(syncError);
+ }finally{
+  syncBusy=false;updateSharedSyncBadge();
+  if(tab==='Dashboard Sync'&&$('dlg')?.open)panel();
+  if(syncDirty&&syncRole==='admin')syncTimer=setTimeout(()=>writeSharedSettings(),1200);
+ }
+}
+async function publishThisDashboard(overwrite=false){
+ if(syncRole!=='admin')return;
+ if(overwrite&&!confirm('Replace the server dashboard settings for every screen with this device’s current layout?'))return;
+ try{
+  const current=await syncRequest('status');
+  if(current.initialized&&!overwrite){syncError='Server already has a dashboard. Load it or choose Replace shared dashboard.';panel();return}
+  const data=await syncRequest('settings',{method:'PUT',body:{revision:current.revision,settings:sharedSnapshot()}});
+  syncInitialized=true;syncVersion=data.revision;syncUpdatedAt=data.updatedAt;syncError='';
+  reportSyncStatus('Published shared dashboard');
+  panel();
+ }catch(e){syncError='Publish failed: '+e.message;panel()}
+}
+async function joinDisplay(){
+ const entered=$('displayPairKey')?.value.trim()||'';
+ if(!/^[a-f0-9]{64}$/i.test(entered)){syncError='Paste the 64-character read-only display key from your admin screen.';panel();return}
+ const prior=syncKey;
+ syncKey=entered;
+ try{
+  const status=await syncRequest('status');
+  if(status.role!=='display'&&status.role!=='admin')throw Error('Invalid display key');
+  localStorage.setItem('dx-display-key',entered);
+  syncRole=status.role;
+  syncVersion=0;syncDirty=false;
+  await refreshSharedSync();
+  reportSyncStatus('Display paired with Digitaloxide server');
+ }catch(e){syncKey=prior;syncError='Pairing failed: '+e.message;panel()}
+}
+async function createDisplayKey(){
+ try{
+  const data=await syncRequest('display-key',{method:'POST'});
+  // Shown once; the server retains only a SHA-256 hash.
+  window.prompt('Copy this read-only display key. It is shown only once. Paste it into Settings → Dashboard Sync on each wall screen:',data.displayKey);
+  syncHasDisplayKey=true;syncError='A new key was created. Any old display keys are now invalid.';
+  panel();
+ }catch(e){syncError='Could not create display key: '+e.message;panel()}
+}
+async function revokeDisplayKey(){
+ if(!confirm('Revoke the shared display key? Existing wall screens will lose server access until paired again.'))return;
+ try{await syncRequest('display-key',{method:'DELETE'});syncHasDisplayKey=false;syncError='Display key revoked';panel()}
+ catch(e){syncError=e.message;panel()}
+}
+function updateSharedSyncBadge(){
+ const el=$('syncStatus');if(!el)return;
+ const label=syncRole==='admin'?'Shared · Admin':syncRole==='display'?'Shared · Display':syncError.startsWith('Server sync unavailable')?'Offline · Local':'Local only';
+ el.textContent=label;el.title=syncError||'Dashboard configuration synchronization';
+}
+function sharedSyncPanel(){
+ const date=syncUpdatedAt?new Date(syncUpdatedAt).toLocaleString():'Not published';
+ let top='<h3>Shared Dashboard Sync</h3><p class="status">Use one master layout for every screen. The wall display can read settings but cannot change them. This device keeps its own Fit to Screen and Display-only mode.</p>'+
+  '<div class="sync-summary"><strong>'+esc(syncRole==='admin'?'Administrator':syncRole==='display'?'Paired wall display':'Not connected')+'</strong><small>Server updated: '+esc(date)+'</small><small>'+esc(syncError||'Checking every 15 seconds without reloading the page')+'</small></div>'+
+  '<p><button type="button" id="syncRefresh">Check for updates</button></p>';
+ if(syncRole==='admin'){
+  if(!syncInitialized)top+='<p class="status">No shared dashboard has been published. Start from this screen to keep your current customized layout.</p><p><button type="button" id="syncPublish">Publish this dashboard as master</button></p>';
+  else top+='<p><button type="button" id="syncReplace">Replace server layout with this screen</button> <button type="button" id="syncLoad">Load server layout</button></p><p class="status">Changes on this administrator screen are saved to the server automatically.</p>';
+  top+='<h3>Wall-display access</h3><p class="status">Create a read-only access key. Enter it once on each wall screen. The key permits viewing dashboard settings, including your public photo album link and manually entered events, but not changing calendar credentials.</p>'+
+   '<p><button type="button" id="syncCreateKey">'+(syncHasDisplayKey?'Replace display key':'Create display key')+'</button> '+(syncHasDisplayKey?'<button type="button" id="syncRevokeKey">Revoke display key</button>':'')+'</p>';
+ }else if(syncRole==='display'){
+  top+='<p class="status">This display is read-only. Layout updates from your administrator screen appear automatically.</p><p><button type="button" id="syncUnpair">Disconnect this display</button></p>';
+ }else{
+  top+='<p class="status">To manage the shared layout, sign in via Settings → Calendars. For a wall screen, paste the read-only display key generated on the administrator screen.</p>'+
+  '<label>Read-only display key</label><input id="displayPairKey" type="password" spellcheck="false" autocomplete="off" placeholder="Paste the key from administrator screen">'+
+  '<p><button type="button" id="syncJoin">Connect this display</button></p>';
+ }
+ return top;
+}
+
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 const tileWidths={small:4,medium:6,large:12};
 const sizeLabels={small:'Small',medium:'Medium',large:'Wide'};
@@ -62,6 +229,7 @@ function render(){
  const fitBtn=$('fitScreen');if(fitBtn){fitBtn.textContent=s.fitScreen?'⊟ Exit Fit Screen':'▣ Fit to Screen';fitBtn.setAttribute('aria-pressed',String(Boolean(s.fitScreen)))}
  const editBtn=$('editLayout');if(editBtn){editBtn.textContent=layoutEditing?'✓ Done editing':'▦ Edit Layout';editBtn.setAttribute('aria-pressed',String(layoutEditing))}
  const resetBtn=$('resetLayout');if(resetBtn)resetBtn.hidden=!layoutEditing;
+ if(editBtn)editBtn.disabled=syncRole==='display';
  const grid=$('grid');
  const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n));
  const visible=new Set(wanted);
@@ -567,6 +735,7 @@ function advanceTileSize(name){
  setTileSize(name,order[(order.indexOf(tileSize(name))+1)%order.length]);
 }
 function toggleLayoutEditor(force){
+ if(syncRole==='display')return;
  layoutEditing=typeof force==='boolean'?force:!layoutEditing;
  render();
  if(layoutEditing)$('editLayout')?.focus();
@@ -635,12 +804,13 @@ function weatherDescription(code){
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
-const tabs=['General','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','NFL','Services','Widgets','Connections','Backup'];
+const tabs=['Dashboard Sync','General','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','NFL','Services','Widgets','Connections','Backup'];
 const field=(k,l,type='text')=>'<label>'+l+'</label><input data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'">';
 const select=(k,l,items)=>'<label>'+l+'</label><select data-key="'+k+'">'+items.map(([v,t])=>'<option value="'+v+'" '+(s[k]===v?'selected':'')+'>'+t+'</option>').join('')+'</select>';
 function panel(){
 $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(t===tab?'active':'')+'">'+t+'</button>').join('');
 const p=$('panel');
+if(tab==='Dashboard Sync')p.innerHTML=sharedSyncPanel();
 if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="fitScreen" '+(s.fitScreen?'checked':'')+'> Fit dashboard to one screen (no scrolling)</label><p class="status">Automatically resizes the entire dashboard to fit the display. Very small displays or many tiles will make text smaller. Edit Layout temporarily turns fitting off.</p></div>'+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
@@ -703,13 +873,14 @@ if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea d
 if(tab==='Widgets')p.innerHTML='<p class="status">Use Edit Layout on the dashboard to drag and resize cards. You can also change their order and size here.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+esc(n)+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+esc(n)+'</label><select aria-label="Size for '+esc(n)+'" data-size-widget="'+esc(n)+'" class="widget-size-picker">'+Object.keys(tileWidths).map(size=>'<option value="'+size+'" '+(tileSize(n)===size?'selected':'')+'>'+sizeLabels[size]+'</option>').join('')+'</select><div><button type="button" aria-label="Move '+esc(n)+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+esc(n)+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
 if(tab==='Backup')p.innerHTML='<button id="export">Export settings</button><label>Restore settings</label><input id="restore" type="file" accept=".json">';
+if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.key==='fitScreen'||el.dataset.key==='displayMode')return;el.disabled=true;});
 }
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;panel()}};
 $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
-if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='nflTeam'){nflData=null;refreshNFL()}if(k==='stockSymbols'){marketData=null;refreshStocks()}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
-if(t.dataset.widget){s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
-if(t.dataset.sizeWidget){setTileSize(t.dataset.sizeWidget,t.value)}
+if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='nflTeam'){nflData=null;refreshNFL()}if(k==='stockSymbols'){marketData=null;refreshStocks()}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
+if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
+if(t.dataset.sizeWidget){if(syncRole==='display')return;setTileSize(t.dataset.sizeWidget,t.value)}
 if(t.dataset.calendarProvider&&t.files[0]){
  const provider=t.dataset.calendarProvider;
  try{
@@ -755,6 +926,14 @@ if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text())
 };
 $('panel').onclick=async e=>{
 const t=e.target;
+if(t.id==='syncRefresh'){await refreshSharedSync();return}
+if(t.id==='syncPublish'){await publishThisDashboard();return}
+if(t.id==='syncReplace'){await publishThisDashboard(true);return}
+if(t.id==='syncLoad'){syncVersion=0;await refreshSharedSync();return}
+if(t.id==='syncCreateKey'){await createDisplayKey();return}
+if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
+if(t.id==='syncJoin'){await joinDisplay();return}
+if(t.id==='syncUnpair'){localStorage.removeItem('dx-display-key');syncKey='';syncRole='none';syncVersion=0;syncError='Display disconnected';panel();return}
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number);moveWidget(i,i+d)}
 if(t.id==='photoRefresh')refreshPhotos();
 if(t.id==='refreshStocks')refreshStocks();
@@ -927,5 +1106,5 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+render();refreshSharedSync();setInterval(refreshSharedSync,15000);refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
