@@ -433,7 +433,7 @@ async function nflBrowserFallback(){
  return {team,teamName:teamInfo.displayName||boardTeam?.team?.displayName||knownName||team,
   logo:teamInfo.logos?.[0]?.href||boardTeam?.team?.logo||'',
   record:String(record),division:String(teamInfo.standingSummary||''),divisionRank:null,conferenceRank:null,
-  game:live||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN direct browser scores',
+  game:live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN direct browser scores',
   direct:true,partial:boardResult.status!=='fulfilled'||scheduleResult.status!=='fulfilled'};
 }
 async function refreshNFL(){
