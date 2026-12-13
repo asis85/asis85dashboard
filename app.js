@@ -550,7 +550,7 @@ function rotateStockSlides(direction=1){
  if(total<=count)return;
  stockSlideIndex=((stockSlideIndex+direction*count)%total+total)%total;
  stockLastRotation=Date.now();
- replaceWidgetOnly('Stocks');
+ replaceWidgetOnly('Stocks',false);
 }
 function stockSparkline(values,trend,symbol,day){
  if(!Array.isArray(values))return '';
@@ -560,12 +560,12 @@ function stockSparkline(values,trend,symbol,day){
  const points=nums.map((v,i)=>(4+i*152/Math.max(1,nums.length-1)).toFixed(1)+','+(32-(v-min)/range*27).toFixed(1)).join(' ');
  return '<div class="stock-sparkline"><svg viewBox="0 0 160 36" role="img" aria-label="'+esc('Intraday price movement for '+symbol+(day?' on '+day:''))+'" preserveAspectRatio="none"><polyline class="sparkline-'+trend+'" points="'+points+'" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
 }
-function replaceWidgetOnly(name){
+function replaceWidgetOnly(name,relayout=true){
  const card=Array.from($('grid')?.children||[]).find(c=>c.dataset.widget===name);
  if(!card)return;
  const content=card.querySelector('.widget-content');
  if(content){const next=widget(name);if(content.innerHTML!==next)content.innerHTML=next}
- scheduleGridLayout();
+ if(relayout)scheduleGridLayout();
 }
 async function refreshStocks(){
  const symbols=String(s.stockSymbols||'').toUpperCase().split(',').map(x=>x.trim()).filter(Boolean).slice(0,8);
