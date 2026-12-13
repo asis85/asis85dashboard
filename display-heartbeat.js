@@ -47,6 +47,7 @@
   }));}catch(e){done()}
  }
  window.digitaloxideHeartbeat=heartbeat;
+ window.digitaloxideClearStartupError=function(){errorText='';lastErrorAt=0;heartbeat();};
  heartbeat();
  window.setInterval(heartbeat,15000);
  if(document.addEventListener)document.addEventListener('visibilitychange',function(){if(!document.hidden)heartbeat();});
