@@ -386,8 +386,11 @@ app.get('/public/stocks',async(req,res)=>{
    // Use the last observed regular trading session when markets are closed.
    // A 5-minute series is required; 1d candles cannot draw intraday trends.
    const timestamps=entry.timestamp||[];
-   const closes=entry.indicators?.quote?.[0]?.close||[];
-   let dayKey='';
+   const quoteBars=entry.indicators?.quote?.[0]||{};
+   const closes=quoteBars.close||[];
+   const opens=quoteBars.open||[];
+   let dayKey='',openingPrice=null,openingDay='';
+   let firstRegularBarMinute=Infinity;
    const points=[];
    const timezone=typeof meta?.exchangeTimezoneName==='string'?meta.exchangeTimezoneName:'America/New_York';
    for(let i=0;i<timestamps.length;i++){
@@ -396,7 +399,18 @@ app.get('/public/stocks',async(req,res)=>{
     let dateKey;
     try{dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(timestamp*1000))}
     catch{dateKey=new Date(timestamp*1000).toISOString().slice(0,10)}
-    if(dateKey!==dayKey){dayKey=dateKey;points.length=0}
+    if(dateKey!==dayKey){dayKey=dateKey;points.length=0;openingPrice=null;openingDay='';firstRegularBarMinute=Infinity}
+    // Use the opening price of the first regular-session 5-minute candle,
+    // never yesterday's closing price or a premarket trade.
+    let regularMinute=null;
+    try{
+     const formatted=new Intl.DateTimeFormat('en-US',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(timestamp*1000));
+     regularMinute=Number(formatted.find(p=>p.type==='hour')?.value)*60+Number(formatted.find(p=>p.type==='minute')?.value);
+    }catch{}
+    const open=Number(opens[i]);
+    if(regularMinute!==null&&regularMinute>=570&&regularMinute<960&&Number.isFinite(open)&&open>0&&regularMinute<firstRegularBarMinute){
+     firstRegularBarMinute=regularMinute;openingPrice=open;openingDay=dateKey;
+    }
     points.push(close);
    }
    const stride=Math.max(1,Math.ceil(points.length/36));
@@ -411,7 +425,7 @@ app.get('/public/stocks',async(req,res)=>{
      else if(nowSeconds>regular.end||nowSeconds<regular.start)state='CLOSED';
     }
    }
-   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
+   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,openPrice:openingPrice,openingDay,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
    putCache(marketCache,symbol,quote);return quote;
   }catch(error){
    const stored=marketCache.get(symbol)?.data;
@@ -532,7 +546,7 @@ app.get('/public/nfl',async(req,res)=>{
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','photoAlbum','photoInterval','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','nflTeam','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
