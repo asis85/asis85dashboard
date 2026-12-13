@@ -229,4 +229,8 @@ body.light .calendar-sync-note{color:#875414;background:#fff2d4}
  .card[data-tile-size="small"] .calendar-event{grid-template-columns:90px minmax(0,1fr)}
  .card[data-tile-size="large"] .photo-stage{aspect-ratio:16/10}
 }
+
+.widget-sort-row .widget-size-picker{width:auto;max-width:125px;min-width:100px;flex:0 0 auto;padding:8px 5px;font-size:12px}
+body.display-only .layout-actions{display:none}
+@media(max-width:720px){.widget-sort-row .widget-size-picker{min-width:105px}}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.0 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
