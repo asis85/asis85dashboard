@@ -187,12 +187,98 @@ async function appleAlbumCall(initialHost,token,operation,body){
  }
  throw Error('Apple redirected the album too many times');
 }
+
+/* Newer iCloud public Shared Albums use the anonymous CloudKit interface,
+ * not the legacy sharedstreams API. Never send the short key anywhere but
+ * Apple's fixed resolver endpoint; validate the returned partition hostname. */
+const ckDatabase='database/1/com.apple.photos.cloud/production';
+async function cloudkitPost(url,body){
+ const response=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain','Origin':'https://www.icloud.com','User-Agent':'Mozilla/5.0'},body:JSON.stringify(body),signal:AbortSignal.timeout(35000),redirect:'error'});
+ if(!response.ok)throw Error('iCloud CloudKit returned HTTP '+response.status);
+ return response.json();
+}
+function ckField(record,name){return record?.fields?.[name]?.value}
+function cloudkitResource(asset,master){
+ for(const name of ['resJPEGMedRes','resJPEGLargeRes','resJPEGFullRes']){
+  for(const record of [asset,master]){
+   const value=ckField(record,name);
+   if(typeof value?.downloadURL!=='string')continue;
+   const fileType=String(ckField(record,name.replace('Res','FileType'))||'file');
+   const raw=value.downloadURL.replace(/\$\{f\}/g,encodeURIComponent(fileType));
+   try{
+    const url=new URL(raw);
+    if(url.protocol==='https:'&&url.hostname.endsWith('.icloud.com'))return url.href;
+    if(url.protocol==='https:'&&/^(?:[a-z0-9.-]+\.)?icloud-content\.com$/i.test(url.hostname))return url.href;
+    if(url.protocol==='https:'&&/^[a-z0-9.-]+\.apple\.com$/i.test(url.hostname))return url.href;
+   }catch{}
+  }
+ }
+ return '';
+}
+async function cloudkitAlbum(key){
+ const query=new URLSearchParams({remapEnums:'true',sharing_url_key:key});
+ const resolution=await cloudkitPost('https://ckdatabasews.icloud.com/'+ckDatabase+'/public/records/resolve?'+query.toString(),{shortGUIDs:[{value:key}]});
+ const resolved=resolution?.results?.[0]||{};
+ const access=resolved.anonymousPublicAccess||{};
+ if(!access.token||!access.databasePartition||!resolved.zoneID)throw Error('CloudKit could not resolve public album');
+ const partition=new URL(access.databasePartition);
+ if(partition.protocol!=='https:'||!/^ckdatabasews(?:-\w+)?\.icloud\.com$/.test(partition.hostname))throw Error('Unexpected CloudKit host');
+ const params=new URLSearchParams({remapEnums:'true',sharing_url_key:key,publicAccessAuthToken:access.token});
+ const cloudURL=op=>partition.origin+'/'+ckDatabase+'/shared/'+op+'?'+params.toString();
+ let records=[],start=0;
+ try{
+  for(let i=0;i<8;i++){
+   const payload=await cloudkitPost(cloudURL('records/query'),{query:{recordType:'CPLAssetAndMasterByAssetDateWithoutHiddenOrDeleted',filterBy:[{fieldName:'startRank',comparator:'EQUALS',fieldValue:{type:'INT64',value:start}},{fieldName:'direction',comparator:'EQUALS',fieldValue:{type:'STRING',value:'ASCENDING'}}]},resultsLimit:100,zoneID:resolved.zoneID});
+   const page=payload.records||[];
+   records.push(...page);
+   const count=page.filter(r=>r.recordType==='CPLAsset').length;
+   if(!count)break;
+   start+=count;
+   if(start>=250)break;
+  }
+ }catch(e){
+  console.warn('CloudKit album index query unavailable, using zone changes:',e.message);
+  records=[];
+ }
+ if(!records.some(r=>r.recordType==='CPLAsset')){
+  let syncToken;
+  for(let i=0;i<8;i++){
+   const zone={zoneID:resolved.zoneID,desiredRecordTypes:['CPLAsset','CPLMaster'],resultsLimit:200};
+   if(syncToken)zone.syncToken=syncToken;
+   const payload=await cloudkitPost(cloudURL('changes/zone'),{zones:[zone]});
+   const data=payload.zones?.[0]||{};
+   records.push(...(data.records||[]));
+   if(!data.moreComing||!data.syncToken)break;
+   syncToken=data.syncToken;
+  }
+ }
+ const masters=new Map(records.filter(r=>r.recordType==='CPLMaster').map(r=>[r.recordName,r]));
+ const photos=[];
+ for(const asset of records){
+  if(asset.recordType!=='CPLAsset'||asset.deleted||ckField(asset,'isHidden')||ckField(asset,'isDeleted')||ckField(asset,'isExpunged'))continue;
+  const master=masters.get(ckField(asset,'masterRef')?.recordName);
+  if(!master||master.deleted||ckField(master,'isHidden')||ckField(master,'isDeleted'))continue;
+  const type=String(ckField(master,'itemType')||'');
+  if(['com.apple.quicktime-movie','public.mpeg-4','public.movie','com.apple.m4v-video'].includes(type))continue;
+  const url=cloudkitResource(asset,master);
+  if(!url)continue;
+  photos.push({url,caption:''});
+  if(photos.length>=240)break;
+ }
+ return {name:'iCloud Shared Album',photos};
+}
+
 app.get('/photos/icloud',async(req,res)=>{
  const token=String(req.query.album||'');
  if(!albumIdPattern.test(token))return res.status(400).json({error:'Invalid public Shared Album link'});
  const cached=albumCache.get(token);
  if(cached&&cached.expires>Date.now())return res.json(cached.value);
  try{
+  if(token.length>=20){
+   const value=await cloudkitAlbum(token);
+   albumCache.set(token,{expires:Date.now()+8*60*1000,value});
+   return res.json(value);
+  }
   const partition=appleAlbumPartition(token);
   const host='p'+String(partition>=1&&partition<1000?partition:1).padStart(2,'0')+'-sharedstreams.icloud.com';
   const stream=await appleAlbumCall(host,token,'webstream',{streamCtag:null});
