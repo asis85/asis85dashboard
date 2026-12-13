@@ -93,7 +93,7 @@ try{
 calendarStatus=await calendarAPI('/status');
 if(calendarStatus.authenticated){
 calendarLists=await calendarAPI('/calendars');
-const d=await calendarAPI('/events');
+const d=await calendarAPI('/events'+(force?'?refresh=1':''));
 calendarEvents=Array.isArray(d.events)?d.events:[];
 calendarError=Object.keys(d.errors||{}).length?'Some providers could not sync: '+Object.keys(d.errors).join(', '):'Last refreshed: '+new Date(d.refreshedAt).toLocaleTimeString();
 }else{calendarEvents=[];calendarLists={}}
