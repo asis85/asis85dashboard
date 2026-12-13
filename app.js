@@ -445,6 +445,26 @@ function refreshSmartExperience(){
  if(!s.experienceMorning)hideMorningBriefing();
  refreshGameTakeover();
 }
+function tvCardColumns(name){
+ const widths={Clock:5,Weather:7,Photos:7,Calendar:5,MyVoyageBoard:5,Sports:4,Stocks:3};
+ return widths[name]||6;
+}
+function calculateTVSpans(namesOnScreen){
+ const widths=namesOnScreen.map(tvCardColumns);
+ // Pack each row from left to right; grow the final card in an incomplete
+ // row rather than leaving unused dark space when an off-season tile hides.
+ let rowStart=0,used=0;
+ for(let i=0;i<widths.length;i++){
+  if(used+widths[i]>12){
+   if(used>0&&used<12)widths[i-1]+=12-used;
+   rowStart=i;used=0;
+  }
+  used+=widths[i];
+  if(used===12){rowStart=i+1;used=0}
+ }
+ if(used>0&&used<12&&widths.length)widths[widths.length-1]+=12-used;
+ return widths;
+}
 function render(){
  applyTVLayout();
  applyLivingBackground();
@@ -458,6 +478,7 @@ function render(){
  const grid=$('grid');
  const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden())&&!(tvLayoutMode==='minimal'&&!['Clock','Weather','Photos'].includes(n)));
  const visible=new Set(wanted);
+ const tvSpans=tvLayoutMode==='tv'&&tvAutoExpand?calculateTVSpans(wanted):null;
  for(const card of Array.from(grid.children)){
   if(!visible.has(card.dataset.widget))card.remove();
  }
@@ -482,10 +503,9 @@ function render(){
   if(name==='Photos')card.dataset.photoState=photoReady?'ready':s.photoAlbum?'empty':'unset';
   applyTileSize(card,name);
   if(tvLayoutMode==='tv'){
+   card.style.gridColumn=tvSpans?'span '+tvSpans[position]:'';
+  }else if(tvLayoutMode==='minimal'){
    card.style.gridColumn='';
-   if(tvAutoExpand&&wanted.length===1)card.style.gridColumn='span 12';
-   else if(tvAutoExpand&&wanted.length===2)card.style.gridColumn='span 6';
-   // For more cards, CSS assigns compact widths and dense placement.
   }
   const editor=card.querySelector('.tile-editor');
   if(layoutEditing){
