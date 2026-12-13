@@ -77,5 +77,84 @@ app.post('/icloud/connect',guard,async(req,res)=>{const username=String(req.body
 app.post('/disconnect/:provider',guard,(req,res)=>{if(!['google','microsoft','icloud'].includes(req.params.provider))return res.status(400).json({error:'Unsupported provider'});delete state.accounts[req.params.provider];persist();res.json({ok:true})});
 const cache={time:0,events:[]};
 app.get('/events',guard,async(req,res)=>{if(!req.query.refresh&&Date.now()-cache.time<120000)return res.json({events:cache.events,refreshedAt:cache.time});const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();const events=[],errors={};for(const p of Object.keys(state.accounts)){try{events.push(...await fetchEvents(p,start,end))}catch(e){console.error('Calendar fetch '+p+':',e.message);errors[p]='Sync unavailable'}}cache.time=Date.now();cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);res.json({events:cache.events,errors,refreshedAt:cache.time})});
+
+/* EcoFlow official Open API. Read-only: no device control endpoints are exposed. */
+const ecoHost='https://api.ecoflow.com';
+const ecoCache={time:0,selected:'',payload:null};
+function ecoConfig(){return state.ecoflow||null}
+async function ecoRequest(endpoint,params={},cfg=ecoConfig()){
+ if(!cfg?.accessKey||!cfg?.secretKey)throw Error('EcoFlow is not connected');
+ const nonce=String(crypto.randomInt(100000,999999));
+ const timestamp=String(Date.now());
+ const pairs=Object.entries(params).map(([k,v])=>k+'='+String(v)).sort();
+ const canonical=[...pairs,'accessKey='+cfg.accessKey,'nonce='+nonce,'timestamp='+timestamp].join('&');
+ const sign=crypto.createHmac('sha256',cfg.secretKey).update(canonical).digest('hex');
+ const query=new URLSearchParams(params).toString();
+ const response=await fetch(ecoHost+endpoint+(query?'?'+query:''),{
+   headers:{accessKey:cfg.accessKey,nonce,timestamp,sign},
+   redirect:'error',signal:AbortSignal.timeout(16000)
+ });
+ if(!response.ok)throw Error('EcoFlow API HTTP '+response.status);
+ const result=await response.json();
+ if(String(result.code)!=='0')throw Error('EcoFlow API rejected request (code '+String(result.code).slice(0,20)+')');
+ return result.data;
+}
+async function ecoDevices(cfg){const list=await ecoRequest('/iot-open/sign/device/list',{},cfg);if(!Array.isArray(list))throw Error('EcoFlow device list was not valid');return list.filter(d=>d&&typeof d.sn==='string').slice(0,60).map(d=>({sn:d.sn,name:String(d.deviceName||d.productName||'EcoFlow device').slice(0,100),online:d.online===1||d.online==='1',product:String(d.productName||'').slice(0,100)}))}
+function ecoFlat(input,prefix='',output={},depth=0){
+ if(depth>8||Object.keys(output).length>=500)return output;
+ if(input&&typeof input==='object'){
+  for(const [k,v] of Object.entries(input)){if(Object.keys(output).length>=500)break;ecoFlat(v,prefix?prefix+'.'+k:k,output,depth+1)}
+ }else if(typeof input==='number'&&Number.isFinite(input)&&prefix.length<=200)output[prefix]=input;
+ return output;
+}
+const ecoMetricNames=['percent','load','solar','input','output'];
+function ecoSummary(flat,fields={}){
+ const metrics={};
+ for(const metric of ecoMetricNames){const key=fields[metric];if(key&&Object.prototype.hasOwnProperty.call(flat,key))metrics[metric]=flat[key]}
+ return metrics;
+}
+app.get('/energy/ecoflow/status',guard,(req,res)=>{
+ const cfg=ecoConfig();
+ res.json({connected:!!cfg,selected:cfg?.selected||'',devices:cfg?.devices||[],fields:cfg?.fields||{},connectedAt:cfg?.connectedAt||null});
+});
+app.post('/energy/ecoflow/connect',guard,async(req,res)=>{
+ const accessKey=String(req.body?.accessKey||'').trim(),secretKey=String(req.body?.secretKey||'').trim();
+ if(accessKey.length<8||accessKey.length>200||secretKey.length<8||secretKey.length>300)return res.status(400).json({error:'Enter valid EcoFlow developer access and secret keys'});
+ try{
+  const candidate={accessKey,secretKey,selected:'',fields:{},connectedAt:Date.now()};
+  candidate.devices=await ecoDevices(candidate);
+  candidate.selected=candidate.devices[0]?.sn||'';
+  state.ecoflow=candidate;ecoCache.time=0;persist();
+  res.json({ok:true,devices:candidate.devices,selected:candidate.selected});
+ }catch(e){console.error('EcoFlow connect failed:',e.message);res.status(502).json({error:'EcoFlow connection failed: '+e.message})}
+});
+app.post('/energy/ecoflow/configure',guard,(req,res)=>{
+ const cfg=ecoConfig();if(!cfg)return res.status(404).json({error:'Connect EcoFlow first'});
+ const selected=String(req.body?.selected||''),fields=req.body?.fields||{};
+ if(!cfg.devices.some(d=>d.sn===selected))return res.status(400).json({error:'Choose a listed EcoFlow device'});
+ if(typeof fields!=='object'||Array.isArray(fields))return res.status(400).json({error:'Invalid sensor mapping'});
+ const filtered={};
+ for(const m of ecoMetricNames){const v=fields[m];if(v!==undefined&&v!==''&&(typeof v!=='string'||v.length>200))return res.status(400).json({error:'Invalid sensor mapping'});if(typeof v==='string'&&v)filtered[m]=v}
+ cfg.selected=selected;cfg.fields=filtered;ecoCache.time=0;persist();res.json({ok:true});
+});
+app.get('/energy/ecoflow/readings',guard,async(req,res)=>{
+ const cfg=ecoConfig();if(!cfg)return res.status(404).json({error:'EcoFlow is not connected'});
+ if(!cfg.selected)return res.json({readings:{},sensors:{},message:'No supported devices returned by EcoFlow API'});
+ const selected=cfg.selected,now=Date.now();
+ if(!req.query.refresh&&ecoCache.selected===selected&&ecoCache.payload&&now-ecoCache.time<60000)return res.json(ecoCache.payload);
+ try{
+  const data=await ecoRequest('/iot-open/sign/device/quota/all',{sn:selected},cfg);
+  const sensors=ecoFlat(data);
+  const readings=ecoSummary(sensors,cfg.fields);
+  const device=cfg.devices.find(d=>d.sn===selected)||{};
+  const payload={device:device.name||'EcoFlow device',online:device.online,sensors,readings,updatedAt:Date.now(),mapped:cfg.fields};
+  ecoCache.selected=selected;ecoCache.time=now;ecoCache.payload=payload;
+  res.json(payload);
+ }catch(e){console.error('EcoFlow readings:',e.message);res.status(502).json({error:'Unable to read EcoFlow device: '+e.message})}
+});
+app.post('/energy/ecoflow/disconnect',guard,(_req,res)=>{
+ delete state.ecoflow;ecoCache.time=0;ecoCache.payload=null;persist();res.json({ok:true});
+});
+
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(port,'0.0.0.0',()=>console.log('Calendar Connect listening on',port,'configured:',ready()));
