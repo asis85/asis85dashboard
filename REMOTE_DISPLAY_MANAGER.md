@@ -149,3 +149,13 @@ To adjust those, consult the Samsung TV's **Settings → All Settings → Genera
 ### Deployment
 
 Rebuild the **dashboard** and **calendar** services from the latest `main` branch. The dashboard footer and Admin Portal should display **v3.8**. Your paired TV and existing encrypted `calendar_data` volume are preserved. No additional permissions or external services are required.
+
+## v3.9 — Restored Calendar Connect in Admin and TV button controls
+
+**Admin → Calendars** restores the server's existing Calendar Connect management in the remote Admin Portal: Apple iCloud (app-specific password), Google Calendar, and Microsoft Outlook / Microsoft 365 accounts, per-account calendar selection, OAuth app configuration, refresh status, and optional disconnection. The original encrypted credentials remain in `calendar_data` and are not migrated, exported, or reset by this change. The Calendar tile in the dashboard remains controlled independently under **Widgets & layout** for the selected master or individual TV.
+
+Calendar accounts and enabled calendars are **global** to the server's read-only calendar feed; choosing an individual TV in the dashboard destination dropdown does not change or expose account credentials. Paired TVs can read the approved calendar event feed but cannot manage accounts. Google/Microsoft OAuth flows started from Admin return to `/admin?calendar=connected`, which now opens the Calendars tab.
+
+In **Admin → Connected displays → [TV]**, three new switches let you separately show or hide **Night**, **Fullscreen**, and **Settings** header buttons on that TV. All are shown by default for compatibility. Turning one off hides only its header button on that paired display; other displays and the desktop browser stay unchanged. Saving the display triggers its normal polling update without resetting its dashboard or re-pairing.
+
+To activate, rebuild/redeploy both `dashboard` and `calendar` from the latest `main` branch. Admin and dashboard footer report **v3.9**. Retain your existing encrypted data volume.
