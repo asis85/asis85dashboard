@@ -494,7 +494,7 @@ function nflSituation(summary,competition,currentDrive,lastPlay){
   const down=Number(s.down)||0;
   const distance=s.distance??s.yardsToGo;
   const yardText=clean(s.possessionText||s.fieldPositionText||s.yardLineText||s.spot);
-  let fieldPosition=spotFromText(yardText)||spotFromText(text);
+  let fieldPosition=spotFromText(text)||spotFromText(yardText);
   if(!text&&down>=1&&down<=4&&distance!==undefined&&distance!==null){
    const num=Number(distance);
    if(Number.isFinite(num)&&num>=0&&num<=99)text=downWord(down)+' & '+(s.goalToGo===true?'Goal':num);
