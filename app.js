@@ -119,6 +119,7 @@ async function refreshSharedSync(){
  try{
   const status=await syncRequest('status');
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
+  if(syncRole==='display'&&layoutEditing){layoutEditing=false;render()}
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
   if(syncRole!=='none'&&syncInitialized&&!syncConflict&&(status.revision!==syncVersion||!syncUpdatedAt)){
    const doc=await syncRequest('settings');
@@ -145,7 +146,8 @@ async function writeSharedSettings(force=false){
  }catch(e){
   syncConflict=e.status===409;
   syncError=syncConflict?'Another administrator changed the layout. Use Load server layout or Replace server layout in Dashboard Sync.':('Unable to save shared layout: '+e.message);
-  if(!syncConflict)syncDirty=true;
+  if(e.status===401){syncRole='none';syncDirty=false;syncError='Administrator session expired. Sign in via Settings → Calendars to continue syncing.'}
+  else if(!syncConflict&&e.status!==400)syncDirty=true;
   reportSyncStatus(syncError);
  }finally{
   syncBusy=false;updateSharedSyncBadge();
