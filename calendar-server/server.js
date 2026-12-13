@@ -369,10 +369,42 @@ app.get('/photos/icloud',async(req,res)=>{
  * These providers expose undocumented endpoints; responses are cached and
  * error statuses are surfaced instead of inventing a score or price. */
 const marketCache=new Map(),nflCache=new Map();
+// When the VPS cannot reach ESPN, retry over a separately hosted, cached
+// gateway. Only known public NFL/MLB ESPN URLs are eligible, so this is not
+// a general-purpose proxy or an SSRF endpoint.
+function sportsGatewayURL(url){
+ const baseURL=String(process.env.SPORTS_ESPN_PROXY_BASE||'').trim().replace(/\/$/,'');
+ if(!baseURL)return null;
+ let upstream,gateway;
+ try{upstream=new URL(url);gateway=new URL(baseURL)}catch{return null}
+ if(gateway.protocol!=='https:'||gateway.username||gateway.password||gateway.search||gateway.hash)return null;
+ let path='';
+ const site=upstream.pathname.match(/^\/apis\/site\/v2\/sports\/(football\/nfl|baseball\/mlb)(\/.*)$/);
+ const standings=upstream.pathname.match(/^\/apis\/v2\/sports\/(football\/nfl|baseball\/mlb)\/standings$/);
+ const core=upstream.pathname.match(/^\/v2\/sports\/football\/leagues\/nfl(\/events\/[0-9]+\/competitions\/[0-9]+\/situation)$/);
+ if(upstream.hostname==='site.api.espn.com'&&site)path='/'+(site[1]==='football/nfl'?'nfl':'mlb')+site[2];
+ else if(upstream.hostname==='site.api.espn.com'&&standings)path='/'+(standings[1]==='football/nfl'?'nfl':'mlb')+'/standings';
+ else if(upstream.hostname==='sports.core.api.espn.com'&&core)path='/nfl/core'+core[1];
+ if(!path)return null;
+ const target=new URL(gateway.origin);
+ target.pathname=path;
+ target.search=upstream.search;
+ return target.toString();
+}
 async function publicJSON(url,timeout=13000){
- const response=await fetch(url,{headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0 (compatible; DigitaloxideHome/2.2; market and football display)'},redirect:'error',signal:AbortSignal.timeout(timeout)});
- if(!response.ok)throw Error('Upstream HTTP '+response.status);
- return response.json();
+ const headers={'Accept':'application/json','User-Agent':'Mozilla/5.0 (compatible; DigitaloxideHome/2.2; market and football display)'};
+ const proxy=sportsGatewayURL(url);
+ const attempt=async destination=>{
+  const response=await fetch(destination,{headers,redirect:'error',signal:AbortSignal.timeout(timeout)});
+  if(!response.ok)throw Error('Upstream HTTP '+response.status);
+  return response.json();
+ };
+ try{return await attempt(url)}
+ catch(error){
+  if(!proxy)throw error;
+  try{return await attempt(proxy)}
+  catch(gatewayError){throw Error('Sports sources unavailable: direct '+error.message+', gateway '+gatewayError.message)}
+ }
 }
 const fresh=(cache,key,maxAge)=>{const hit=cache.get(key);return hit&&Date.now()-hit.saved<maxAge?hit.data:null};
 function putCache(cache,key,data){cache.set(key,{saved:Date.now(),data});if(cache.size>70)cache.delete(cache.keys().next().value)}
