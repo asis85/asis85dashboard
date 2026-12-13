@@ -465,10 +465,16 @@ body.experience-reduced .experience-dialog{animation:none!important;transition:n
   },9000);
  }
  if(!legacy){loadApp('/app.js');return}
- var poly=document.createElement('script');
- poly.src='/compat-polyfills.js';
- poly.onload=function(){loadApp('/app.compat.js')};
- poly.onerror=function(){failure('TV compatibility files were not found on the server')};
- document.body.appendChild(poly);
+ // Load syntax and browser API polyfills in order before the legacy app.
+ var compatibility=['/compat-polyfills.js','/compat-fetch.js','/compat-abort.js'];
+ function loadCompat(index){
+  if(index>=compatibility.length){loadApp('/app.compat.js');return}
+  var poly=document.createElement('script');
+  poly.src=compatibility[index];
+  poly.onload=function(){loadCompat(index+1)};
+  poly.onerror=function(){failure('TV compatibility file missing: '+compatibility[index])};
+  document.body.appendChild(poly);
+ }
+ loadCompat(0);
 })();
 </script></body></html>
