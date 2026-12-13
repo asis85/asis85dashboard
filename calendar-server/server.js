@@ -744,7 +744,8 @@ function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
  return {id:device.id,name:device.name,createdAt:device.createdAt,
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
-  width:heartbeat?.width||null,height:heartbeat?.height||null,controls:device.controls};
+  width:heartbeat?.width||null,height:heartbeat?.height||null,controls:device.controls,
+  customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null};
 }
 function cleanupPairing(){
  const now=Date.now();
@@ -839,10 +840,32 @@ app.post('/display/heartbeat',(req,res)=>{
  res.json({name:device.name,controls:device.controls,deviceId:device.id});
 });
 
+// A paired display may optionally have a dedicated configuration. By default
+// it follows the master. No per-device update ever mutates the master document.
+function scopedDashboardDocument(req){
+ const requested=String(req.query?.deviceId||'').trim();
+ const identified=deviceFromRequest(req);
+ let device=null;
+ if(requested){
+  if(!logged(req))return {error:403,message:'Only administrators may choose a display'};
+  device=state.displayDevices?.[requested];
+  if(!device)return {error:404,message:'Display not found'};
+ }else if(identified)device=identified;
+ const master=dashboardDocument(),override=device?.dashboardSettings;
+ if(override?.config)return {
+  initialized:true,revision:Number(override.revision)||0,updatedAt:override.updatedAt||0,
+  settings:upgradeSportsSettings(override.config),source:'device',deviceId:device.id,
+  syncTag:'device:'+device.id+':'+(Number(override.revision)||0)
+ };
+ return {...master,source:'master',deviceId:device?.id||null,
+  syncTag:'master:'+(Number(master.revision)||0)};
+}
 app.get('/dashboard-sync/status',(req,res)=>{
- const role=dashboardRole(req),document=dashboardDocument(),device=deviceFromRequest(req);
+ const role=dashboardRole(req),document=scopedDashboardDocument(req),device=deviceFromRequest(req);
+ if(document.error)return res.status(document.error).json({error:document.message});
  res.json({role,initialized:document.initialized,revision:document.revision,
-  updatedAt:document.updatedAt,deviceId:device?.id||null,deviceControls:device?.controls||null,
+  updatedAt:document.updatedAt,source:document.source,syncTag:document.syncTag,
+  deviceId:device?.id||null,deviceControls:device?.controls||null,
   hasDisplayKey:role==='admin'&&!!state.dashboardSync?.displayKeyHash});
 });
 // Read-only data for paired wall displays. Calendar passwords and EcoFlow
@@ -886,23 +909,41 @@ app.get('/dashboard-sync/energy',async(req,res)=>{
 
 app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
- const doc=dashboardDocument();
+ const doc=scopedDashboardDocument(req);
+ if(doc.error)return res.status(doc.error).json({error:doc.message});
  res.json(doc);
 });
 app.put('/dashboard-sync/settings',guard,(req,res)=>{
  const expected=req.body?.revision;
  if(!Number.isSafeInteger(expected)||expected<0)return res.status(400).json({error:'Missing settings revision'});
- const previous=Number(state.dashboardSync?.revision)||0;
- if(expected!==previous)return res.status(409).json({error:'Settings changed on another screen. Reload the shared settings before saving.',revision:previous});
+ const deviceId=String(req.query?.deviceId||'').trim();
+ const device=deviceId?state.displayDevices?.[deviceId]:null;
+ if(deviceId&&!device)return res.status(404).json({error:'Target display not found'});
+ if(deviceId&&!state.dashboardSync?.config)return res.status(409).json({error:'Publish the shared master dashboard first'});
+ const previous=device?Number(device.dashboardSettings?.revision)||0:Number(state.dashboardSync?.revision)||0;
+ if(expected!==previous)return res.status(409).json({error:'Settings changed on another screen. Reload before saving.',revision:previous});
  let settings;
  try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
  catch(e){return res.status(400).json({error:e.message})}
- state.dashboardSync||={};
- state.dashboardSync.config=settings;
- state.dashboardSync.revision=previous+1;
- state.dashboardSync.updatedAt=Date.now();
+ if(device){
+  device.dashboardSettings={config:settings,revision:previous+1,updatedAt:Date.now()};
+ }else{
+  state.dashboardSync||={};
+  state.dashboardSync.config=settings;
+  state.dashboardSync.revision=previous+1;
+  state.dashboardSync.updatedAt=Date.now();
+ }
  persist();
- res.json(dashboardDocument());
+ res.json(scopedDashboardDocument(req));
+});
+// Clear only a selected device's override; it immediately inherits the master.
+app.delete('/dashboard-sync/settings',guard,(req,res)=>{
+ const id=String(req.query?.deviceId||'').trim();
+ const device=id?state.displayDevices?.[id]:null;
+ if(!device)return res.status(404).json({error:'Select a paired display'});
+ delete device.dashboardSettings;
+ persist();
+ res.json(scopedDashboardDocument(req));
 });
 app.post('/dashboard-sync/display-key',guard,(_req,res)=>{
  const raw=crypto.randomBytes(32).toString('hex');
