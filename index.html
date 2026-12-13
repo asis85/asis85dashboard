@@ -313,4 +313,8 @@ body.display-only .nfl-update-time{display:none}
 #panel:has(.sync-summary) button{margin:4px 5px 5px 0}
 #displayPairKey{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 @media(max-width:720px){.layout-actions{flex-wrap:wrap}.layout-actions .sync-state{flex:1 1 100%}}
+
+.sync-key{border:1px solid #38bdf87a;border-radius:13px;padding:13px;margin-top:10px;background:var(--card2)}
+.sync-key code{display:block;overflow-wrap:anywhere;padding:10px 0;letter-spacing:.5px;font-size:12px;user-select:all}
+.sync-key button{margin-top:8px}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.5 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
