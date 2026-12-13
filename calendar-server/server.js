@@ -807,6 +807,7 @@ app.post('/display/pair/approve',guard,(req,res)=>{
   createdAt:Date.now(),controls:{fitScreen:true,displayMode:true,nightClock:false,
    layoutMode:/living\s*room\s*tv/i.test(name)?'tv':'standard',compactSpacing:/living\s*room\s*tv/i.test(name),autoExpand:/living\s*room\s*tv/i.test(name),keepAwake:false,
    showNightButton:true,showFullscreenButton:true,showSettingsButton:true,
+   dashboardName:'',
    revision:1,refreshNonce:0}};
  pair.deviceId=id;pair.deviceToken=token;pair.approved=true;
  persist();
@@ -828,6 +829,11 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
    if(typeof input[key]!=='boolean')return res.status(400).json({error:'Invalid display setting'});
    device.controls[key]=input[key];
   }
+ }
+ if(input.dashboardName!==undefined){
+  if(typeof input.dashboardName!=='string'||input.dashboardName.length>60||/[\x00-\x1f\x7f]/.test(input.dashboardName))
+   return res.status(400).json({error:'Dashboard name must be at most 60 printable characters'});
+  device.controls.dashboardName=input.dashboardName.trim();
  }
  if(input.layoutMode!==undefined){
   if(!['standard','tv','minimal'].includes(input.layoutMode))return res.status(400).json({error:'Invalid layout mode'});

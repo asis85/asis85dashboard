@@ -40,7 +40,7 @@ function deviceCard(d){
  return '<div class="device" data-id="'+esc(d.id)+'">'+
  '<div class="row"><div><span class="tv-icon" aria-hidden="true">▣ </span><span class="device-name">'+esc(d.name)+'</span> <span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span></div><span class="subtle">'+esc(d.width&&d.height?d.width+' × '+d.height:'Resolution unavailable')+'</span></div>'+
  '<p class="subtle">Last seen: '+esc(age)+(d.dashboardError?' · Dashboard warning: '+esc(d.dashboardError):'')+'</p>'+
- '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
+ '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"><label>Dashboard name (shown on screen)</label><input class="dashboard-label" maxlength="60" placeholder="e.g. Living Room Dashboard" value="'+esc(d.controls?.dashboardName||'')+'"><p class="subtle">Give this screen its own name. Leave blank to use the device name.</p></div><div><label>Options</label><div class="device-actions">'+
  ['fitScreen','displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Fit screen','Wall mode','Clock only'][i]+'</label>').join('')+
  '</div></div><div class="tv-layout-options"><label>Screen layout</label><select data-tv-layout>'+
  '<option value="standard" '+(chosenMode==='standard'?'selected':'')+'>Standard · Desktop dashboard</option>'+
@@ -110,6 +110,7 @@ $('devices').onclick=async e=>{
   }else{
    const body=action==='refresh'?{refresh:true}:{
     name:cleanName(card.querySelector('.device-label').value),
+    dashboardName:cleanName(card.querySelector('.dashboard-label').value.trim()),
     fitScreen:card.querySelector('[data-device-option="fitScreen"]').checked,
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
     nightClock:card.querySelector('[data-device-option="nightClock"]').checked,
