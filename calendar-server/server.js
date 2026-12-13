@@ -873,7 +873,7 @@ app.post('/public/sports/relay',(req,res)=>{
   ['live','final','scheduled'].includes(String(game.status?.state||''))&&
   Array.isArray(game.teams)&&game.teams.length===2&&game.teams.some(t=>relayCode(t.abbr)===team);
  const cleanTeam=t=>({abbr:relayCode(t.abbr),name:String(t.name||'').slice(0,75),
-  home:t.home===true,score:Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
+  home:t.home===true,score:t.score!=null&&Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
  const safeGame=validGame?{
   id:String(game.id),date:String(game.date||'').slice(0,40),
   teams:game.teams.map(cleanTeam),
