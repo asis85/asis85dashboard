@@ -540,13 +540,127 @@ app.get('/public/nfl',async(req,res)=>{
 });
 
 
+// MLB team tracker, using the same read-only ESPN backend and caching model as NFL.
+// MLB can be out of season; no stale score is described as live.
+const mlbRoot='https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/';
+const mlbFallback=[
+ ['ARI','Arizona Diamondbacks'],['ATL','Atlanta Braves'],['BAL','Baltimore Orioles'],['BOS','Boston Red Sox'],
+ ['CHC','Chicago Cubs'],['CHW','Chicago White Sox'],['CIN','Cincinnati Reds'],['CLE','Cleveland Guardians'],
+ ['COL','Colorado Rockies'],['DET','Detroit Tigers'],['HOU','Houston Astros'],['KC','Kansas City Royals'],
+ ['LAA','Los Angeles Angels'],['LAD','Los Angeles Dodgers'],['MIA','Miami Marlins'],['MIL','Milwaukee Brewers'],
+ ['MIN','Minnesota Twins'],['NYM','New York Mets'],['NYY','New York Yankees'],['ATH','Athletics'],
+ ['PHI','Philadelphia Phillies'],['PIT','Pittsburgh Pirates'],['SD','San Diego Padres'],['SF','San Francisco Giants'],
+ ['SEA','Seattle Mariners'],['STL','St. Louis Cardinals'],['TB','Tampa Bay Rays'],['TEX','Texas Rangers'],
+ ['TOR','Toronto Blue Jays'],['WSH','Washington Nationals']
+].map(([code,name])=>({code,name}));
+const mlbCodes=new Set(mlbFallback.map(x=>x.code));
+const mlbAliases={OAK:'ATH',CWS:'CHW',WAS:'WSH',AZ:'ARI'};
+function parseMlbEvent(event,code){
+ const competition=event?.competitions?.[0];if(!competition)return null;
+ const teams=(competition.competitors||[]).map(c=>{
+  const abbr=mlbAliases[c.team?.abbreviation]||c.team?.abbreviation||'';
+  const state=event.status?.type?.state||competition.status?.type?.state||'pre';
+  const raw=c.score,score=raw==null?null:Number(typeof raw==='object'?raw.value??raw.displayValue:raw);
+  return {abbr,name:String(c.team?.displayName||abbr),home:c.homeAway==='home',
+   score:state==='pre'||!Number.isFinite(score)?null:score};
+ });
+ if(teams.length!==2||!teams.some(c=>c.abbr===code))return null;
+ const status=event.status||competition.status||{};
+ const state=String(status.type?.state||'pre');
+ return {id:String(event.id||''),date:event.date,teams,status:{
+  state:state==='in'?'live':state==='post'?'final':'scheduled',
+  detail:String(status.type?.shortDetail||status.type?.detail||'').slice(0,70),
+  period:Number(status.period)||0,clock:String(status.displayClock||''),
+  inningHalf:String(competition.situation?.description||'').slice(0,70)
+ }};
+}
+app.get('/public/mlb/teams',async(_req,res)=>{
+ const old=fresh(nflCache,'mlb:teams',24*3600000);
+ if(old)return res.json(old);
+ try{
+  const data=await publicJSON(mlbRoot+'teams?limit=40');
+  const teams=(data.sports?.[0]?.leagues?.[0]?.teams||[]).map(t=>t.team||t)
+   .filter(t=>mlbCodes.has(mlbAliases[t.abbreviation]||t.abbreviation))
+   .map(t=>({code:mlbAliases[t.abbreviation]||t.abbreviation,name:t.displayName,logo:t.logos?.[0]?.href||''}))
+   .sort((a,b)=>a.name.localeCompare(b.name));
+  if(!teams.length)throw Error('No MLB teams returned');
+  const result={teams};putCache(nflCache,'mlb:teams',result);res.json(result);
+ }catch(e){res.json({teams:mlbFallback,stale:true})}
+});
+app.get('/public/mlb',async(req,res)=>{
+ const code=mlbAliases[String(req.query.team||'SEA').toUpperCase()]||String(req.query.team||'SEA').toUpperCase();
+ if(!mlbCodes.has(code))return res.status(400).json({error:'Unknown MLB team'});
+ const key='mlb:team:'+code;
+ const old=fresh(nflCache,key,60000);
+ if(old)return res.json(old);
+ try{
+  const now=Date.now(),year=new Date().getFullYear();
+  const [profileResult,scheduleResult,scoreboardResult,standingsResult]=await Promise.allSettled([
+   publicJSON(mlbRoot+'teams/'+encodeURIComponent(code)),
+   publicJSON(mlbRoot+'teams/'+encodeURIComponent(code)+'/schedule'),
+   publicJSON(mlbRoot+'scoreboard?limit=100'),
+   publicJSON('https://site.api.espn.com/apis/v2/sports/baseball/mlb/standings')
+  ]);
+  const profile=profileResult.status==='fulfilled'?profileResult.value.team||{}:{};
+  const boards=scoreboardResult.status==='fulfilled'?scoreboardResult.value.events||[]:[];
+  const scheduled=scheduleResult.status==='fulfilled'?scheduleResult.value.events||[]:[];
+  if(!Object.keys(profile).length&&!boards.length&&!scheduled.length&&standingsResult.status!=='fulfilled')throw Error('MLB sources unavailable');
+  const boardEntry=boards.flatMap(x=>x.competitions?.[0]?.competitors||[])
+   .find(t=>(mlbAliases[t.team?.abbreviation]||t.team?.abbreviation)===code);
+  const games=[...boards,...scheduled].map(e=>parseMlbEvent(e,code)).filter(Boolean);
+  const live=games.find(g=>g.status.state==='live');
+  const next=games.filter(g=>g.status.state==='scheduled'&&new Date(g.date).getTime()>=now-3600000)
+   .sort((a,b)=>new Date(a.date)-new Date(b.date))[0];
+  const last=games.filter(g=>g.status.state==='final')
+   .sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
+  const recentFinal=last&&now-new Date(last.date).getTime()<30*3600000?last:null;
+  let division='',divisionRank=null,standingsRecord='';
+  if(standingsResult.status==='fulfilled'){
+   const root=standingsResult.value;
+   const walk=(node,trail=[],depth=0)=>{
+    if(!node||typeof node!=='object'||depth>12)return null;
+    if(Array.isArray(node)){for(const item of node){const found=walk(item,trail,depth+1);if(found)return found}return null}
+    const title=String(node.name||node.shortName||'');
+    const path=title?[...trail,title]:trail;
+    if(Array.isArray(node.standings?.entries)){
+     const found=node.standings.entries.find(x=>(mlbAliases[x.team?.abbreviation]||x.team?.abbreviation)===code);
+     if(found)return {entry:found,path};
+    }
+    for(const [k,v] of Object.entries(node)){if(k==='entries'||!v||typeof v!=='object')continue;const found=walk(v,path,depth+1);if(found)return found}
+    return null;
+   };
+   const found=walk(root);
+   if(found){
+    division=found.path.find(v=>/East|West|Central/i.test(v))||found.path.at(-1)||'';
+    const stats=found.entry.stats||[];
+    const val=(...keys)=>stats.find(v=>keys.includes(v.name)||keys.includes(v.abbreviation))?.displayValue;
+    divisionRank=val('divisionRank','divisionStanding')||null;
+    standingsRecord=val('overall','record','winsLosses')||'';
+   }
+  }
+  const record=profile.record?.items?.find(v=>v.type==='total')?.summary||
+   boardEntry?.records?.find(v=>v.type==='total')?.summary||
+   profile.record?.items?.[0]?.summary||standingsRecord||'Record unavailable';
+  const result={team:code,teamName:String(profile.displayName||boardEntry?.team?.displayName||
+   mlbFallback.find(t=>t.code===code)?.name||code),
+   logo:profile.logos?.[0]?.href||boardEntry?.team?.logo||'',
+   record:String(record),division,divisionRank,game:live||recentFinal||next||null,isLive:Boolean(live),
+   offseason:!live&&!recentFinal&&!next,updatedAt:Date.now(),source:'ESPN MLB public scores (unofficial)'};
+  putCache(nflCache,key,result);res.json(result);
+ }catch(e){
+  const previous=nflCache.get(key)?.data;
+  if(previous)return res.json({...previous,stale:true});
+  res.status(502).json({error:'MLB game data is temporarily unavailable.'});
+ }
+});
+
 // Shared Dashboard Sync v2.5. Stored with existing AES-256-GCM encrypted
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
@@ -558,11 +672,35 @@ function displayAccess(req){
   &&typeof expected==='string'&&equal(crypto.createHash('sha256').update(supplied).digest('hex'),expected);
 }
 function dashboardRole(req){return logged(req)?'admin':displayAccess(req)?'display':'none'}
+function upgradeSportsSettings(input){
+ if(!input||typeof input!=='object')return input;
+ const out={...input};
+ if(Array.isArray(out.widgets)){
+  const index=out.widgets.indexOf('NFL');
+  out.widgets=out.widgets.filter(n=>n!=='NFL');
+  if(!out.widgets.includes('Sports'))out.widgets.splice(index<0?out.widgets.length:Math.min(index,out.widgets.length),0,'Sports');
+ }
+ if(Array.isArray(out.hidden)){
+  out.hidden=out.hidden.filter(n=>n!=='NFL');
+  // Legacy NFL hidden state carries over to the combined Sports tile.
+  if(input.hidden.includes('NFL')&&!out.hidden.includes('Sports'))out.hidden.push('Sports');
+ }
+ if(out.tileSizes&&typeof out.tileSizes==='object'){
+  out.tileSizes={...out.tileSizes};
+  if(out.tileSizes.NFL&&!out.tileSizes.Sports)out.tileSizes.Sports=out.tileSizes.NFL;
+  delete out.tileSizes.NFL;
+ }
+ if(out.mlbTeam==null)out.mlbTeam='SEA';
+ if(out.sportsRotateInterval==null)out.sportsRotateInterval='20';
+ if(out.sportsNFL==null)out.sportsNFL=true;
+ if(out.sportsMLB==null)out.sportsMLB=true;
+ return out;
+}
 function dashboardDocument(){
  const data=state.dashboardSync||{};
  return {initialized:!!data.config,revision:Number(data.revision)||0,
   updatedAt:Number(data.updatedAt)||0,
-  settings:data.config||null};
+  settings:data.config?upgradeSportsSettings(data.config):null};
 }
 function sanitizeDashboardConfig(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected a dashboard settings object');
@@ -757,7 +895,7 @@ app.put('/dashboard-sync/settings',guard,(req,res)=>{
  const previous=Number(state.dashboardSync?.revision)||0;
  if(expected!==previous)return res.status(409).json({error:'Settings changed on another screen. Reload the shared settings before saving.',revision:previous});
  let settings;
- try{settings=sanitizeDashboardConfig(req.body?.settings)}
+ try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
  catch(e){return res.status(400).json({error:e.message})}
  state.dashboardSync||={};
  state.dashboardSync.config=settings;
