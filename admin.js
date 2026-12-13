@@ -50,7 +50,7 @@ function deviceCard(d){
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
  '<label><input type="checkbox" data-tv-option="autoExpand" '+((d.controls?.autoExpand??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Fill available space</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label>'+
- '</div><label>Dashboard header buttons</label><div class="device-actions">'+
+ '</div><div class="device-actions"><label>Background color <input type="color" data-device-color="backgroundColor" value="'+esc(/^#[0-9a-fA-F]{6}$/.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+'"></label><label>Text color <input type="color" data-device-color="textColor" value="'+esc(/^#[0-9a-fA-F]{6}$/.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'"></label></div><p class="subtle">Per-display colors apply to compatible Digitaloxide clients, including the Apple TV app. They do not change desktop or other displays.</p><label>Dashboard header buttons</label><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
  '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
@@ -119,7 +119,9 @@ $('devices').onclick=async e=>{
     keepAwake:card.querySelector('[data-tv-option="keepAwake"]').checked,
     showNightButton:card.querySelector('[data-tv-option="showNightButton"]').checked,
     showFullscreenButton:card.querySelector('[data-tv-option="showFullscreenButton"]').checked,
-    showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked
+    showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked,
+    backgroundColor:card.querySelector('[data-device-color="backgroundColor"]').value,
+    textColor:card.querySelector('[data-device-color="textColor"]').value
    };
    await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
   }
