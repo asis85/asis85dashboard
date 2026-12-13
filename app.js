@@ -41,7 +41,32 @@ const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':
 function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
- $('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card" data-widget="'+esc(n)+'"><h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[n]||'')+'</span>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');
+ const grid=$('grid');
+ const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n));
+ const visible=new Set(wanted);
+ for(const card of Array.from(grid.children)){
+  if(!visible.has(card.dataset.widget))card.remove();
+ }
+ for(const name of wanted){
+  let card=Array.from(grid.children).find(c=>c.dataset.widget===name);
+  const content=widget(name);
+  if(!card){
+   card=document.createElement('section');
+   card.className='card';
+   card.dataset.widget=name;
+   card.innerHTML='<h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[name]||'')+'</span>'+esc(name)+'</h2><div class="widget-content"></div>';
+  }
+  const contentNode=card.querySelector('.widget-content');
+  // Preserve the active photo element during updates to unrelated widgets.
+  // Image URL changes are applied only by updatePhotoSlide().
+  const photoReady=name==='Photos'&&Boolean(photoData?.photos?.length);
+  const photoMarkupChanged=name==='Photos'&&card.dataset.photoState!==(photoReady?'ready':s.photoAlbum?'empty':'unset');
+  if(name!=='Photos'||photoMarkupChanged||!contentNode.hasChildNodes()){
+   if(contentNode.innerHTML!==content)contentNode.innerHTML=content;
+  }
+  if(name==='Photos')card.dataset.photoState=photoReady?'ready':s.photoAlbum?'empty':'unset';
+  if(card!==grid.lastElementChild)grid.appendChild(card);
+ }
  tick();
  updatePhotoSlide();
  scheduleGridLayout();
@@ -138,7 +163,10 @@ async function refreshPhotos(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||('Album service returned HTTP '+response.status));
   if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
-  photoData=data;photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';photoIndex=0;
+  const previous=photoData?.photos?.[photoIndex]?.url;
+  photoData=data;
+  photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';
+  photoIndex=previous?Math.max(0,data.photos.findIndex(p=>p.url===previous)):0;
  }catch(e){photoData=null;photoError=e.message}
  finally{photoBusy=false;render();if(tab==='Photos'&&$('dlg').open)panel()}
 }
