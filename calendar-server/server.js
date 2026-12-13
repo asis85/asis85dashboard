@@ -506,7 +506,7 @@ app.get('/public/nfl',async(req,res)=>{
    }
   }
   const result={team,teamName:String(teamLabel),logo:teamLogo,record:String(summary),division,divisionRank,conferenceRank,
-   game:live||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
+   game:live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
   putCache(nflCache,'team:'+team,result);res.json(result);
  }catch(e){
   console.error('NFL feed for '+team+' failed:',e.message);
