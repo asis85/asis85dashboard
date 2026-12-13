@@ -913,10 +913,38 @@ async function refreshNFLLiveDetail(){
    // Browser fallback for a host that cannot reach ESPN itself.
    const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+encodeURIComponent(id),{cache:'no-store'});
    if(!r.ok)throw Error('ESPN '+r.status);
-   const body=await r.json(),c=body?.header?.competitions?.[0]||{},situation=c.situation||{},status=c.status||{};
+   const body=await r.json(),c=body?.header?.competitions?.[0]||{},status=c.status||{};
    const last=(body?.drives?.current?.plays||[]).slice(-1)[0]||{};
+   let core=null;
+   try{
+    const cr=await fetch('https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/'+encodeURIComponent(id)+'/competitions/'+encodeURIComponent(id)+'/situation',{cache:'no-store'});
+    if(cr.ok)core=await cr.json();
+   }catch(_){} // Some ESPN browsers block the core API; summary may still work.
+   const situation=[core,c.situation,body.situation,body.header?.situation,last.end].find(x=>
+    x&&(x.downDistanceText||x.possessionText||x.shortDownDistanceText))||{};
+   const rawText=String(situation.downDistanceText||situation.shortDownDistanceText||'').replace(/&amp;/g,'&');
+   const match=rawText.match(/^((?:1st|2nd|3rd|4th)\s*(?:&|and)\s*(?:Goal|\d+))(?:\s+at\s+(.+))?/i);
+   let downDistance=match?match[1].replace(/\band\b/i,'&'):rawText;
+   if(!downDistance&&situation.down&&situation.distance!=null)downDistance=['','1st','2nd','3rd','4th'][Number(situation.down)]+' & '+String(situation.distance);
+   const posText=String(situation.possessionText||match?.[2]||'').trim().toUpperCase();
+   const spotMatch=posText.match(/(?:^|\bat\s+)([A-Z]{2,4}\s+\d{1,2}|MIDFIELD)\b/i);
+   const spot=spotMatch?spotMatch[1].toUpperCase():'';
+   const sides=(c.competitors||[]).map(v=>({code:String(v.team?.abbreviation||'').toUpperCase(),home:v.homeAway==='home'}));
+   const away=sides.find(v=>!v.home)?.code||'',home=sides.find(v=>v.home)?.code||'';
+   let yards=null;
+   if(away&&home&&spot==='MIDFIELD')yards=50;
+   else if(away&&home&&spot){
+    const m=spot.match(/^([A-Z]{2,4})\s+(\d{1,2})$/),n=m?Number(m[2]):NaN;
+    if(Number.isInteger(n)&&n>=0&&n<=50)yards=m[1]===away?n:m[1]===home?100-n:null;
+   }
+   const possession=String(body?.drives?.current?.team?.abbreviation||'').toUpperCase();
+   const distanceMatch=downDistance.match(/\b(?:1st|2nd|3rd|4th)\s*&\s*(\d{1,2})\b/);
+   const target=yards!==null&&[away,home].includes(possession)&&distanceMatch?
+    yards+(possession===away?1:-1)*Number(distanceMatch[1]):null;
    d={live:status?.type?.state==='in',period:status.period||0,clock:status.displayClock||'',
-      downDistance:situation.downDistanceText||'',lastPlay:last.text||'',updatedAt:Date.now()};
+      downDistance,fieldPosition:spot,lastPlay:last.text||'',updatedAt:Date.now(),
+      field:yards===null?null:{away,home,yards,spot,possession,
+       firstDownYards:target!==null&&target>0&&target<100?target:null,source:'browser fallback'}};
   }
   if(nflData?.game?.id!==id)return;
   nflLiveDetail=d?.live?d:null;
