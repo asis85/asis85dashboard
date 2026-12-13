@@ -401,7 +401,16 @@ app.get('/public/stocks',async(req,res)=>{
    }
    const stride=Math.max(1,Math.ceil(points.length/36));
    const series=points.filter((_,i)=>i%stride===0||i===points.length-1).slice(-44).map(x=>Number(x.toFixed(4)));
-   const state=String(meta?.marketState||'UNKNOWN').toUpperCase().slice(0,24);
+   let state=String(meta?.marketState||'UNKNOWN').toUpperCase().slice(0,24);
+   if(state==='UNKNOWN'){
+    const nowSeconds=Date.now()/1000;
+    const regular=meta?.currentTradingPeriod?.regular;
+    const sinceQuote=nowSeconds-Number(meta?.regularMarketTime||0);
+    if(regular?.start&&regular?.end){
+     if(nowSeconds>=regular.start&&nowSeconds<=regular.end&&sinceQuote>=0&&sinceQuote<20*60)state='REGULAR';
+     else if(nowSeconds>regular.end||nowSeconds<regular.start)state='CLOSED';
+    }
+   }
    const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
    putCache(marketCache,symbol,quote);return quote;
   }catch(error){
@@ -421,7 +430,7 @@ function espnStatus(event){
 }
 function espnMatch(event,team){
  const comp=event?.competitions?.[0];if(!comp)return null;
- const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:Number(c.score),home:c.homeAway==='home',winner:c.winner===true}));
+ const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:(()=>{const n=Number(typeof c.score==='object'?c.score.value??c.score.displayValue:c.score);return Number.isFinite(n)?n:null})(),home:c.homeAway==='home',winner:c.winner===true}));
  if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
  return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
 }
