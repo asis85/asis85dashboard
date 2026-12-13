@@ -257,6 +257,9 @@ async function checkTvPairing(){
   const result=await response.json();
   if(result.status!=='approved'||!result.deviceToken)return;
   pairedDeviceToken=result.deviceToken;localStorage.setItem('dx-device-token',pairedDeviceToken);
+  // A per-device credential replaces the old shared display key, so removing
+  // this TV in Admin actually revokes its access.
+  syncKey='';localStorage.removeItem('dx-display-key');
   pairData=null;clearInterval(pairPolling);pairPolling=0;$('tvPairOverlay').hidden=true;
   syncVersion=0;syncUpdatedAt=0;await refreshSharedSync();await heartbeatDisplay();
  }catch{}
