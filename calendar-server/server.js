@@ -359,5 +359,127 @@ app.get('/photos/icloud',async(req,res)=>{
  }
 });
 
+
+/* Public, read-only market and NFL feeds. No credentials, no user-entered URLs.
+ * These providers expose undocumented endpoints; responses are cached and
+ * error statuses are surfaced instead of inventing a score or price. */
+const marketCache=new Map(),nflCache=new Map();
+async function publicJSON(url,timeout=13000){
+ const response=await fetch(url,{headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0 (compatible; DigitaloxideHome/2.2; market and football display)'},redirect:'error',signal:AbortSignal.timeout(timeout)});
+ if(!response.ok)throw Error('Upstream HTTP '+response.status);
+ return response.json();
+}
+const fresh=(cache,key,maxAge)=>{const hit=cache.get(key);return hit&&Date.now()-hit.saved<maxAge?hit.data:null};
+function putCache(cache,key,data){cache.set(key,{saved:Date.now(),data});if(cache.size>70)cache.delete(cache.keys().next().value)}
+app.get('/public/stocks',async(req,res)=>{
+ const raw=String(req.query.symbols||'').toUpperCase().split(',').map(v=>v.trim()).filter(Boolean);
+ const symbols=[...new Set(raw)].slice(0,8);
+ if(!symbols.length||raw.length>8||symbols.some(v=>!/^[$A-Z^][A-Z0-9.^=-]{0,13}$/.test(v)))return res.status(400).json({error:'Use up to eight valid market ticker symbols'});
+ const result=await Promise.all(symbols.map(async symbol=>{
+  const old=fresh(marketCache,symbol,60*1000);if(old)return old;
+  try{
+   const url='https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?'+new URLSearchParams({range:'5d',interval:'1d',includePrePost:'false'}).toString();
+   const payload=await publicJSON(url);
+   const entry=payload?.chart?.result?.[0],meta=entry?.meta;
+   const price=Number(meta?.regularMarketPrice),previous=Number(meta?.chartPreviousClose??meta?.previousClose);
+   if(!Number.isFinite(price)||price<=0)throw Error('Price unavailable');
+   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state:String(meta?.marketState||'UNKNOWN').slice(0,24),source:'Yahoo Finance (unofficial, may be delayed)'};
+   putCache(marketCache,symbol,quote);return quote;
+  }catch(error){
+   const stored=marketCache.get(symbol)?.data;
+   return stored?{...stored,stale:true,error:'Quote currently unavailable'}:{symbol,error:'Quote unavailable',source:'Yahoo Finance (unofficial)'};
+  }
+ }));
+ res.json({quotes:result,updatedAt:Date.now(),disclaimer:'Market quotes may be delayed. Not suitable for trading decisions.'});
+});
+const espnRoot='https://site.api.espn.com/apis/site/v2/sports/football/nfl/';
+const teamAliases={JAC:'JAX',WSH:'WAS',LA:'LAR',OAK:'LV'};
+const nflCodes=new Set(('ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS').split(' '));
+function espnStatus(event){
+ const comp=event?.competitions?.[0]||{},status=event?.status||comp.status||{};
+ const raw=String(status?.type?.state||'pre');
+ return {state:raw==='in'?'live':raw==='post'?'final':'scheduled',detail:String(status?.type?.shortDetail||status?.type?.detail||'').slice(0,60),clock:String(status?.displayClock||'').slice(0,15),period:Number(status?.period)||0};
+}
+function espnMatch(event,team){
+ const comp=event?.competitions?.[0];if(!comp)return null;
+ const sides=(comp.competitors||[]).map(c=>({abbr:String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null?null:Number(c.score),home:c.homeAway==='home',winner:c.winner===true}));
+ if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
+ return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
+}
+app.get('/public/nfl/teams',async(_req,res)=>{
+ const old=fresh(nflCache,'teams',24*3600000);
+ if(old)return res.json(old);
+ try{
+  const data=await publicJSON(espnRoot+'teams?limit=40');
+  const teams=(data.sports?.[0]?.leagues?.[0]?.teams||[]).map(t=>t.team||t)
+   .filter(t=>nflCodes.has(String(t.abbreviation||'')))
+   .map(t=>({id:String(t.id||''),code:t.abbreviation,name:t.displayName,logo:t.logos?.[0]?.href||''}))
+   .sort((a,b)=>a.name.localeCompare(b.name));
+  if(!teams.length)throw Error('Teams missing');
+  const result={teams};putCache(nflCache,'teams',result);res.json(result);
+ }catch{res.status(502).json({error:'NFL team list temporarily unavailable'})}
+});
+app.get('/public/nfl',async(req,res)=>{
+ let team=String(req.query.team||'SEA').toUpperCase();
+ team=teamAliases[team]||team;
+ if(!nflCodes.has(team))return res.status(400).json({error:'Unknown NFL team'});
+ const old=fresh(nflCache,'team:'+team,60000);
+ if(old)return res.json(old);
+ try{
+  const [teamResult,scheduleResult,standingsResult]=await Promise.allSettled([
+   publicJSON(espnRoot+'teams/'+encodeURIComponent(team)),
+   publicJSON(espnRoot+'teams/'+encodeURIComponent(team)+'/schedule'),
+   publicJSON('https://site.api.espn.com/apis/v2/sports/football/nfl/standings')
+  ]);
+  if(teamResult.status!=='fulfilled')throw Error('Team profile unavailable');
+  const tm=teamResult.value.team||{};
+  const details=tm.record?.items||[];
+  const overall=details.find(r=>r.type==='total'||String(r.name||'').toLowerCase()==='overall')||details[0]||{};
+  const stat=n=>overall.stats?.find(x=>x.name===n)?.value;
+  const summary=overall.summary||([stat('wins'),stat('losses'),stat('ties')].every(Number.isFinite)?[stat('wins'),stat('losses'),stat('ties')].join('-'):'Record unavailable');
+  const events=scheduleResult.status==='fulfilled'?(scheduleResult.value.events||[]):[];
+  const games=events.map(e=>espnMatch(e,team)).filter(Boolean).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const now=Date.now(),live=games.find(g=>g.status.state==='live');
+  const next=games.find(g=>g.status.state==='scheduled'&&new Date(g.date).getTime()>=now-12*3600000);
+  const last=[...games].reverse().find(g=>g.status.state==='final');
+  let division='',divisionRank=null,conferenceRank=null;
+  if(standingsResult.status==='fulfilled'){
+   const root=standingsResult.value;
+   function scan(node,parents=[],depth=0){
+    if(depth>12||!node||typeof node!=='object')return null;
+    if(Array.isArray(node)){for(const x of node){const found=scan(x,parents,depth+1);if(found)return found}return null}
+    const group=String(node.name||node.abbreviation||node.shortName||'');
+    const trail=group?parents.concat(group):parents;
+    if(Array.isArray(node.standings?.entries)){
+     const found=node.standings.entries.find(x=>x.team?.abbreviation===team);
+     if(found)return {entry:found,parents:trail};
+    }
+    for(const [key,value] of Object.entries(node)){
+     if(key==='entries')continue;
+     if(value&&typeof value==='object'){
+      const found=scan(value,trail,depth+1);if(found)return found;
+     }
+    }
+    return null;
+   }
+   const found=scan(root);
+   if(found){
+    const stats=found.entry.stats||[];
+    const value=(...names)=>{const x=stats.find(q=>names.includes(q.name)||names.includes(q.abbreviation));return x?.displayValue??x?.value??null};
+    division=found.parents.find(p=>/AFC|NFC/.test(p))||found.parents.at(-1)||'';
+    divisionRank=value('divisionRank','divisionStanding');
+    conferenceRank=value('conferenceRank','playoffSeed');
+   }
+  }
+  const result={team,teamName:String(tm.displayName||team),logo:tm.logos?.[0]?.href||'',record:String(summary),division,divisionRank,conferenceRank,
+   game:live||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
+  putCache(nflCache,'team:'+team,result);res.json(result);
+ }catch(e){
+  const stale=nflCache.get('team:'+team)?.data;
+  if(stale)return res.json({...stale,stale:true});
+  res.status(502).json({error:'NFL data currently unavailable. Please retry later.'});
+ }
+});
+
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(port,'0.0.0.0',()=>console.log('Calendar Connect listening on',port,'configured:',ready()));
