@@ -4,5 +4,31 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    depends_on:
+      - calendar
     expose:
       - "80"
+
+  calendar:
+    build:
+      context: ./calendar-server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "3001"
+      PUBLIC_URL: ${PUBLIC_URL:-https://dashboard.digitaloxide.online}
+      CALENDAR_ADMIN_PASSWORD: ${CALENDAR_ADMIN_PASSWORD:-}
+      CALENDAR_ENCRYPTION_KEY: ${CALENDAR_ENCRYPTION_KEY:-}
+      CALENDAR_SESSION_SECRET: ${CALENDAR_SESSION_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      CALENDAR_DATA_FILE: /data/calendar-connections.enc
+    volumes:
+      - calendar_data:/data
+    expose:
+      - "3001"
+
+volumes:
+  calendar_data:
