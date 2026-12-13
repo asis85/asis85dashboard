@@ -52,8 +52,17 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 .tv-layout-options .device-actions{margin-top:12px}
 .tv-layout-options .device-actions label{display:flex;align-items:center;margin:3px 10px 3px 0}
 .tv-layout-options select{max-width:480px}
+.calendar-provider{border:1px solid var(--line);border-radius:13px;background:#0b1b30;padding:16px;margin:12px 0}
+.calendar-provider .row>div>strong{font-size:16px}
+.calendar-provider .actions{margin:12px 0 0}
+.calendar-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 12px;margin:10px 0}
+.calendar-choices label{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:7px;background:#102a42;margin:0;color:var(--text);overflow-wrap:anywhere}
+.calendar-choices input{flex:0 0 auto}
+.calendar-details{padding:10px 0}
+.calendar-details summary{cursor:pointer;color:var(--accent);font-weight:650}
+#calendarStatusSummary{margin:10px 0}
 </style></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.8</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.9</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use the same password as your existing Digitaloxide Calendar Connect. Your dashboard and iCloud connections remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="appView" hidden>
@@ -68,6 +77,6 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 <div class="actions"><button id="reloadSettings">Reload selected dashboard</button><button class="primary" id="saveSettings">Save to all displays</button><button id="resetTarget" hidden>Use shared master for this TV</button></div>
 <p class="subtle">Settings propagate automatically without reloading the whole dashboard. Device-only Fit Screen and Clock Mode are managed in Connected displays.</p></section>
 <section class="card full"><div class="row"><h2>Dashboard settings</h2><span class="pill" id="pendingState">No edits</span></div>
-<nav class="section-tabs" id="editTabs"><button data-tab="widgets" class="active">Widgets & layout</button><button data-tab="experience">Smart Experience</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
+<nav class="section-tabs" id="editTabs"><button data-tab="widgets" class="active">Widgets & layout</button><button data-tab="experience">Smart Experience</button><button data-tab="calendars">Calendars</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
 <div id="editor"></div></section>
 </div></section></main><script src="/admin.js"></script></body></html>
