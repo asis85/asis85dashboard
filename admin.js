@@ -4,6 +4,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const sizes=['small','medium','large'];
 let config=null,revision=0,initialized=false,activeTab='widgets',dirty=false,devices=[];
+let dashboardTarget='all',selectedUsesMaster=true;
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
  const response=await fetch('/api/calendar'+route,{method:options.method||'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
@@ -45,8 +46,43 @@ async function loadDevices(){
   const data=await api('/display/devices');
   devices=data.devices||[];
   $('devices').innerHTML=devices.length?devices.map(deviceCard).join(''):'<p>No displays paired yet. Pair your first TV using the six-digit code.</p>';
+  updateDashboardTargets();
  }catch(e){message('Could not load devices: '+e.message)}
 }
+function targetName(){
+ return dashboardTarget==='all'?'All displays':devices.find(d=>d.id===dashboardTarget)?.name||'Selected display';
+}
+function targetPath(){
+ return '/dashboard-sync/settings'+(dashboardTarget==='all'?'':'?deviceId='+encodeURIComponent(dashboardTarget));
+}
+function updateDashboardTargets(){
+ const select=$('dashboardTarget');if(!select)return;
+ const current=dashboardTarget;
+ select.innerHTML='<option value="all">🌐 All displays · Shared master</option>'+devices.map(d=>
+  '<option value="'+esc(d.id)+'">📺 '+esc(d.name)+(d.customDashboard?' · Custom layout':' · Follows master')+'</option>').join('');
+ if(current!=='all'&&!devices.some(d=>d.id===current))dashboardTarget='all';
+ select.value=dashboardTarget;
+ updateTargetMessage();
+}
+function updateTargetMessage(){
+ const customized=dashboardTarget!=='all'&&!selectedUsesMaster;
+ const d=devices.find(d=>d.id===dashboardTarget);
+ $('saveSettings').textContent=dashboardTarget==='all'?'Save to all displays':'Save to '+(d?.name||'selected TV');
+ $('resetTarget').hidden=dashboardTarget==='all'||selectedUsesMaster;
+ $('targetDescription').textContent=dashboardTarget==='all'?
+ 'This updates the master configuration for all displays following it. Custom TVs are not overwritten.':
+ customized?'This TV has custom settings. Changes here affect only this TV; other displays are unchanged.':
+ 'This TV currently follows the master. Saving here creates a separate configuration for this TV.';
+}
+$('dashboardTarget').onchange=async e=>{
+ const chosen=e.target.value;
+ if(chosen===dashboardTarget)return;
+ if(dirty&&!confirm('Discard unsaved changes before switching dashboards?')){
+  e.target.value=dashboardTarget;return;
+ }
+ dashboardTarget=chosen;
+ await loadSettings();
+};
 $('refreshDevices').onclick=loadDevices;
 $('devices').onclick=async e=>{
  const button=e.target.closest('[data-device]');if(!button)return;
@@ -79,7 +115,8 @@ $('pairForm').onsubmit=async e=>{
 };
 async function loadSettings(){
  try{
-  const doc=await api('/dashboard-sync/settings');
+  const doc=await api(targetPath());
+  selectedUsesMaster=doc.source!=='device';
   initialized=doc.initialized;revision=doc.revision||0;
   config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
   if(!Array.isArray(config.widgets))config.widgets=[...names];
@@ -90,7 +127,12 @@ async function loadSettings(){
   if(!config.tileSizes||typeof config.tileSizes!=='object')config.tileSizes={};
   if(config.tileSizes.NFL&&!config.tileSizes.Sports)config.tileSizes.Sports=config.tileSizes.NFL;
   delete config.tileSizes.NFL;
-  $('revision').textContent=initialized?'Server revision '+revision+' · last saved '+new Date(doc.updatedAt).toLocaleString():'No shared dashboard has been published yet. Use Save changes to publish this one.';
+  $('revision').textContent=initialized?
+   (dashboardTarget==='all'?'Master dashboard':selectedUsesMaster?'Following master':'Custom TV layout')+
+   ' · last saved '+(doc.updatedAt?new Date(doc.updatedAt).toLocaleString():'Not yet')+
+   (dashboardTarget==='all'?' · revision '+revision:''):
+   'No shared dashboard has been published yet. Publish the master first.';
+  updateTargetMessage();
   dirty=false;updateDirty();renderEditor();
  }catch(e){message('Could not load shared settings: '+e.message)}
 }
@@ -206,12 +248,33 @@ $('reloadSettings').onclick=async()=>{
 };
 $('saveSettings').onclick=async()=>{
  if(!config)return;
+ if(dashboardTarget!=='all'&&!devices.some(d=>d.id===dashboardTarget)){
+  message('That display was removed. Choose an available target.');return;
+ }
  try{
-  const data=await api('/dashboard-sync/settings',{method:'PUT',body:{revision,settings:config}});
-  revision=data.revision;initialized=true;dirty=false;updateDirty();
-  $('revision').textContent='Server revision '+revision+' · saved '+new Date(data.updatedAt).toLocaleString();
-  message('Saved master dashboard. Connected TVs will pick up the changes automatically.');
- }catch(e){message(e.status===409?'Someone else updated the dashboard. Reload before saving to avoid overwriting their changes.':'Save failed: '+e.message)}
+  $('saveSettings').disabled=true;
+  const data=await api(targetPath(),{method:'PUT',body:{revision,settings:config}});
+  revision=data.revision;initialized=true;dirty=false;selectedUsesMaster=data.source!=='device';
+  updateDirty();updateTargetMessage();
+  $('revision').textContent=(dashboardTarget==='all'?'Master dashboard':'Custom settings · '+targetName())+
+   ' · saved '+new Date(data.updatedAt).toLocaleString();
+  message(dashboardTarget==='all'?
+   'Saved to the master. All TVs following the master will update automatically.':
+   'Saved only to '+targetName()+'. Other TVs and the master dashboard remain unchanged.');
+  await loadDevices();
+ }catch(e){
+  message(e.status===409?'Configuration changed elsewhere. Reload this destination before saving.':'Save failed: '+e.message);
+ }finally{$('saveSettings').disabled=false}
+};
+$('resetTarget').onclick=async()=>{
+ if(dashboardTarget==='all')return;
+ const name=targetName();
+ if(!confirm('Return '+name+' to the shared master? Its custom settings will be cleared.'))return;
+ try{
+  await api(targetPath(),{method:'DELETE'});
+  message(name+' now follows the shared master again.');
+  await loadDevices();await loadSettings();
+ }catch(e){message('Unable to restore master settings: '+e.message)}
 };
 boot();
 setInterval(()=>{if(!$('appView').hidden&&!$('devices').contains(document.activeElement))loadDevices()},15000);
