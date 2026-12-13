@@ -6,6 +6,32 @@ let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}ca
 let token='',weather=null,remote={},tab='General',seq=0;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
+// Ship photos are hosted by MyVoyageBoard; no photo URL is stored in the voyage record.
+const shipSlug=name=>String(name||'').trim().toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90);
+function shipPhotos(name){
+ const slug=shipSlug(name);
+ if(!slug)return [];
+ const candidates=[slug];
+ if(slug.startsWith('norwegian-'))candidates.push(slug.slice(10));
+ else candidates.push('norwegian-'+slug);
+ return [...new Set(candidates)].map(x=>'https://myvoyageboard.com/ship-photo/'+encodeURIComponent(x)+'.png');
+}
+function shipPhotoHTML(name,preview=false){
+ const urls=shipPhotos(name);
+ if(!urls.length)return preview?'<p class="status" id="voyageShipHelp">Enter a ship name to preview its photo.</p>':'';
+ return '<div class="ship-photo-wrap'+(preview?' ship-photo-preview':'')+'"><img class="ship-photo" data-ship-photo src="'+esc(urls[0])+'" alt="'+esc(name)+' ship" loading="lazy"><div class="ship-photo-fallback" hidden>🚢 Ship photo unavailable</div></div>';
+}
+// Try the alternate ship filename, then show a clean placeholder for missing photos.
+document.addEventListener('error',event=>{
+ const img=event.target;
+ if(!(img instanceof HTMLImageElement)||!img.matches('[data-ship-photo]'))return;
+ const name=img.getAttribute('alt').replace(/ ship$/,'');
+ const urls=shipPhotos(name),next=(Number(img.dataset.photoTry)||0)+1;
+ if(next<urls.length){img.dataset.photoTry=String(next);img.src=urls[next];return}
+ img.hidden=true;
+ const fallback=img.parentElement?.querySelector('.ship-photo-fallback');
+ if(fallback)fallback.hidden=false;
+},true);
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function render(){document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);$('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card"><h2>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');tick()}
@@ -14,7 +40,10 @@ if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="mute
 if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p><a href="weather.html">Full forecast and radar</a></p>';
 if(n==='Calendar'){const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents].filter(e=>e.date&&new Date(e.date)>=new Date(Date.now()-86400000)).sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,8);return events.length?events.map(e=>'<div class="entry"><small>'+esc(e.source||'Calendar')+' · '+esc(new Date(e.date).toLocaleString())+'</small><p>'+esc(e.title)+'</p></div>').join(''):'<p>No upcoming events.</p><p class="status">Import an ICS file or connect a calendar feed in Settings.</p>'}
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
-if(n==='MyVoyageBoard'){const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};return v.name?'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>'}
+if(n==='MyVoyageBoard'){
+ const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};
+ return v.name?shipPhotoHTML(v.ship)+'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>';
+}
 if(n==='Home Energy'){
  const mapped=ecoData?.readings||{};
  const hasEcoBattery=ecoStatus.connected&&Number.isFinite(mapped.percent);
@@ -73,7 +102,7 @@ top+='<p class="status" id="calendarMessage">'+esc(calendarError)+'</p><details>
 p.innerHTML=top;
 }
 if(tab==='Music & TV')p.innerHTML='<p>Apple Music and Apple TV now-playing data require Digitaloxide Connect or a compatible Home Assistant / Mac source. Configure a feed in Connections.</p>';
-if(tab==='MyVoyageBoard')p.innerHTML='<p>Manual fallback until the secure read-only MyVoyageBoard API is deployed.</p>'+field('voyageName','Voyage name')+field('voyageDate','Departure date','date')+field('voyageShip','Ship')+field('voyagePort','Departure port');
+if(tab==='MyVoyageBoard')p.innerHTML='<p>Enter your voyage and ship. The photo is automatically selected from MyVoyageBoard ship images; no upload needed.</p>'+field('voyageName','Voyage name')+field('voyageDate','Departure date','date')+field('voyageShip','Ship')+'<div id="shipPreview">'+shipPhotoHTML(s.voyageShip,true)+'</div>'+field('voyagePort','Departure port')+'<p class="status">Photo is matched by ship name. If no matching image exists, a placeholder appears.</p>';
 if(tab==='Home Energy'){
  let h='<h3>EcoFlow · Automatic monitoring</h3><p class="status">Connect the official EcoFlow Developer API to read a power station. Keys remain encrypted on your private Digitaloxide server; readings refresh every 5 minutes.</p>';
  if(!calendarStatus.authenticated)h+='<p class="status">Unlock Calendar Connect under Settings → Calendars first. Home Energy uses the same private login to protect your device information.</p>';
@@ -103,7 +132,7 @@ if(tab==='Backup')p.innerHTML='<button id="export">Export settings</button><labe
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;panel()}};
 $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
-if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
+if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.calendarProvider&&t.files[0]){const provider=t.dataset.calendarProvider,raw=(await t.files[0].text()).replace(/\r?\n[ \t]/g,'');const ev=[];for(const b of raw.split('BEGIN:VEVENT').slice(1)){const title=b.match(/^SUMMARY(?:;[^:]*)?:(.*)$/m)?.[1],d=b.match(/^DTSTART(?:;[^:]*)?:(\d{8})(?:T(\d{6})(Z)?)?/m);if(title&&d&&!/^RRULE:/m.test(b)){const a=d[1],h=d[2]||'000000';ev.push({title:title.replace(/\\,/g,',').replace(/\\n/gi,' '),source:provider,date:a.slice(0,4)+'-'+a.slice(4,6)+'-'+a.slice(6)+'T'+h.slice(0,2)+':'+h.slice(2,4)+':'+h.slice(4)+(d[3]||'')})}}s.events=[...(s.events||[]).filter(e=>e.source!==provider),...ev];save();render();$('saved').textContent='Imported '+ev.length+' nonrecurring '+provider+' events. For live sync, configure a private connector.'}
 if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());s={...defaults,...x};if(!Array.isArray(s.widgets)||!Array.isArray(s.hidden)||!Array.isArray(s.events)||!Number.isFinite(s.place?.lat))throw Error();s.widgets=names.filter(n=>s.widgets.includes(n)).sort((a,b)=>x.widgets.indexOf(a)-x.widgets.indexOf(b));token='';remote={};save();render();panel();refreshWeather()}catch{$('saved').textContent='Invalid backup'}}
