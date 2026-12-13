@@ -49,7 +49,9 @@ function deviceCard(d){
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
  '<label><input type="checkbox" data-tv-option="autoExpand" '+((d.controls?.autoExpand??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Fill available space</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label>'+
- '</div><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
+ '</div><label>Dashboard header buttons</label><div class="device-actions">'+
+ [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
+ '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
  '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
 }
 async function loadDevices(){
@@ -113,7 +115,10 @@ $('devices').onclick=async e=>{
     layoutMode:card.querySelector('[data-tv-layout]').value,
     compactSpacing:card.querySelector('[data-tv-option="compactSpacing"]').checked,
     autoExpand:card.querySelector('[data-tv-option="autoExpand"]').checked,
-    keepAwake:card.querySelector('[data-tv-option="keepAwake"]').checked
+    keepAwake:card.querySelector('[data-tv-option="keepAwake"]').checked,
+    showNightButton:card.querySelector('[data-tv-option="showNightButton"]').checked,
+    showFullscreenButton:card.querySelector('[data-tv-option="showFullscreenButton"]').checked,
+    showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked
    };
    await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
   }
@@ -224,7 +229,7 @@ function calendarAdminHTML(){
  html+=calendarProviderHTML('icloud','Apple iCloud','CalDAV · iCloud Calendar')+
   calendarProviderHTML('google','Google Calendar','Google Workspace and personal Gmail')+
   calendarProviderHTML('microsoft','Microsoft Outlook','Outlook.com, Microsoft 365 and Hotmail');
- html+='<p class="subtle">Calendar selections are saved immediately on the server. Use **Widgets & layout** to show or hide the Calendar tile on any chosen dashboard.</p>';
+ html+='<p class="subtle">Calendar selections are saved immediately on the server. Use Widgets & layout to show or hide the Calendar tile on any chosen dashboard.</p>';
  return html;
 }
 async function handleCalendarAdmin(button){
