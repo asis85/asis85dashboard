@@ -692,6 +692,7 @@ if(n==='Sports'){
  }else out+='<p class="status">'+(league==='mlb'?'No scheduled MLB game available. The season may be over; upcoming fixtures appear when the provider publishes them.':'No upcoming NFL game available from the current feed.')+'</p>';
  const actualError=error&&!/Browser fallback/.test(error);
  return out+(actualError?'<p class="status nfl-warning">'+esc(error)+'</p>':'')+
+ sportsRelayStatusHTML(league)+
  '<p class="status nfl-update-time" data-nfl-updated="'+Number(updated||d.updatedAt||0)+'">Scores may be delayed</p>';
 }
 if(n==='Services')return '<div class="links">'+String(s.services).split('\n').map(l=>l.split('|')).filter(a=>safeURL(a[1])).map(a=>'<a href="'+esc(safeURL(a[1]))+'" target="_blank" rel="noopener">'+esc(a[0])+' ↗</a>').join('')+'</div>';return ''
@@ -1074,22 +1075,46 @@ function mlbLiveHTML(){
 // already has working ESPN CORS access when the VPS and tvOS cannot fetch them.
 // A display key, device token, or authenticated admin cookie is required.
 const sportsRelayLast={nfl:0,mlb:0};
+const sportsRelayState={nfl:'',mlb:''};
+let sportsRelayBusy={nfl:false,mlb:false};
 async function publishSportsRelay(league,force=false){
  const feed=league==='nfl'?nflData:mlbData;
- if(!feed||!feed.game?.id)return;
- if(syncRole==='none'&&!pairedDeviceToken&&!syncKey)return;
+ if(!feed||!feed.game?.id||sportsRelayBusy[league])return;
+ // A browser can have a valid calendar-admin cookie even before Dashboard Sync
+ // initializes. Try the authenticated POST instead of silently skipping it.
  const now=Date.now(),minimum=feed.game.status?.state==='live'?13000:50000;
  if(!force&&now-sportsRelayLast[league]<minimum)return;
- sportsRelayLast[league]=now;
+ sportsRelayBusy[league]=true;
  const headers={'Content-Type':'application/json'};
  if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
  if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
  const detail=league==='nfl'&&nflLiveDetail?.live&&
   (!nflLiveDetail.eventId||String(nflLiveDetail.eventId)===String(feed.game.id))?{...nflLiveDetail,eventId:String(feed.game.id)}:null;
  try{
-  await fetch('/api/calendar/public/sports/relay',{method:'POST',credentials:'same-origin',cache:'no-store',
+  const response=await fetch('/api/calendar/public/sports/relay',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers,body:JSON.stringify({league,team:feed.team||(league==='nfl'?s.nflTeam:s.mlbTeam),feed,detail})});
- }catch(_){/* Relay is optional; browser Sports continues working without it. */}
+  if(!response.ok)throw Object.assign(new Error('HTTP '+response.status),{status:response.status});
+  sportsRelayLast[league]=Date.now(); // throttle successful publishes only
+  sportsRelayState[league]='connected';
+ }catch(error){
+  sportsRelayState[league]=error?.status===401?'sign-in':error?.status===403?'denied':
+   'failed';
+  // Limit repeated requests during extended network/provider outages.
+  sportsRelayLast[league]=Date.now()-Math.max(0,minimum-15000);
+ }finally{
+  sportsRelayBusy[league]=false;
+  if(sportsLeague===league)replaceWidgetOnly('Sports',false);
+ }
+}
+function sportsRelayStatusHTML(league){
+ const state=sportsRelayState[league];
+ // Only show publishing diagnostics when there is a current game to relay.
+ if(!state)return '';
+ const msg=state==='connected'?'Apple TV Sports sync active':
+  state==='sign-in'?'Apple TV Sports sync: sign in to Calendar Connect or pair this browser':
+  state==='denied'?'Apple TV Sports sync: access denied':
+  'Apple TV Sports sync: unable to publish';
+ return '<p class="status sports-relay-status">'+esc(msg)+'</p>';
 }
 async function refreshNFL(){
  try{
