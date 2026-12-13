@@ -105,10 +105,18 @@ if(n==='Services')return '<div class="links">'+String(s.services).split('\n').ma
 
 function parsePhotoAlbum(value){
  try{
-  const u=new URL(String(value||'').trim());
-  if(u.protocol!=='https:'||!['www.icloud.com','icloud.com'].includes(u.hostname)||!/^\/sharedalbum\/?$/.test(u.pathname))return '';
-  const id=u.hash.replace(/^#/,'').split(/[;?]/)[0];
-  return /^[A-Za-z0-9]{8,40}$/.test(id)?id:'';
+  const raw=String(value||'').trim();
+  // Apple supports both legacy Shared Album pages and the newer Photos links.
+  // Accept a token alone as well, but never fetch URLs directly from user input.
+  if(/^[A-Za-z0-9]{8,40}$/.test(raw))return raw;
+  const u=new URL(raw);
+  if(u.protocol!=='https:')return '';
+  let token='';
+  if(['www.icloud.com','icloud.com'].includes(u.hostname)&&/^\/sharedalbum\/?$/.test(u.pathname))
+   token=decodeURIComponent(u.hash.replace(/^#/,'').split(/[;?]/)[0]);
+  else if(u.hostname==='photos.icloud.com'&&/^\/shared\/album\/[A-Za-z0-9]{8,40}\/?$/.test(u.pathname))
+   token=u.pathname.split('/')[3];
+  return /^[A-Za-z0-9]{8,40}$/.test(token)?token:'';
  }catch{return ''}
 }
 function updatePhotoSlide(){
@@ -123,7 +131,7 @@ function updatePhotoSlide(){
 async function refreshPhotos(){
  const token=parsePhotoAlbum(s.photoAlbum);
  if(photoBusy)return;
- if(!token){photoData=null;photoError=s.photoAlbum?'Use a public iCloud Shared Album link.':'';render();return}
+ if(!token){photoData=null;photoError=s.photoAlbum?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';render();return}
  photoBusy=true;
  try{
   const data=await json('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
@@ -214,7 +222,7 @@ if(tab==='Home Energy'){
  h+='<p class="status">'+esc(ecoError)+'</p><details><summary>Manual backup battery settings</summary>'+field('energyCapacity','Battery capacity (kWh)','number')+field('energyPercent','Battery percentage','number')+field('energyLoad','Home load (W)','number')+field('energySolar','Solar (W)','number')+'</details>';
  p.innerHTML=h;
 }
-if(tab==='Photos')p.innerHTML='<h3>iCloud Shared Album</h3><p class="status">Paste a Shared Album URL from Photos with Public Website turned on. No Apple password needed. Only use albums you are comfortable sharing publicly via their link.</p>'+field('photoAlbum','iCloud Shared Album link','url')+select('photoInterval','Photo changes every',[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="photoRefresh">Load / refresh album</button></p><p class="status">'+esc(photoError|| (photoData?.photos?.length?photoData.photos.length+' photos loaded':'Photos rotate automatically when the tile is visible.'))+'</p><p class="status">Apple’s shared-album interface is unofficial and might change. Your album URL is stored only in this browser’s dashboard settings.</p>';
+if(tab==='Photos')p.innerHTML='<h3>iCloud Shared Album</h3><p class="status">Paste a Shared Album Public Website URL. Both icloud.com/sharedalbum/#... and photos.icloud.com/shared/album/... links are accepted. No Apple password needed.</p>'+field('photoAlbum','iCloud Shared Album link','url')+select('photoInterval','Photo changes every',[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="photoRefresh">Load / refresh album</button></p><p class="status">'+esc(photoError|| (photoData?.photos?.length?photoData.photos.length+' photos loaded':'Photos rotate automatically when the tile is visible.'))+'</p><p class="status">Apple’s shared-album interface is unofficial and might change. Your album URL is stored only in this browser’s dashboard settings.</p>';
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
 if(tab==='Widgets')p.innerHTML='<p class="status">Drag a row by its handle to rearrange the tiles on desktop, or use the arrows. Changes are saved automatically.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+n+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+n+'</label><div><button type="button" aria-label="Move '+n+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+n+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
