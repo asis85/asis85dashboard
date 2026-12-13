@@ -477,6 +477,40 @@ body.tv-minimal #grid>.card{grid-column:span 6!important}
 body.tv-minimal #grid>.card[data-widget="Photos"]{grid-column:span 12!important}
 body.tv-minimal #grid>.card[data-widget="Photos"] .photo-stage{aspect-ratio:16/6}
 @media(max-width:1100px){body.tv-optimized #grid>.card{grid-column:span 6!important}body.tv-optimized #grid>.card[data-widget="Photos"],body.tv-optimized #grid>.card[data-widget="Weather"]{grid-column:span 6!important}}
+/* TV readability pass: size for the browser viewport, not nominal panel pixels.
+   Scoped to paired TV layout; desktop and mobile modes are unchanged. */
+body.tv-optimized{font-size:clamp(16px,1.35vw,22px);line-height:1.45}
+body.tv-optimized main{padding:clamp(10px,1.2vw,24px) clamp(12px,1.5vw,30px) 12px!important}
+body.tv-optimized header h1{font-size:clamp(24px,2.25vw,38px)}
+body.tv-optimized header small{font-size:clamp(12px,1vw,16px);letter-spacing:1.5px}
+body.tv-optimized #greeting{font-size:clamp(21px,1.8vw,30px)}
+body.tv-optimized #grid{gap:clamp(10px,1vw,18px);margin-top:12px}
+body.tv-optimized #grid>.card{padding:clamp(17px,1.45vw,27px);border-radius:18px;min-height:155px}
+body.tv-optimized #grid>.card h2{font-size:clamp(15px,1.05vw,20px);letter-spacing:1px;margin-bottom:12px}
+body.tv-optimized #grid>.card .widget-icon{font-size:1.25em}
+body.tv-optimized #grid>.card p{font-size:clamp(16px,1.1vw,21px)}
+body.tv-optimized #grid>.card small,body.tv-optimized #grid>.card .muted,body.tv-optimized #grid>.card .status{font-size:clamp(14px,.95vw,18px)}
+body.tv-optimized #grid>.card[data-widget="Clock"] .big{font-size:clamp(58px,5.4vw,104px);line-height:1.06;white-space:nowrap;overflow-wrap:normal;letter-spacing:-2px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .big{font-size:clamp(48px,4vw,80px)}
+body.tv-optimized #grid>.card[data-widget="Weather"] .strip{gap:7px;margin-top:16px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .tile{padding:12px 4px;font-size:clamp(12px,.95vw,17px);border-radius:12px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .tile b{font-size:clamp(19px,1.5vw,27px)}
+body.tv-optimized #grid>.card[data-widget="Weather"] .forecast-day{padding:10px 5px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .forecast-grid{gap:7px}
+body.tv-optimized #grid>.card[data-widget="Calendar"] .entry{padding:10px 0}
+body.tv-optimized #grid>.card[data-widget="Calendar"] .entry p{font-size:clamp(17px,1.15vw,22px)}
+body.tv-optimized #grid>.card[data-widget="Calendar"] .entry small{font-size:clamp(14px,.95vw,18px)}
+body.tv-optimized .layout-actions{margin:5px 0!important}
+body.tv-optimized .layout-actions button{font-size:14px;padding:6px 10px}
+body.tv-optimized #fitScreen{display:none}
+body.tv-optimized footer{font-size:13px}
+@media(max-width:1100px){
+ body.tv-optimized #grid>.card{min-height:160px;padding:18px}
+ body.tv-optimized #grid>.card[data-widget="Clock"] .big{font-size:clamp(48px,6vw,72px)}
+ body.tv-optimized #grid>.card[data-widget="Weather"] .strip{gap:4px}
+ body.tv-optimized #grid>.card[data-widget="Weather"] .tile{padding:8px 2px;font-size:12px}
+ body.tv-optimized #grid>.card[data-widget="Weather"] .tile b{font-size:18px}
+}
 header .row button[hidden]{display:none!important}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>

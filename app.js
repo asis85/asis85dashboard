@@ -544,7 +544,8 @@ function measureGridRows(){
 function fitDashboardToViewport(){
  const main=document.querySelector('main');
  if(!main)return;
- const enabled=Boolean(s.fitScreen)&&!layoutEditing;
+ // TV has its own responsive card sizing. Scaling the entire page makes it unreadable on Samsung browsers.
+ const enabled=Boolean(s.fitScreen)&&!layoutEditing&&tvLayoutMode!=='tv';
  document.body.classList.toggle('fit-screen-active',enabled);
  if(!enabled){
   main.style.width='';main.style.maxWidth='';main.style.transform='';
