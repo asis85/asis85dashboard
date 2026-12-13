@@ -255,7 +255,7 @@ function applyRemoteControls(controls){
  lastDeviceRefreshNonce=nonce;
  if(revision===lastDeviceRevision)return;
  lastDeviceRevision=revision;
- tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\\s*room\\s*tv/i.test(deviceName)?'tv':'standard');
+ tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\s*room\s*tv/i.test(deviceName)?'tv':'standard');
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
  tvAutoExpand=typeof controls.autoExpand==='boolean'?controls.autoExpand:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
