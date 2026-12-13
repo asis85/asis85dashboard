@@ -124,4 +124,23 @@ footer{margin-top:32px;padding:20px;text-align:center;color:var(--muted);font-si
 body.display-only .optional-nav{display:none!important}
 body.display-only footer a{display:none!important}
 body.display-only footer{padding-top:12px;padding-bottom:12px}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.4 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Photos slideshow and sortable widget settings */
+.card[data-widget="Photos"]{grid-column:span 6}
+.photo-stage{position:relative;border-radius:16px;overflow:hidden;background:#081626;aspect-ratio:16/10}
+.photo-stage img{display:block;width:100%;height:100%;object-fit:cover}
+.photo-shade{position:absolute;left:0;right:0;bottom:0;min-height:40px;display:flex;justify-content:space-between;align-items:end;gap:12px;padding:20px 13px 9px;background:linear-gradient(transparent,#0009);font-size:12px}
+.photo-shade #photoProgress{white-space:nowrap;color:#fff}
+.photo-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:180px;gap:8px;border:1px dashed var(--line);border-radius:15px;background:var(--card2);color:var(--muted)}
+.photo-empty span{font-size:32px;color:var(--accent)}
+.photo-empty p{font-weight:600;color:var(--text)}
+.photo-empty small{max-width:260px}
+.widget-sort-row{gap:10px}
+.widget-sort-row label{flex:1;margin:0}
+.widget-sort-row button{min-width:42px}
+.sort-grip{cursor:grab;font-size:24px;color:var(--muted);user-select:none}
+.widget-sort-row:active .sort-grip{cursor:grabbing}
+.widget-sort-row[draggable="true"]{border-radius:10px}
+.widget-sort-row[draggable="true"]:hover{background:var(--card2)}
+@media(max-width:720px){.card[data-widget="Photos"]{grid-column:span 12}}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.5 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
