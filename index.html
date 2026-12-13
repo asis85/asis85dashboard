@@ -462,6 +462,7 @@ body.experience-reduced .experience-dialog{animation:none!important;transition:n
   window.setTimeout(function(){
    var grid=document.getElementById('grid');
    if(grid&&grid.children.length===0)failure('TV browser could not run dashboard'+(legacy?' compatibility build':''));
+   else if(grid&&grid.children.length>0&&window.digitaloxideClearStartupError)window.digitaloxideClearStartupError();
   },9000);
  }
  if(!legacy){loadApp('/app.js');return}
