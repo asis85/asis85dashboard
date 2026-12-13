@@ -37,7 +37,12 @@ const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=
 function checkPassword(pwd){if(typeof pwd!=='string'||pwd.length>256)return false;const v=state.settings.passwordHash;if(v){const [salt,hash]=v.split(':');return equal(crypto.scryptSync(pwd,salt,64).toString('hex'),hash)}return equal(pwd,process.env.CALENDAR_ADMIN_PASSWORD||'')}
 function logged(req){if(!ready())return false;const v=cookies(req).dxcalendar||'',p=v.split('.');return p.length===3&&equal(p[2],hash(p[0]+'.'+p[1]))&&Number(p[1])>Date.now()&&p[0].length===32}
 function guard(req,res,next){if(!ready())return res.status(503).json({error:'Complete first-time calendar setup'});if(!logged(req))return res.status(401).json({error:'Unlock Calendar Connect'});next()}
-app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');if(['POST','PUT','PATCH','DELETE'].includes(req.method)&&req.headers.origin!==base)return res.status(403).json({error:'Invalid origin'});next()});
+app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');if(['POST','PUT','PATCH','DELETE'].includes(req.method)&&req.headers.origin!==base){
+ // Some Samsung TV browsers omit Origin on same-origin XHR requests.
+ // Only the device-token-authenticated heartbeat may use this exception.
+ const legacyHeartbeat=req.method==='POST'&&req.path==='/display/heartbeat'&&!req.headers.origin&&!!deviceFromRequest(req);
+ if(!legacyHeartbeat)return res.status(403).json({error:'Invalid origin'});
+}next()});
 const setupCode=ready()?null:crypto.randomBytes(18).toString('base64url');
 if(setupCode)console.log('\nDIGITALOXIDE CALENDAR FIRST SETUP CODE: '+setupCode+'\nEnter this code in Dashboard > Settings > Calendars; do not share it.\n');
 function rate(req){const ip=req.ip||'unknown',a=attempts.get(ip)||{count:0,until:0};return {blocked:a.until>Date.now(),a,ip}}
@@ -744,7 +749,8 @@ function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
  return {id:device.id,name:device.name,createdAt:device.createdAt,
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
-  width:heartbeat?.width||null,height:heartbeat?.height||null,controls:device.controls,
+  width:heartbeat?.width||null,height:heartbeat?.height||null,
+  client:heartbeat?.client||null,dashboardError:heartbeat?.dashboardError||'',controls:device.controls,
   customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null};
 }
 function cleanupPairing(){
@@ -836,7 +842,9 @@ app.post('/display/heartbeat',(req,res)=>{
  const b=req.body||{},width=Number(b.width),height=Number(b.height);
  displayHeartbeats.set(device.id,{lastSeen:Date.now(),
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
-  height:Number.isInteger(height)&&height>0&&height<15000?height:null});
+  height:Number.isInteger(height)&&height>0&&height<15000?height:null,
+  client:String(b.client||'dashboard').slice(0,30),
+  dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
  res.json({name:device.name,controls:device.controls,deviceId:device.id});
 });
 
