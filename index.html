@@ -233,4 +233,16 @@ body.light .calendar-sync-note{color:#875414;background:#fff2d4}
 .widget-sort-row .widget-size-picker{width:auto;max-width:125px;min-width:100px;flex:0 0 auto;padding:8px 5px;font-size:12px}
 body.display-only .layout-actions{display:none}
 @media(max-width:720px){.widget-sort-row .widget-size-picker{min-width:105px}}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.0 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Fit to Screen is an opt-in kiosk view; content stays in the DOM and keeps updating. */
+body.fit-screen-active{height:100vh;height:100dvh;overflow:hidden!important}
+body.fit-screen-active main{
+ position:absolute;top:0;left:0;margin:0;
+ transform-origin:top left;min-height:0;
+}
+body.fit-screen-active .layout-actions{margin-top:6px}
+#fitScreen[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+body.fit-screen-active #grid{margin-top:10px}
+body.fit-screen-active footer{margin-top:10px;padding:8px;text-align:center}
+body.fit-screen-active #greeting{margin-top:10px!important}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.1 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
