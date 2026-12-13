@@ -402,7 +402,7 @@ function espnStatus(event){
 }
 function espnMatch(event,team){
  const comp=event?.competitions?.[0];if(!comp)return null;
- const sides=(comp.competitors||[]).map(c=>({abbr:String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null?null:Number(c.score),home:c.homeAway==='home',winner:c.winner===true}));
+ const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:Number(c.score),home:c.homeAway==='home',winner:c.winner===true}));
  if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
  return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
 }
@@ -412,8 +412,8 @@ app.get('/public/nfl/teams',async(_req,res)=>{
  try{
   const data=await publicJSON(espnRoot+'teams?limit=40');
   const teams=(data.sports?.[0]?.leagues?.[0]?.teams||[]).map(t=>t.team||t)
-   .filter(t=>nflCodes.has(String(t.abbreviation||'')))
-   .map(t=>({id:String(t.id||''),code:t.abbreviation,name:t.displayName,logo:t.logos?.[0]?.href||''}))
+   .filter(t=>nflCodes.has(teamAliases[t.abbreviation]||String(t.abbreviation||'')))
+   .map(t=>({id:String(t.id||''),code:teamAliases[t.abbreviation]||t.abbreviation,name:t.displayName,logo:t.logos?.[0]?.href||''}))
    .sort((a,b)=>a.name.localeCompare(b.name));
   if(!teams.length)throw Error('Teams missing');
   const result={teams};putCache(nflCache,'teams',result);res.json(result);
@@ -442,7 +442,7 @@ app.get('/public/nfl',async(req,res)=>{
    console.error('NFL ESPN feeds all unavailable for '+team+': '+failures.join('; '));
    throw Error('All NFL sources unavailable');
   }
-  const boardEntry=boards.flatMap(ev=>ev.competitions?.[0]?.competitors||[]).find(c=>c.team?.abbreviation===team);
+  const boardEntry=boards.flatMap(ev=>ev.competitions?.[0]?.competitors||[]).find(c=>(teamAliases[c.team?.abbreviation]||c.team?.abbreviation)===team);
   const teamLabel=tm.displayName||boardEntry?.team?.displayName||team;
   const teamLogo=tm.logos?.[0]?.href||boardEntry?.team?.logo||('https://a.espncdn.com/i/teamlogos/nfl/500/'+team.toLowerCase()+'.png');
   const details=tm.record?.items||[];
@@ -465,7 +465,7 @@ app.get('/public/nfl',async(req,res)=>{
     const group=String(node.name||node.abbreviation||node.shortName||'');
     const trail=group?parents.concat(group):parents;
     if(Array.isArray(node.standings?.entries)){
-     const found=node.standings.entries.find(x=>x.team?.abbreviation===team);
+     const found=node.standings.entries.find(x=>(teamAliases[x.team?.abbreviation]||x.team?.abbreviation)===team);
      if(found)return {entry:found,parents:trail};
     }
     for(const [key,value] of Object.entries(node)){
