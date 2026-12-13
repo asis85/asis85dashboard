@@ -101,7 +101,23 @@ app.post('/calendars/:provider/selection',guard,(req,res)=>{const p=req.params.p
 app.post('/icloud/connect',guard,async(req,res)=>{const username=String(req.body?.username||'').trim(),password=String(req.body?.password||'');if(!/^\S+@\S+\.\S+$/.test(username)||password.length<8||password.length>200)return res.status(400).json({error:'Enter Apple Account email and an app-specific password'});const old=state.accounts.icloud;state.accounts.icloud={username,password,selected:[],calendars:[]};try{const calendars=await icloudCalendars();state.accounts.icloud.calendars=calendars;state.accounts.icloud.selected=calendars.map(c=>c.id);state.accounts.icloud.updated=Date.now();persist();res.json({ok:true,calendars:calendars.length})}catch(e){if(old)state.accounts.icloud=old;else delete state.accounts.icloud;console.error('iCloud connect:',e.message);res.status(502).json({error:'iCloud authorization or calendar discovery failed. Check your app-specific password.'})}});
 app.post('/disconnect/:provider',guard,(req,res)=>{if(!['google','microsoft','icloud'].includes(req.params.provider))return res.status(400).json({error:'Unsupported provider'});delete state.accounts[req.params.provider];persist();res.json({ok:true})});
 const cache={time:0,events:[]};
-app.get('/events',guard,async(req,res)=>{if(!req.query.refresh&&Date.now()-cache.time<120000)return res.json({events:cache.events,refreshedAt:cache.time});const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();const events=[],errors={};for(const p of Object.keys(state.accounts)){try{events.push(...await fetchEvents(p,start,end))}catch(e){console.error('Calendar fetch '+p+':',e.message);errors[p]='Sync unavailable'}}cache.time=Date.now();cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);res.json({events:cache.events,errors,refreshedAt:cache.time})});
+app.get('/events',guard,async(req,res)=>{
+ if(!req.query.refresh&&Date.now()-cache.time<120000)return res.json({events:cache.events,errors:cache.errors||{},refreshedAt:cache.time});
+ const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();
+ const events=[],errors={};
+ const providers=Object.keys(state.accounts);
+ for(const p of providers){
+  try{events.push(...await fetchEvents(p,start,end))}
+  catch(e){console.error('Calendar fetch '+p+':',e.message);errors[p]='Sync unavailable'}
+ }
+ const complete=providers.length>0&&Object.keys(errors).length===0;
+ if(events.length||complete){
+  cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);
+  cache.time=Date.now();
+ }else if(!cache.time)cache.time=Date.now();
+ cache.errors=errors;
+ res.json({events:cache.events||[],errors,refreshedAt:cache.time,stale:Object.keys(errors).length>0});
+});
 
 /* EcoFlow official Open API. Read-only: no device control endpoints are exposed. */
 const ecoHost='https://api.ecoflow.com';
