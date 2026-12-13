@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 // Preserve existing widget ordering when new widgets are introduced.
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
@@ -57,6 +57,7 @@ function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
  document.body.classList.toggle('layout-editing',layoutEditing);
+ const fitBtn=$('fitScreen');if(fitBtn){fitBtn.textContent=s.fitScreen?'⊟ Exit Fit Screen':'▣ Fit to Screen';fitBtn.setAttribute('aria-pressed',String(Boolean(s.fitScreen)))}
  const editBtn=$('editLayout');if(editBtn){editBtn.textContent=layoutEditing?'✓ Done editing':'▦ Edit Layout';editBtn.setAttribute('aria-pressed',String(layoutEditing))}
  const resetBtn=$('resetLayout');if(resetBtn)resetBtn.hidden=!layoutEditing;
  const grid=$('grid');
@@ -98,20 +99,54 @@ function render(){
  scheduleGridLayout();
 }
 let gridFrame=0;
+function measureGridRows(){
+ const grid=$('grid');if(!grid)return;
+ const styles=getComputedStyle(grid),row=parseFloat(styles.gridAutoRows)||8,gap=parseFloat(styles.rowGap)||18;
+ for(const card of grid.querySelectorAll('.card')){
+  // offsetHeight is the unscaled content height, even in Fit to Screen mode.
+  // Never clear the spans first: that causes the other cards to jump.
+  const height=card.offsetHeight;
+  const span='span '+Math.max(1,Math.ceil((height+gap)/(row+gap)));
+  if(card.style.gridRowEnd!==span)card.style.gridRowEnd=span;
+ }
+}
+function fitDashboardToViewport(){
+ const main=document.querySelector('main');
+ if(!main)return;
+ const enabled=Boolean(s.fitScreen)&&!layoutEditing;
+ document.body.classList.toggle('fit-screen-active',enabled);
+ if(!enabled){
+  main.style.width='';main.style.maxWidth='';main.style.transform='';
+  document.body.style.overflow='';
+  return;
+ }
+ // The document stays intact; only the containing dashboard is scaled.
+ // The unscaled width is expanded to use the whole display after scaling.
+ const vw=document.documentElement.clientWidth||window.innerWidth;
+ const vh=window.innerHeight;
+ const fits=scale=>{
+  main.style.width=(vw/scale)+'px';
+  main.style.maxWidth='none';
+  main.style.transform='scale('+scale+')';
+  measureGridRows();
+  return main.scrollHeight*scale<=vh-3;
+ };
+ let low=.12,high=1;
+ if(fits(1)){low=1}else{
+  for(let i=0;i<12;i++){
+   const mid=(low+high)/2;
+   if(fits(mid))low=mid;else high=mid;
+  }
+ }
+ // Small buffer ensures round-off does not introduce a scrollbar.
+ fits(Math.max(.10,low-.005));
+}
 function scheduleGridLayout(){
  if(gridFrame)cancelAnimationFrame(gridFrame);
  gridFrame=requestAnimationFrame(()=>{
   gridFrame=0;
-  const grid=$('grid');if(!grid)return;
-  const styles=getComputedStyle(grid),row=parseFloat(styles.gridAutoRows)||8,gap=parseFloat(styles.rowGap)||18;
-  // Cards use align-self:start, so their rendered height is content-sized
-  // even when they span several grid tracks. Never clear all row spans:
-  // doing so briefly collapses the layout and makes the whole page jump.
-  for(const card of grid.querySelectorAll('.card')){
-   const height=Math.ceil(card.getBoundingClientRect().height);
-   const span='span '+Math.max(1,Math.ceil((height+gap)/(row+gap)));
-   if(card.style.gridRowEnd!==span)card.style.gridRowEnd=span;
-  }
+  if(s.fitScreen&&!layoutEditing)fitDashboardToViewport();
+  else{fitDashboardToViewport();measureGridRows()}
  });
 }
 window.addEventListener('resize',scheduleGridLayout,{passive:true});
@@ -452,7 +487,7 @@ const select=(k,l,items)=>'<label>'+l+'</label><select data-key="'+k+'">'+items.
 function panel(){
 $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(t===tab?'active':'')+'">'+t+'</button>').join('');
 const p=$('panel');
-if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
+if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="fitScreen" '+(s.fitScreen?'checked':'')+'> Fit dashboard to one screen (no scrolling)</label><p class="status">Automatically resizes the entire dashboard to fit the display. Very small displays or many tiles will make text smaller. Edit Layout temporarily turns fitting off.</p></div>'+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
@@ -601,6 +636,7 @@ $('panel').addEventListener('drop',e=>{
 $('panel').addEventListener('dragend',()=>{draggedWidget=null});
 
 $('editLayout').onclick=()=>toggleLayoutEditor();
+$('fitScreen').onclick=()=>{s.fitScreen=!s.fitScreen;save();render()};
 $('resetLayout').onclick=resetDashboardLayout;
 const gridEl=$('grid');
 gridEl.addEventListener('click',e=>{
