@@ -19,7 +19,7 @@ No additional database, separate subdomain, service, or environment variable is 
 
 ## Pair a new TV
 
-1. On the TV, visit **https://dashboard.digitaloxide.online/pair**. A large six-digit pairing code appears.
+1. On the TV, visit **https://dashboard.digitaloxide.online/pair**. A dedicated six-digit pairing screen opens, even if the browser was paired previously. When approved, it automatically opens the dashboard.
 2. On the computer/phone, visit **/admin**, enter the code and a device name, and select **Approve TV**.
 3. The TV checks for approval automatically. It receives its own randomly generated, read-only device credential (no typing a password on the TV).
 4. Once connected, the TV downloads the master dashboard. Administrators can remotely update the shared layout while the TV remains on-screen.
