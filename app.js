@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 let token='',weather=null,remote={},tab='General',seq=0;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
@@ -37,6 +37,7 @@ const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.h
 const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦'};
 function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
+ document.body.classList.toggle('display-only',Boolean(s.displayMode));
  $('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card" data-widget="'+esc(n)+'"><h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[n]||'')+'</span>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');
  tick();
  scheduleGridLayout();
@@ -60,8 +61,8 @@ window.addEventListener('resize',scheduleGridLayout,{passive:true});
 document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.closest('#grid'))scheduleGridLayout()},true);
 document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.closest('#grid'))scheduleGridLayout()},true);
 function widget(n){
-if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p><a href="clock.html">Clock mode</a></p>';
-if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p><a href="weather.html">Full forecast and radar</a></p>';
+if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p class="optional-nav"><a href="clock.html">Clock mode</a></p>';
+if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
 if(n==='Calendar'){
  const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents]
  .filter(e=>e.date&&!Number.isNaN(new Date(e.date).getTime())&&new Date(e.date)>=new Date(Date.now()-86400000))
@@ -75,7 +76,7 @@ if(n==='Calendar'){
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
 if(n==='MyVoyageBoard'){
  const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};
- return v.name?shipPhotoHTML(v.ship)+'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>';
+ return v.name?shipPhotoHTML(v.ship)+'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p class="optional-nav"><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>';
 }
 if(n==='Home Energy'){
  const mapped=ecoData?.readings||{};
@@ -103,7 +104,7 @@ function weatherHTML(){
  '<div class="forecast-grid" aria-label="Seven day weather forecast">'+days.map((t,i)=>
  '<div class="forecast-day"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
  '</small><span class="forecast-symbol" aria-hidden="true">'+ico(d.weather_code[i])+'</span><span class="forecast-high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="forecast-low">'+Math.round(d.temperature_2m_min[i])+'°</span></div>'
- ).join('')+'</div><p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>';
+ ).join('')+'</div>'+(!s.displayMode?'<p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>':weather.alert&&weather.alert!=='No active NWS alerts'?'<p class="status" role="status">'+esc(weather.alert)+'</p>':'');
 }
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
@@ -114,7 +115,7 @@ const select=(k,l,items)=>'<label>'+l+'</label><select data-key="'+k+'">'+items.
 function panel(){
 $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(t===tab?'active':'')+'">'+t+'</button>').join('');
 const p=$('panel');
-if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']]);
+if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
