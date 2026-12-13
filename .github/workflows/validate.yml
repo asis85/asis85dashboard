@@ -1,0 +1,27 @@
+name: Validate Digitaloxide Dashboard
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check browser script syntax
+        run: node --check app.js
+      - name: Check calendar server syntax
+        run: node --check calendar-server/server.js
+      - name: Install calendar dependencies
+        run: npm install --prefix calendar-server --omit=dev --no-audit --no-fund
+      - name: Verify dependency imports
+        run: node --input-type=module -e "import('./calendar-server/node_modules/ical.js/dist/ical.js').then(() => console.log('ical.js OK'))"
+      - name: Validate Docker Compose
+        run: docker compose -f docker-compose.yml config --quiet
+        env:
+          CALENDAR_ADMIN_PASSWORD: test
+          CALENDAR_ENCRYPTION_KEY: test
+          CALENDAR_SESSION_SECRET: test
