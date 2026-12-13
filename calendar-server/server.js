@@ -525,5 +525,90 @@ app.get('/public/nfl',async(req,res)=>{
  }
 });
 
+
+// Shared Dashboard Sync v2.5. Stored with existing AES-256-GCM encrypted
+// settings in the calendar_data volume; none of the calendar/OAuth secrets are
+// returned to dashboard display clients.
+const dashboardConfigKeys=new Set([
+ 'name','theme','format','seconds','zip','unit','place','widgets','hidden',
+ 'tileSizes','photoAlbum','photoInterval','midnightAsAllDay','showUSHolidays',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','nflTeam','services',
+ 'events','voyageName','voyageDate','voyageShip','voyagePort',
+ 'energyCapacity','energyPercent','energyLoad','energySolar'
+]);
+const dashboardLocalOnly=['displayMode','fitScreen','connect'];
+function displayAccess(req){
+ const supplied=String(req.get('X-Digitaloxide-Display-Key')||'');
+ const expected=state.dashboardSync?.displayKeyHash;
+ return supplied.length===64&&/^[0-9a-f]{64}$/i.test(supplied)
+  &&typeof expected==='string'&&equal(crypto.createHash('sha256').update(supplied).digest('hex'),expected);
+}
+function dashboardRole(req){return logged(req)?'admin':displayAccess(req)?'display':'none'}
+function dashboardDocument(){
+ const data=state.dashboardSync||{};
+ return {initialized:!!data.config,revision:Number(data.revision)||0,
+  updatedAt:Number(data.updatedAt)||0,
+  settings:data.config||null};
+}
+function sanitizeDashboardConfig(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected a dashboard settings object');
+ const clean=Object.create(null);
+ for(const [key,value] of Object.entries(input)){
+  if(!dashboardConfigKeys.has(key))continue;
+  if(JSON.stringify(value)?.length>120000)throw Error('Dashboard value is too large');
+  if(key==='widgets'||key==='hidden'){
+   if(!Array.isArray(value)||value.length>50||value.some(v=>typeof v!=='string'||v.length>75))throw Error('Invalid widget settings');
+  }
+  if(key==='tileSizes'){
+   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>50||Object.values(value).some(v=>!['small','medium','large'].includes(v)))throw Error('Invalid tile sizes');
+  }
+  if(key==='place'&&(typeof value!=='object'||!value||Array.isArray(value)))throw Error('Invalid location');
+  if(key==='events'&&(!Array.isArray(value)||value.length>1000))throw Error('Invalid events');
+  clean[key]=value;
+ }
+ const size=Buffer.byteLength(JSON.stringify(clean));
+ if(size>160000)throw Error('Dashboard configuration exceeds 160 KB');
+ return clean;
+}
+app.get('/dashboard-sync/status',(req,res)=>{
+ const role=dashboardRole(req),document=dashboardDocument();
+ res.json({role,initialized:document.initialized,revision:document.revision,
+  updatedAt:document.updatedAt,
+  hasDisplayKey:!!state.dashboardSync?.displayKeyHash});
+});
+app.get('/dashboard-sync/settings',(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
+ const doc=dashboardDocument();
+ res.json(doc);
+});
+app.put('/dashboard-sync/settings',guard,(req,res)=>{
+ const expected=req.body?.revision;
+ if(!Number.isSafeInteger(expected)||expected<0)return res.status(400).json({error:'Missing settings revision'});
+ const previous=Number(state.dashboardSync?.revision)||0;
+ if(expected!==previous)return res.status(409).json({error:'Settings changed on another screen. Reload the shared settings before saving.',revision:previous});
+ let settings;
+ try{settings=sanitizeDashboardConfig(req.body?.settings)}
+ catch(e){return res.status(400).json({error:e.message})}
+ state.dashboardSync||={};
+ state.dashboardSync.config=settings;
+ state.dashboardSync.revision=previous+1;
+ state.dashboardSync.updatedAt=Date.now();
+ persist();
+ res.json(dashboardDocument());
+});
+app.post('/dashboard-sync/display-key',guard,(_req,res)=>{
+ const raw=crypto.randomBytes(32).toString('hex');
+ state.dashboardSync||={};
+ state.dashboardSync.displayKeyHash=crypto.createHash('sha256').update(raw).digest('hex');
+ persist();
+ // The raw key is only returned once to the authenticated admin.
+ res.json({displayKey:raw});
+});
+app.delete('/dashboard-sync/display-key',guard,(_req,res)=>{
+ if(state.dashboardSync)delete state.dashboardSync.displayKeyHash;
+ persist();
+ res.json({ok:true});
+});
+
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(port,'0.0.0.0',()=>console.log('Calendar Connect listening on',port,'configured:',ready()));
