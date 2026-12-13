@@ -545,7 +545,7 @@ app.get('/public/nfl',async(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','photoAlbum','photoInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
