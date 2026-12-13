@@ -266,6 +266,15 @@ function applyRemoteControls(controls){
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
  tvAutoExpand=typeof controls.autoExpand==='boolean'?controls.autoExpand:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
+ // Per-display colors never affect unpaired browsers or the master dashboard.
+ const validHex=value=>typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value);
+ const customBG=validHex(controls.backgroundColor)?controls.backgroundColor:null;
+ const customText=validHex(controls.textColor)?controls.textColor:null;
+ document.body.classList.toggle('device-custom-colors',Boolean(customBG||customText));
+ if(customBG)document.body.style.setProperty('--device-background',customBG);
+ else document.body.style.removeProperty('--device-background');
+ if(customText)document.body.style.setProperty('--device-text',customText);
+ else document.body.style.removeProperty('--device-text');
  tvButtonVisibility={night:controls.showNightButton!==false,full:controls.showFullscreenButton!==false,settings:controls.showSettingsButton!==false};
  applyTVButtonVisibility();
  applyTVLayout();syncTVWakeLock();
