@@ -268,7 +268,7 @@ function updateSharedSyncBadge(){
 }
 function sharedSyncPanel(){
  const date=syncUpdatedAt?new Date(syncUpdatedAt).toLocaleString():'Not published';
- let top='<h3>Shared Dashboard Sync</h3><p class="status">Use one master layout for every screen. The wall display can read settings but cannot change them. This device keeps its own Fit to Screen and Display-only mode.</p>'+
+ let top='<h3>Shared Dashboard Sync</h3><p><a href="/admin" target="_blank" rel="noopener">Open Remote Display Manager ↗</a></p><p class="status">Use one master layout for every screen. The wall display can read settings but cannot change them. This device keeps its own Fit to Screen and Display-only mode.</p>'+
   '<div class="sync-summary"><strong>'+esc(syncRole==='admin'?'Administrator':syncRole==='display'?'Paired wall display':'Not connected')+'</strong><small>Server updated: '+esc(date)+'</small><small>'+esc(syncError||'Checking every 15 seconds without reloading the page')+'</small></div>'+
   '<p><button type="button" id="syncRefresh">Check for updates</button></p>';
  if(syncRole==='admin'){
