@@ -238,7 +238,9 @@ function applyRemoteControls(controls){
  for(const prop of ['fitScreen','displayMode'])if(typeof controls[prop]==='boolean')s[prop]=controls[prop];
  localStorage.setItem('dxhome',JSON.stringify(s));
  document.body.classList.toggle('remote-night-clock',Boolean(controls.nightClock));
+ if(controls.nightClock)hideMorningBriefing();
  render();
+ refreshGameTakeover();
  tick();
 }
 async function heartbeatDisplay(){
@@ -351,6 +353,7 @@ function updateSportsVisibility(){
 }
 // Digitaloxide Smart Experience. The overlays are independent of dashboard tiles.
 let morningTimer=0,gameTakeoverClosed='',activeGameKey='',experienceMinute=-1;
+const experienceStartedAt=Date.now();
 function applyLivingBackground(){
  const h=new Date().getHours(),code=Number(weather?.current?.weather_code);
  let sky=h>=5&&h<11?'morning':h<17&&h>=11?'day':h>=17&&h<21?'evening':'night';
@@ -368,7 +371,7 @@ function morningBriefingHTML(){
  const high=weather?.daily?.temperature_2m_max?.[0],rain=weather?.daily?.precipitation_probability_max?.[0];
  const forecast=(Number.isFinite(Number(high))?'High '+Math.round(Number(high))+'°'+s.unit:'Forecast unavailable')+
   (rain!=null&&Number.isFinite(Number(rain))?' · '+Math.round(Number(rain))+'% chance of rain':'');
- const sports=[['NFL',nflData],['MLB',mlbData]].filter(([league,d])=>(league==='NFL'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game?.status?.state==='live'||d?.game?.status?.state==='scheduled'&&new Date(d.game.date).getTime()-Date.now()<=36*3600000&&new Date(d.game.date).getTime()>Date.now());
+ const sports=[['NFL',nflData],['MLB',mlbData]].filter(([league,d])=>(league==='NFL'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game&&(d.game.status?.state==='live'||d.game.status?.state==='scheduled'&&new Date(d.game.date).getTime()-Date.now()<=36*3600000&&new Date(d.game.date).getTime()>Date.now()));
  const voyage=remote.voyage||{name:s.voyageName,startDate:s.voyageDate};
  const days=voyage.startDate?Math.ceil((new Date(voyage.startDate).getTime()-Date.now())/86400000):NaN;
  return '<div class="experience-dialog"><div class="experience-eyebrow">DIGITALOXIDE · MORNING BRIEFING</div><h2>Good morning'+(s.name?', '+esc(s.name):'')+'</h2><p>'+esc(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))+'</p>'+
@@ -383,7 +386,7 @@ function hideMorningBriefing(){
  if($('morningOverlay'))$('morningOverlay').hidden=true;
 }
 function maybeShowMorningBriefing(){
- if(!s.experienceMorning||layoutEditing||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
+ if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||layoutEditing||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
  const hour=new Date().getHours();if(hour<5||hour>=11)return;
  const key='dx-morning-'+localDayKey(new Date());
  if(localStorage.getItem(key)==='1')return;
@@ -395,7 +398,7 @@ function maybeShowMorningBriefing(){
 }
 function refreshGameTakeover(){
  const overlay=$('gameTakeover');if(!overlay)return;
- if(!s.experienceGameDay||layoutEditing||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false){overlay.hidden=true;return}
+ if(!s.experienceGameDay||layoutEditing||$('dlg')?.open||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false){overlay.hidden=true;return}
  const leagues=[['nfl',nflData],['mlb',mlbData]];
  const item=leagues.find(([league,d])=>(league==='nfl'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game?.status?.state==='live');
  if(!item){overlay.hidden=true;activeGameKey='';return}
@@ -1502,7 +1505,7 @@ setInterval(()=>{
  if(interval<=0||document.hidden||sportsEnabledLeagues().length<2||Date.now()-sportsSwitchedAt<interval)return;
  changeSportsLeague(sportsLeague==='nfl'?'mlb':'nfl');
 },1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
-$('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss')hideMorningBriefing()});
+$('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss'){hideMorningBriefing();refreshGameTakeover()}});
 $('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;$('gameTakeover').hidden=true}});
-setInterval(()=>{if(s.experienceGameDay)refreshGameTakeover()},60000);
+setInterval(()=>{maybeShowMorningBriefing();if(s.experienceGameDay)refreshGameTakeover()},10000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
