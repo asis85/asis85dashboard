@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const sizes=['small','medium','large'];
-let config=null,revision=0,initialized=false,activeTab='widgets',dirty=false,devices=[];
+let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(location.search).get('calendar')==='connected'?'calendars':'widgets',dirty=false,devices=[];
 let dashboardTarget='all',selectedUsesMaster=true;
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
@@ -19,6 +19,7 @@ async function boot(){
   const status=await api('/status');
   if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
   loginView(false);await Promise.all([loadDevices(),loadSettings()]);
+  if(activeTab==='calendars')await loadCalendarAdmin();
  }catch(e){loginView(true);message('Server unavailable: '+e.message)}
 }
 $('loginForm').onsubmit=async event=>{
