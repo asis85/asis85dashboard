@@ -1,4 +1,4 @@
-# Digitaloxide Home v3.2 — Combined Sports Card (NFL + MLB)
+# Digitaloxide Home v3.3 — Combined Sports Card (NFL + MLB)
 
 The existing NFL card is automatically upgraded to **Sports**. The new card inherits the old NFL card's position, size and visibility from saved layouts, including the server-synchronized master dashboard. Your previously selected NFL team is preserved.
 
@@ -37,3 +37,13 @@ Redeploy the complete Dokploy Compose project, including the **dashboard** and *
 If MLB information is not showing, open **Settings → Sports → Refresh sports status** and verify that the `calendar` server has been redeployed. If the server cannot access the public ESPN feed, the dashboard attempts the browser-based fallback. In the offseason there may be no upcoming games; this is normal and should not be shown as an error.
 
 Use **Admin → Widgets & layout** to verify that the Sports tile is visible, if you previously hid NFL. If both league toggles are disabled, the card offers a prompt to enable one.
+
+## Automatic offseason filtering (v3.3)
+
+**Settings → Sports** and **Admin → Sports** now include **Automatically hide leagues when their season ends**, enabled by default.
+
+For each selected team, the Sports tile stays active if its schedule shows a live game, a final result within about 36 hours, or an upcoming game within the next 21 days. Otherwise that league is skipped in automatic rotation. When both selected leagues are between seasons, the entire Sports tile is temporarily removed from the wall display, making room for other tiles. The Sports tile reappears automatically as games approach without altering its saved position or size.
+
+A league with unavailable or stale schedule data is kept visible rather than incorrectly classified as out of season. Turning the setting off restores the original always-visible league behavior. Edit Layout always lets an administrator view and arrange the Sports tile, even during the offseason.
+
+This is based on the selected team's available schedule, not a fixed date range; it accounts for NFL postseason and MLB spring training as they approach. The 21-day window is a visibility threshold, not a claim about the exact official start or end of the season.
