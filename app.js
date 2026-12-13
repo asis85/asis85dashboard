@@ -154,7 +154,7 @@ function isDisplayAllDay(e){
  // The calendar source can supply midnight for a voyage itinerary day
  // rather than a deliberate appointment time. This is user-configurable.
  if(s.midnightAsAllDay===false)return false;
- if(!['icloud','Google','Outlook','google','microsoft'].includes(e.source))return false;
+ if(!['icloud','google','outlook','microsoft'].includes(String(e.source||'').toLowerCase()))return false;
  const d=new Date(e.date);
  return Number.isFinite(d.getTime())&&d.getHours()===0&&d.getMinutes()===0&&d.getSeconds()===0;
 }
