@@ -467,6 +467,56 @@ app.get('/public/nfl/teams',async(_req,res)=>{
   const result={teams};putCache(nflCache,'teams',result);res.json(result);
  }catch(e){console.warn('ESPN team list unavailable; using NFL team names:',e.message);res.json({teams:nflTeamFallback,stale:true})}
 });
+// ESPN supplies game situation in different places depending on game state
+// and feed version. Prefer the official current situation, then the reported
+// end-of-play state; never compute a new down or ball location from yardage.
+function nflSituation(summary,competition,currentDrive,lastPlay){
+ const direct=[competition?.situation,summary?.situation,summary?.header?.situation,
+  summary?.boxscore?.situation,summary?.gameInfo?.situation];
+ const latest=(currentDrive?.plays||[]).at(-1)||lastPlay||{};
+ const recent=(summary?.plays||[]).at(-1)||{};
+ const candidates=[
+  ...direct.map(s=>({s,source:'current situation'})),
+  {s:latest?.end,source:'last play end'},
+  {s:recent?.end,source:'last play end'},
+  {s:latest?.start,source:'last play start'},
+  {s:recent?.start,source:'last play start'}
+ ];
+ const clean=v=>typeof v==='string'?v.replace(/&amp;/g,'&').trim():'';
+ const spotFromText=t=>{
+  const m=clean(t).match(/\b(?:at\s+)?([A-Z]{2,4}\s+-?\d{1,2}|midfield)\b/i);
+  return m?m[1].replace(/^at\s+/i,''):'';
+ };
+ const downWord=n=>['','1st','2nd','3rd','4th'][Number(n)]||'';
+ for(const {s,source} of candidates){
+  if(!s||typeof s!=='object')continue;
+  let text=clean(s.downDistanceText||s.shortDownDistanceText||s.text);
+  const down=Number(s.down)||0;
+  const distance=s.distance??s.yardsToGo;
+  const yardText=clean(s.possessionText||s.fieldPositionText||s.yardLineText||s.spot);
+  let fieldPosition=spotFromText(yardText)||spotFromText(text);
+  if(!text&&down>=1&&down<=4&&distance!==undefined&&distance!==null){
+   const num=Number(distance);
+   if(Number.isFinite(num)&&num>=0&&num<=99)text=downWord(down)+' & '+(s.goalToGo===true?'Goal':num);
+  }
+  text=text.replace(/\b(and)\b/i,'&');
+  if(!fieldPosition&&s.yardLine!==undefined&&s.team?.abbreviation){
+   const num=Number(s.yardLine);
+   if(Number.isInteger(num)&&num>=0&&num<=50)fieldPosition=String(s.team.abbreviation).toUpperCase()+' '+num;
+  }
+  // A play's "start" describes the preceding snap, not necessarily where
+  // the ball is now. Never advertise that as the current down.
+  if(source==='last play start')continue;
+  if(text||fieldPosition){
+   const parts=text.match(/^((?:1st|2nd|3rd|4th)\s*(?:&|and)\s*(?:Goal|\d+))(?:\s+at\s+(.+))?$/i);
+   const downDistance=parts?parts[1].replace(/\band\b/i,'&'):text;
+   if(parts?.[2]&&!fieldPosition)fieldPosition=clean(parts[2]);
+   return {downDistance:downDistance.slice(0,80),fieldPosition:fieldPosition.slice(0,40),
+    situationSource:source};
+  }
+ }
+ return {downDistance:'',fieldPosition:'',situationSource:'unavailable'};
+}
 // Live NFL game details for browser and native TV clients.
 // Mirrors ESPN's *reported* clock, never guesses elapsed game seconds.
 const nflLiveCache=new Map();
@@ -482,7 +532,7 @@ app.get('/public/nfl/live',async(req,res)=>{
   const lastDrive=(summary?.drives?.previous||[]).slice(-1)[0]||{};
   const plays=currentDrive.plays||lastDrive.plays||[];
   const lastPlay=plays[plays.length-1]||{};
-  const situation=competition.situation||summary?.situation||{};
+  const situation=nflSituation(summary,competition,currentDrive,lastPlay);
   const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
   const state=String(raw.type?.state||'pre');
   const live=state==='in';
@@ -490,8 +540,10 @@ app.get('/public/nfl/live',async(req,res)=>{
    eventId,live,updatedAt:Date.now(),
    period:Number(raw.period)||0,
    clock:live?String(raw.displayClock||'').slice(0,16):'',
-   downDistance:live?String(situation.downDistanceText||situation.shortDownDistanceText||lastPlay?.text?.match(/(?:1st|2nd|3rd|4th) (?:and|&amp;) [0-9]+(?: at [A-Z]+ [0-9]+)?/i)?.[0]||'').replace(/&amp;/g,'&').slice(0,85):'',
-   possession:live?String(situation.possession||'').slice(0,60):'',
+   downDistance:live?situation.downDistance:'',
+   fieldPosition:live?situation.fieldPosition:'',
+   situationSource:live?situation.situationSource:'',
+   possession:live?String(competition.situation?.possession||summary?.situation?.possession||'').slice(0,60):'',
    lastPlay:live?String(lastPlay.text||situation.lastPlay?.text||'').slice(0,320):'',
    playId:live?String(lastPlay.id||'').slice(0,30):'',
    source:'ESPN game summary'
