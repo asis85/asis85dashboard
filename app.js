@@ -57,7 +57,7 @@ const sharedFields=[
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
 let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0;
-let syncError='',syncBusy=false,syncDirty=false,syncTimer=0,syncApplying=false;
+let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
 let syncKey=localStorage.getItem('dx-display-key')||'';
 let syncHasDisplayKey=false;
 let lastDisplayDataFetch=0;
@@ -119,18 +119,18 @@ async function refreshSharedSync(){
   const status=await syncRequest('status');
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
-  if(syncRole!=='none'&&syncInitialized&&(status.revision!==syncVersion||!syncUpdatedAt)){
+  if(syncRole!=='none'&&syncInitialized&&!syncConflict&&(status.revision!==syncVersion||!syncUpdatedAt)){
    const doc=await syncRequest('settings');
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);
   }
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in as administrator to publish your dashboard.';
-  else syncError='';
+  else if(!syncConflict)syncError='';
  }catch(e){syncError='Server sync unavailable; using last saved settings: '+e.message}
  finally{
   syncBusy=false;
   updateSharedSyncBadge();
-  if(tab==='Dashboard Sync'&&$('dlg')?.open)panel();
+  if(tab==='Dashboard Sync'&&$('dlg')?.open&&!$('displayPairKey')?.matches(':focus'))panel();
  }
 }
 async function writeSharedSettings(force=false){
@@ -139,15 +139,17 @@ async function writeSharedSettings(force=false){
  syncBusy=true;syncDirty=false;
  try{
   const data=await syncRequest('settings',{method:'PUT',body:{revision:syncVersion,settings:sharedSnapshot()}});
-  syncVersion=data.revision;syncUpdatedAt=data.updatedAt;syncError='';
+  syncVersion=data.revision;syncUpdatedAt=data.updatedAt;syncError='';syncConflict=false;
   reportSyncStatus('Saved to Digitaloxide server');
  }catch(e){
-  syncError=e.status===409?'Another screen changed the layout. Review Dashboard Sync before publishing again.':('Unable to save shared layout: '+e.message);
+  syncConflict=e.status===409;
+  syncError=syncConflict?'Another administrator changed the layout. Use Load server layout or Replace server layout in Dashboard Sync.':('Unable to save shared layout: '+e.message);
+  if(!syncConflict)syncDirty=true;
   reportSyncStatus(syncError);
  }finally{
   syncBusy=false;updateSharedSyncBadge();
   if(tab==='Dashboard Sync'&&$('dlg')?.open)panel();
-  if(syncDirty&&syncRole==='admin')syncTimer=setTimeout(()=>writeSharedSettings(),1200);
+  if(syncDirty&&syncRole==='admin'&&!syncConflict)syncTimer=setTimeout(()=>writeSharedSettings(),6000);
  }
 }
 async function publishThisDashboard(overwrite=false){
@@ -157,7 +159,7 @@ async function publishThisDashboard(overwrite=false){
   const current=await syncRequest('status');
   if(current.initialized&&!overwrite){syncError='Server already has a dashboard. Load it or choose Replace shared dashboard.';panel();return}
   const data=await syncRequest('settings',{method:'PUT',body:{revision:current.revision,settings:sharedSnapshot()}});
-  syncInitialized=true;syncVersion=data.revision;syncUpdatedAt=data.updatedAt;syncError='';
+  syncInitialized=true;syncVersion=data.revision;syncUpdatedAt=data.updatedAt;syncError='';syncConflict=false;syncDirty=false;
   reportSyncStatus('Published shared dashboard');
   panel();
  }catch(e){syncError='Publish failed: '+e.message;panel()}
@@ -930,7 +932,7 @@ const t=e.target;
 if(t.id==='syncRefresh'){await refreshSharedSync();return}
 if(t.id==='syncPublish'){await publishThisDashboard();return}
 if(t.id==='syncReplace'){await publishThisDashboard(true);return}
-if(t.id==='syncLoad'){syncVersion=0;await refreshSharedSync();return}
+if(t.id==='syncLoad'){syncConflict=false;syncDirty=false;syncVersion=0;await refreshSharedSync();return}
 if(t.id==='syncCreateKey'){await createDisplayKey();return}
 if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
 if(t.id==='syncJoin'){await joinDisplay();return}
