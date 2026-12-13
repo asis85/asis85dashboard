@@ -3,7 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22"},
-  "scripts": {"start": "node server.js", "check": "node --check server.js"},
-  "dependencies": {"express": "4.21.2", "fast-xml-parser": "4.5.3", "ical.js": "2.2.1"}
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "fast-xml-parser": "5.12.1",
+    "ical.js": "2.2.1"
+  }
 }
