@@ -189,4 +189,44 @@ body.light .calendar-sync-note{color:#875414;background:#fff2d4}
 .calendar-diagnostics summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:700}
 .calendar-diagnostics .status{margin:9px 0 0}
 .calendar-diagnostics button{margin-top:9px}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.9 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Layout editor: content-sized, snapped card widths with no full-page re-render. */
+.layout-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:12px 0 0}
+.layout-actions button{font-size:13px;padding:9px 13px}
+#editLayout[aria-pressed="true"]{background:#075ba9;border-color:#38bdf8;color:white}
+#resetLayout[hidden]{display:none}
+.layout-editing #grid .card{outline:1px dashed #38bdf872;outline-offset:2px}
+.layout-editing #grid .card.tile-dragging{opacity:.48}
+.tile-editor{display:none;align-items:center;flex-wrap:wrap;gap:8px;padding:11px 0 0;margin-top:15px;border-top:1px dashed var(--line);position:relative;z-index:3}
+.layout-editing .tile-editor{display:flex}
+.tile-drag{display:inline-flex;gap:5px;align-items:center;color:var(--accent);font-size:12px;font-weight:750;cursor:grab;user-select:none;padding:5px 2px}
+.tile-drag:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
+.tile-drag:active{cursor:grabbing}
+.tile-size-name{font-size:11px;color:var(--muted);white-space:nowrap;margin-left:auto}
+.tile-step,.tile-resizer{padding:5px 9px;min-width:34px;min-height:34px;font-size:16px;border-radius:9px;touch-action:manipulation}
+.tile-resizer{color:var(--accent);border-color:#38bdf878;cursor:nwse-resize;touch-action:none;user-select:none}
+.card[data-tile-size="small"]{padding:17px}
+.card[data-tile-size="small"] .big{font-size:clamp(27px,2.9vw,44px)}
+.card[data-widget="Clock"][data-tile-size="small"] .big{font-size:clamp(24px,2.8vw,43px);letter-spacing:-1.8px;white-space:nowrap}
+.card[data-tile-size="small"] h2{letter-spacing:1.2px;font-size:10px}
+.card[data-tile-size="small"] .calendar-event{grid-template-columns:1fr;gap:2px}
+.card[data-tile-size="small"] .calendar-event-title{font-size:13px}
+.card[data-tile-size="small"] .next-event{flex-wrap:wrap}
+.card[data-tile-size="small"] .weather-insights{gap:4px}
+.card[data-tile-size="small"] .weather-insights>div{padding:7px 1px}
+.card[data-tile-size="small"] .forecast-grid{gap:4px}
+.card[data-tile-size="small"] .forecast-day{padding:6px 1px}
+.card[data-tile-size="small"] .photo-stage{aspect-ratio:4/3}
+.card[data-tile-size="large"] .photo-stage{aspect-ratio:16/8}
+.card[data-tile-size="large"] .ship-photo{height:clamp(225px,27vw,370px)}
+.card[data-tile-size="large"] .forecast-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(max-width:720px){
+ #grid .card{grid-column:span 12!important}
+ .layout-actions{justify-content:stretch}
+ .layout-actions button{flex:1}
+ .card[data-tile-size="small"]{padding:20px}
+ .card[data-widget="Clock"][data-tile-size="small"] .big{font-size:clamp(37px,10vw,52px)}
+ .card[data-tile-size="small"] .calendar-event{grid-template-columns:90px minmax(0,1fr)}
+ .card[data-tile-size="large"] .photo-stage{aspect-ratio:16/10}
+}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.0 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
