@@ -5,6 +5,7 @@ const defaults={name:'',theme:'dark',format:'12',seconds:true,zip:'Olympia',unit
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 let token='',weather=null,remote={},tab='General',seq=0;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
+let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function render(){document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);$('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card"><h2>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');tick()}
@@ -14,7 +15,17 @@ if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable
 if(n==='Calendar'){const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents].filter(e=>e.date&&new Date(e.date)>=new Date(Date.now()-86400000)).sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,8);return events.length?events.map(e=>'<div class="entry"><small>'+esc(e.source||'Calendar')+' · '+esc(new Date(e.date).toLocaleString())+'</small><p>'+esc(e.title)+'</p></div>').join(''):'<p>No upcoming events.</p><p class="status">Import an ICS file or connect a calendar feed in Settings.</p>'}
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
 if(n==='MyVoyageBoard'){const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};return v.name?'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>'}
-if(n==='Home Energy'){const e=remote.energy||{percent:s.energyPercent,load:s.energyLoad,solar:s.energySolar,capacity:s.energyCapacity};const net=Number(e.load)-Number(e.solar);return '<div class="big">'+esc(e.percent===''?'—':e.percent+'%')+'</div><p>Home '+esc(e.load||'—')+' W · Solar '+esc(e.solar||'—')+' W</p><p>'+(net>0&&e.percent!==''&&Number(e.capacity)>0?'Estimated runtime: '+(Number(e.capacity)*1000*Number(e.percent)/100/net).toFixed(1)+' hours':'Runtime unavailable')+'</p><small>'+(remote.energy?'Connected feed':'Manual estimate; excludes losses')+'</small>'}
+if(n==='Home Energy'){
+ const e=remote.energy||{percent:s.energyPercent,load:s.energyLoad,solar:s.energySolar,capacity:s.energyCapacity};
+ const net=Number(e.load)-Number(e.solar);
+ let html='<div class="big">'+esc(e.percent===''?'—':e.percent+'%')+'</div><p>Home '+esc(e.load||'—')+' W · Solar '+esc(e.solar||'—')+' W</p><p>'+(net>0&&e.percent!==''&&Number(e.capacity)>0?'Estimated runtime: '+(Number(e.capacity)*1000*Number(e.percent)/100/net).toFixed(1)+' hours':'Runtime unavailable')+'</p><small>'+(remote.energy?'Connected feed':'Manual estimate; excludes losses')+'</small>';
+ if(ecoStatus.connected){
+ const r=ecoData?.readings||{};
+ const value=(k,unit)=>Number.isFinite(r[k])?esc(r[k])+' '+unit:'—';
+ html+='<div class="entry"><div class="row"><strong>EcoFlow · '+esc(ecoData?.device||'Connected')+'</strong><small>'+(ecoData?.updatedAt?'Updated '+esc(new Date(ecoData.updatedAt).toLocaleTimeString()):'Not refreshed')+'</small></div><p>Battery '+value('percent','%')+' · Solar '+value('solar','W')+'</p><p>Output '+value('output','W')+' · Input '+value('input','W')+'</p><small>'+(ecoError?esc(ecoError):'EcoFlow Open API · read only')+'</small></div>';
+ }else html+='<p class="status">Connect EcoFlow in Settings → Home Energy.</p>';
+ return html;
+}
 if(n==='Services')return '<div class="links">'+String(s.services).split('\n').map(l=>l.split('|')).filter(a=>safeURL(a[1])).map(a=>'<a href="'+esc(safeURL(a[1]))+'" target="_blank" rel="noopener">'+esc(a[0])+' ↗</a>').join('')+'</div>';return ''
 }
 function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'')+' · '+d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});const c=$('countdown');if(c){const diff=new Date(c.dataset.date+'T00:00:00')-d;c.textContent=!Number.isFinite(diff)?'Date unavailable':diff<=0?'Departure day / past':Math.floor(diff/86400000)+'d '+Math.floor(diff/3600000)%24+'h '+Math.floor(diff/60000)%60+'m'}}
@@ -61,7 +72,27 @@ p.innerHTML=top;
 }
 if(tab==='Music & TV')p.innerHTML='<p>Apple Music and Apple TV now-playing data require Digitaloxide Connect or a compatible Home Assistant / Mac source. Configure a feed in Connections.</p>';
 if(tab==='MyVoyageBoard')p.innerHTML='<p>Manual fallback until the secure read-only MyVoyageBoard API is deployed.</p>'+field('voyageName','Voyage name')+field('voyageDate','Departure date','date')+field('voyageShip','Ship')+field('voyagePort','Departure port');
-if(tab==='Home Energy')p.innerHTML=field('energyCapacity','Battery capacity (kWh)','number')+field('energyPercent','Battery percentage','number')+field('energyLoad','Home load (W)','number')+field('energySolar','Solar (W)','number');
+if(tab==='Home Energy'){
+ let h='<h3>EcoFlow · Automatic monitoring</h3><p class="status">Connect the official EcoFlow Developer API to read a power station. Keys remain encrypted on your private Digitaloxide server; readings refresh every 5 minutes.</p>';
+ if(!calendarStatus.authenticated)h+='<p class="status">Unlock Calendar Connect under Settings → Calendars first. Home Energy uses the same private login to protect your device information.</p>';
+ else if(!ecoStatus.connected){
+ h+='<p>Get your API Access Key and Secret Key from the EcoFlow developer portal. Your normal EcoFlow app password is not used.</p><label>EcoFlow API Access Key</label><input type="password" id="ecoAccess" autocomplete="off"><label>EcoFlow API Secret Key</label><input type="password" id="ecoSecret" autocomplete="off"><p><button id="ecoConnect">Connect EcoFlow</button></p><p class="status">Not all EcoFlow models expose telemetry through the public developer API.</p>';
+ }else{
+ h+='<div class="row"><strong>EcoFlow connected</strong><button id="ecoRefresh">Refresh readings</button></div>';
+ h+='<label>Device</label><select id="ecoDevice">'+(ecoStatus.devices||[]).map(d=>'<option value="'+esc(d.sn)+'" '+(ecoStatus.selected===d.sn?'selected':'')+'>'+esc(d.name)+(d.product?' ('+esc(d.product)+')':'')+'</option>').join('')+'</select>';
+ const sensors=ecoData?.sensors||{};
+ const keys=Object.keys(sensors).sort();
+ h+='<p class="status">Select sensor fields from your model. EcoFlow models expose different data names and units; choose fields that report battery percentage and watts. Values shown are raw API numbers.</p>';
+ for(const [metric,label] of [['percent','Battery charge (%)'],['solar','Solar input (W)'],['input','Total input (W)'],['output','Total output (W)'],['load','System load (W)']]){
+ const selected=ecoStatus.fields?.[metric]||'';
+ h+='<label>'+label+'</label><select data-ecometric="'+metric+'"><option value="">Not mapped</option>'+keys.map(k=>'<option value="'+esc(k)+'" '+(selected===k?'selected':'')+'>'+esc(k)+' = '+esc(sensors[k])+'</option>').join('')+'</select>';
+ }
+ h+='<p><button id="ecoSave">Save EcoFlow sensor mapping</button> <button id="ecoDisconnect">Disconnect EcoFlow</button></p>';
+ if(ecoData?.updatedAt)h+='<p class="status">Last read '+esc(new Date(ecoData.updatedAt).toLocaleString())+' · '+keys.length+' numeric telemetry fields discovered</p>';
+ }
+ h+='<p class="status">'+esc(ecoError)+'</p><details><summary>Manual backup battery settings</summary>'+field('energyCapacity','Battery capacity (kWh)','number')+field('energyPercent','Battery percentage','number')+field('energyLoad','Home load (W)','number')+field('energySolar','Solar (W)','number')+'</details>';
+ p.innerHTML=h;
+}
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
 if(tab==='Widgets')p.innerHTML=s.widgets.map((n,i)=>'<div class="row entry"><label><input type="checkbox" data-widget="'+n+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+n+'</label><div><button data-move="'+i+',-1">↑</button> <button data-move="'+i+',1">↓</button></div></div>').join('');
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
@@ -79,6 +110,10 @@ $('panel').onclick=async e=>{
 const t=e.target;
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number),j=i+d;if(j>=0&&j<s.widgets.length){[s.widgets[i],s.widgets[j]]=[s.widgets[j],s.widgets[i]];save();panel();render()}}
 if(t.dataset.unconfigured){calendarError='Sign-in requires one-time '+(t.dataset.unconfigured==='microsoft'?'Microsoft Entra':'Google Cloud')+' application registration. Open Advanced setup for this provider. The saved registration is reused for future sign-ins.';panel()}
+if(t.id==='ecoConnect'){const accessKey=$('ecoAccess')?.value||'',secretKey=$('ecoSecret')?.value||'';try{await calendarAPI('/energy/ecoflow/connect',{method:'POST',body:JSON.stringify({accessKey,secretKey})});ecoError='EcoFlow account connected. Select a device and map its sensors.';await refreshEcoFlow(true);panel()}catch(e){ecoError=e.message;panel()}}
+if(t.id==='ecoRefresh'){await refreshEcoFlow(true);panel()}
+if(t.id==='ecoSave'){const selected=$('ecoDevice')?.value||'',fields={};for(const el of $('panel').querySelectorAll('select[data-ecometric]'))fields[el.dataset.ecometric]=el.value;try{await calendarAPI('/energy/ecoflow/configure',{method:'POST',body:JSON.stringify({selected,fields})});ecoError='EcoFlow sensor mapping saved';await refreshEcoFlow(true);panel()}catch(e){ecoError=e.message;panel()}}
+if(t.id==='ecoDisconnect'&&confirm('Disconnect EcoFlow and delete saved API keys?')){try{await calendarAPI('/energy/ecoflow/disconnect',{method:'POST',body:'{}'});ecoStatus={connected:false,devices:[],fields:{}};ecoData=null;ecoError='EcoFlow disconnected';render();panel()}catch(e){ecoError=e.message;panel()}}
 if(t.id==='calendarSetup'){const code=$('calendarSetupCode')?.value||'',password=$('calendarNewPassword')?.value||'';try{await calendarAPI('/setup',{method:'POST',body:JSON.stringify({setupCode:code,password})});await calendarAPI('/login',{method:'POST',body:JSON.stringify({password})});await refreshCalendars(true);calendarError='Calendar Connect is saved and ready. Add Google, Outlook, or iCloud below.';panel()}catch(e){calendarError=e.message;panel()}}
 if(t.dataset.calconfig){const provider=t.dataset.calconfig,id=$('panel').querySelector('input[data-calclient="'+provider+'"]')?.value||'',secret=$('panel').querySelector('input[data-calsecret="'+provider+'"]')?.value||'';try{await calendarAPI('/provider-config/'+provider,{method:'POST',body:JSON.stringify({id,secret})});calendarError='Credentials saved for '+provider;await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarLogin'){const pwd=$('calendarPassword')?.value||'';try{await calendarAPI('/login',{method:'POST',body:JSON.stringify({password:pwd})});await refreshCalendars();panel()}catch(e){calendarError=e.message;panel()}}
@@ -95,6 +130,16 @@ $('close').onclick=()=>$('dlg').close();
 $('night').onclick=()=>document.body.classList.toggle('dim');
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Fullscreen unavailable')}};
 async function calendarAPI(route,opts={}){const r=await fetch('/api/calendar'+route,{credentials:'same-origin',headers:{'Content-Type':'application/json'},cache:'no-store',...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Calendar API error '+r.status);return d}
+async function refreshEcoFlow(force=false){
+ try{
+  if(!calendarStatus.authenticated){ecoStatus={connected:false,devices:[],fields:{}};ecoData=null;render();return}
+  ecoStatus=await calendarAPI('/energy/ecoflow/status');
+  if(ecoStatus.connected&&ecoStatus.selected)ecoData=await calendarAPI('/energy/ecoflow/readings'+(force?'?refresh=1':''));
+  else ecoData=null;
+  ecoError='';
+ }catch(e){ecoError=e.message}
+ render();
+}
 async function refreshCalendars(force=false){
 try{
 calendarStatus=await calendarAPI('/status');
@@ -106,6 +151,7 @@ calendarError=Object.keys(d.errors||{}).length?'Some providers could not sync: '
 }else{calendarEvents=[];calendarLists={}}
 }catch(e){calendarError='Calendar service is unavailable: '+e.message;calendarEvents=[]}
 render();
+await refreshEcoFlow(force);
 if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
