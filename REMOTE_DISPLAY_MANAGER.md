@@ -117,3 +117,15 @@ A Samsung TV should report **Online** after its browser has loaded the dashboard
 The dedicated `/pair` page now verifies the first heartbeat before redirecting to the dashboard. If it cannot reach the server, the TV stays on the pairing page and shows a connection error instead of silently appearing Offline. The backend also allows a missing `Origin` header specifically for an authenticated device heartbeat; all other administrative write protections are unchanged.
 
 **If your TV still shows Offline:** Redeploy both the `dashboard` and `calendar` services, open `/pair` again on the TV, approve the new code from `/admin`, and verify the display reports a successful connection. Keep the browser on the dashboard. In Admin, click **Refresh** under Connected displays. If a JavaScript startup error is detected, the device card can show the error text under Last seen. This status represents browser connectivity, not TV power or physical network status.
+
+## v3.7 — Samsung built-in TV browser support
+
+Some older Samsung Tizen built-in browsers use Chromium versions without modern JavaScript features used by the dashboard. When this happens, the TV may display the Digitaloxide header and a blank page, while Admin shows **Dashboard warning: Script error**.
+
+Digitaloxide Home now includes a **compiled compatibility build**. During the Dokploy dashboard Docker build, Node and Babel transform the latest dashboard JavaScript into an ES5 version and bundle additional browser polyfills. The public site checks the browser on startup: Samsung/Tizen or browsers lacking required language APIs get the compatibility build automatically. Other browsers continue using the standard dashboard. This is the **same dashboard and data**, not a separate theme or a limited demo.
+
+The independently running display heartbeat continues to report the TV Online while the dashboard loads, and clears previously reported startup warnings after widgets render successfully. If the compatibility build cannot start, an on-screen banner explains that the TV browser could not initialize rather than leaving a mysterious blank display.
+
+**Deploy both services:** Rebuild the **dashboard** service from source so the Dockerfile generates `app.compat.js`, `compat-polyfills.js`, `compat-fetch.js` and `compat-abort.js`, then redeploy the `calendar` service too if it has not been updated since the Samsung heartbeat fix. The site footer should show **v3.7**. Do not delete the encrypted `calendar_data` volume or remove your paired TV.
+
+If the built-in browser continues showing a blank page, first try reloading/clearing its browser cache. If it displays a startup warning after 9 seconds, photograph the warning; the message distinguishes missing compatibility assets from a script startup failure. No need to re-pair an already Online TV.
