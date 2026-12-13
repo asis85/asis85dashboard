@@ -435,7 +435,49 @@ body.experience-reduced .experience-dialog{animation:none!important;transition:n
 @media(max-width:600px){.experience-facts{grid-template-columns:1fr}.experience-score-line{gap:5px;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)}.experience-score-line>div{padding:12px 4px}.experience-dialog{gap:12px}}
 @media(prefers-reduced-motion:reduce){body.experience-living:before,.experience-dialog{animation:none!important;transition:none!important}}
 #dashboardStartupNotice:not([hidden]){margin:14px 0;padding:16px 20px;border:1px solid #f39c60;background:#47291b;color:#fff3dc;border-radius:14px;font-size:16px;line-height:1.5}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.7 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
+
+/* 1080p TV mode: confined to paired displays; desktop remains unchanged. */
+body.tv-optimized main{max-width:none;width:100%;margin:0;padding:12px 20px 16px}
+body.tv-optimized header{padding:2px 0 9px;gap:10px}
+body.tv-optimized header h1{font-size:24px}
+body.tv-optimized header small{font-size:9px;margin-top:2px}
+body.tv-optimized #greeting{font-size:21px;margin:7px 0 3px!important}
+body.tv-optimized .layout-actions{margin:2px 0!important}
+body.tv-optimized #grid{gap:12px;margin-top:10px;grid-auto-flow:row dense}
+body.tv-optimized #grid>.card{min-height:0;border-radius:15px;padding:15px;grid-column:span 6;box-shadow:0 7px 22px #020a1738}
+body.tv-optimized #grid>.card h2{font-size:11px;letter-spacing:1.4px;margin-bottom:9px}
+body.tv-optimized #grid>.card[data-widget="Clock"]{grid-column:span 5}
+body.tv-optimized #grid>.card[data-widget="Weather"]{grid-column:span 7}
+body.tv-optimized #grid>.card[data-widget="Photos"]{grid-column:span 7}
+body.tv-optimized #grid>.card[data-widget="Calendar"]{grid-column:span 5}
+body.tv-optimized #grid>.card[data-widget="MyVoyageBoard"]{grid-column:span 5}
+body.tv-optimized #grid>.card[data-widget="Sports"]{grid-column:span 4}
+body.tv-optimized #grid>.card[data-widget="Stocks"]{grid-column:span 3}
+body.tv-optimized #grid>.card[data-widget="Clock"] .big{font-size:clamp(46px,4.5vw,76px)}
+body.tv-optimized #grid>.card[data-widget="Photos"] .photo-stage{aspect-ratio:16/7.5}
+body.tv-optimized #grid>.card[data-widget="MyVoyageBoard"] .ship-photo{height:120px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .forecast-grid{gap:5px;margin-top:9px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .forecast-day{padding:5px 2px}
+body.tv-optimized #grid>.card[data-widget="Weather"] .weather-insights{margin-top:8px}
+body.tv-optimized #grid>.card[data-widget="Calendar"] .entry{padding:5px 0}
+body.tv-optimized footer{padding:8px 0;font-size:11px}
+body.tv-compact main{padding:8px 12px 10px}
+body.tv-compact #grid{gap:9px;margin-top:6px}
+body.tv-compact #grid>.card{padding:11px 13px;border-radius:12px}
+body.tv-compact #grid>.card h2{margin-bottom:6px}
+body.tv-auto-expand #grid{grid-auto-flow:row dense;justify-content:stretch}
+body.tv-auto-expand #grid>.card[data-widget="Photos"]{grid-column:span 7}
+body.tv-auto-expand #grid>.card[data-widget="Calendar"]{grid-column:span 5}
+body.tv-auto-expand #grid>.card[data-widget="Weather"]{grid-column:span 7}
+body.tv-auto-expand #grid>.card[data-widget="Clock"]{grid-column:span 5}
+body.tv-optimized #grid>.card:only-child{grid-column:span 12!important}
+body.tv-minimal main{max-width:none;padding:16px 24px}
+body.tv-minimal #grid{gap:14px}
+body.tv-minimal #grid>.card{grid-column:span 6!important}
+body.tv-minimal #grid>.card[data-widget="Photos"]{grid-column:span 12!important}
+body.tv-minimal #grid>.card[data-widget="Photos"] .photo-stage{aspect-ratio:16/6}
+@media(max-width:1100px){body.tv-optimized #grid>.card{grid-column:span 6!important}body.tv-optimized #grid>.card[data-widget="Photos"],body.tv-optimized #grid>.card[data-widget="Weather"]{grid-column:span 6!important}}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.8 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>
 <script>
 (function(){
