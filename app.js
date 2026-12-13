@@ -925,6 +925,34 @@ async function refreshNFLLiveDetail(){
  }catch(error){if(nflLiveDetail)nflLiveDetail.stale=true}
  finally{nflLiveBusy=false}
 }
+// Field orientation is always away end zone (left) to home (right).
+// Only draw a ball or first-down marker when server-supplied positions validate.
+function nflFieldHTML(){
+ const d=nflLiveDetail,f=d?.field;
+ const comp=nflData?.game?.teams||[];
+ const away=f?.away||comp.find(t=>!t.home)?.abbr||'AWAY';
+ const home=f?.home||comp.find(t=>t.home)?.abbr||'HOME';
+ const cleanTeam=v=>String(v||'').toUpperCase().slice(0,4);
+ const validField=f&&f.away===away&&f.home===home&&
+  Number.isFinite(Number(f.yards))&&Number(f.yards)>=0&&Number(f.yards)<=100;
+ const yards=validField?Number(f.yards):null;
+ const first=validField&&f.firstDownYards!=null&&Number.isFinite(Number(f.firstDownYards))?
+  Number(f.firstDownYards):null;
+ const line=first!==null&&first>0&&first<100?
+  '<span class="nfl-field-firstdown" style="left:'+first+'%" aria-hidden="true"></span>':'';
+ const ball=yards!==null?
+  '<span class="nfl-field-ball" style="left:'+yards+'%" aria-hidden="true">🏈</span>':'';
+ const spot=validField?'Ball at '+String(f.spot||'').toUpperCase():'Ball spot awaiting live data';
+ return '<div class="nfl-field-widget" role="img" aria-label="'+esc('Football field: '+cleanTeam(away)+' left end zone, '+cleanTeam(home)+' right end zone. '+spot+(first!==null?', first down line marked':'') )+'">'+
+  '<div class="nfl-field-layout">'+
+  '<div class="nfl-field-endzone nfl-field-away"><strong>'+esc(cleanTeam(away))+'</strong></div>'+
+  '<div class="nfl-field-play">'+
+  '<div class="nfl-field-yards" aria-hidden="true"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div>'+
+  line+(yards!==null?'<span class="nfl-field-scrimmage" style="left:'+yards+'%" aria-hidden="true"></span>':'')+ball+
+  '</div><div class="nfl-field-endzone nfl-field-home"><strong>'+esc(cleanTeam(home))+'</strong></div>'+
+  '</div><div class="nfl-field-caption"><span>'+esc(spot)+'</span>'+
+  (first!==null?'<span>Yellow line: first down</span>':'<span>Updated with ESPN live plays</span>')+'</div></div>';
+}
 function nflLiveHTML(){
  const d=nflLiveDetail;if(!d?.live)return '';
  const heading=(d.period?'Q'+Number(d.period):'In progress')+(d.clock?' · '+d.clock:'');
@@ -933,6 +961,7 @@ function nflLiveHTML(){
  (d.downDistance?'<p class="nfl-down-distance">'+esc(d.downDistance)+'</p>':'')+
  (d.fieldPosition&&!String(d.downDistance||'').includes(d.fieldPosition)?'<p class="nfl-field-position">Ball at '+esc(d.fieldPosition)+'</p>':'')+
  (!d.downDistance&&!d.fieldPosition?'<p class="status">Down and ball position not available from the live feed</p>':'')+
+ nflFieldHTML()+
  (d.lastPlay?'<p class="nfl-last-play">'+esc(d.lastPlay)+'</p>':'')+'</div>';
 }
 async function refreshNFL(){
