@@ -7,6 +7,15 @@ let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}ca
 s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
 let token='',weather=null,remote={},tab='General',seq=0;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
+let calendarLastSuccessful=0,calendarStale=false;
+try{
+ const saved=JSON.parse(sessionStorage.getItem('dx-calendar-lastgood')||'null');
+ if(saved&&Array.isArray(saved.events)&&Number.isFinite(saved.time)&&Date.now()-saved.time<48*3600000){
+  calendarEvents=saved.events;
+  calendarLastSuccessful=saved.time;
+  calendarStale=true;
+ }
+}catch{}
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 // Ship photos are hosted by MyVoyageBoard; no photo URL is stored in the voyage record.
@@ -104,7 +113,11 @@ if(n==='Calendar'){
   {key:'upcoming',label:'Upcoming',items:events.filter(e=>eventDayKey(e)>tomorrow).slice(0,5)}];
  const now=Date.now();
  const next=events.find(e=>!isDisplayAllDay(e)&&new Date(e.date).getTime()>now&&new Date(e.date).getTime()-now<=48*3600000);
- let result=next?'<div class="next-event"><div><small>UP NEXT</small><strong>'+esc(next.title)+'</strong></div><span class="next-event-timer" data-next-event="'+esc(next.date)+'"></span></div>':'';
+ let result='';
+ if(calendarStale&&calendarEvents.length)result+='<p class="calendar-sync-note">Showing last saved events · Calendar sync unavailable</p>';
+ else if(!calendarStatus.authenticated)result+='<p class="calendar-sync-note">Calendar Connect is locked. Open Settings → Calendars to reconnect.</p>';
+ else if(calendarError&&/sync|unavailable|failed|error/i.test(calendarError))result+='<p class="calendar-sync-note">'+esc(calendarError)+'</p>';
+ result+=next?'<div class="next-event"><div><small>UP NEXT</small><strong>'+esc(next.title)+'</strong></div><span class="next-event-timer" data-next-event="'+esc(next.date)+'"></span></div>':'';
  for(const section of sections){
   result+='<div class="calendar-section"><h3>'+section.label+'</h3>';
   if(!section.items.length)result+='<p class="status">No '+(section.key==='upcoming'?'more upcoming':'scheduled')+' events</p>';
@@ -489,18 +502,33 @@ async function refreshEcoFlow(force=false){
  render();
 }
 async function refreshCalendars(force=false){
-try{
-calendarStatus=await calendarAPI('/status');
-if(calendarStatus.authenticated){
-calendarLists=await calendarAPI('/calendars');calendarProviders=await calendarAPI('/provider-config');
-const d=await calendarAPI('/events'+(force?'?refresh=1':''));
-calendarEvents=Array.isArray(d.events)?d.events:[];
-calendarError=Object.keys(d.errors||{}).length?'Some providers could not sync: '+Object.keys(d.errors).join(', '):'Last refreshed: '+new Date(d.refreshedAt).toLocaleTimeString();
-}else{calendarEvents=[];calendarLists={}}
-}catch(e){calendarError='Calendar service is unavailable: '+e.message;calendarEvents=[]}
-render();
-await refreshEcoFlow(force);
-if(force&&tab==='Calendars'&&$('dlg').open)panel();
+ try{
+  calendarStatus=await calendarAPI('/status');
+  if(calendarStatus.authenticated){
+   calendarLists=await calendarAPI('/calendars');
+   calendarProviders=await calendarAPI('/provider-config');
+   const d=await calendarAPI('/events'+(force?'?refresh=1':''));
+   const received=Array.isArray(d.events)?d.events:[];
+   const errors=Object.keys(d.errors||{});
+   if(received.length||errors.length===0){
+    calendarEvents=received;
+    if(errors.length===0){
+     calendarLastSuccessful=Date.now();calendarStale=false;
+     try{sessionStorage.setItem('dx-calendar-lastgood',JSON.stringify({time:calendarLastSuccessful,events:calendarEvents}))}catch{}
+    }else calendarStale=true;
+   }else calendarStale=true;
+   calendarError=errors.length?'Calendar sync failed for: '+errors.join(', '):'Last refreshed: '+new Date(d.refreshedAt||Date.now()).toLocaleTimeString();
+  }else{
+   calendarStale=true;
+   calendarError=calendarStatus.configured?'Calendar Connect is locked. Unlock in Settings → Calendars.':'Calendar Connect needs initial setup.';
+  }
+ }catch(e){
+  calendarStale=true;
+  calendarError='Calendar service unavailable: '+e.message;
+ }
+ render();
+ await refreshEcoFlow(force);
+ if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
 render();refreshPhotos();refreshWeather();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
