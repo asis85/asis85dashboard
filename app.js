@@ -34,11 +34,25 @@ document.addEventListener('error',event=>{
 },true);
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
-function render(){document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);$('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card"><h2>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');tick()}
+const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦'};
+function render(){
+ document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
+ $('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card" data-widget="'+esc(n)+'"><h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[n]||'')+'</span>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');
+ tick();
+}
 function widget(n){
 if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p><a href="clock.html">Clock mode</a></p>';
 if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p><a href="weather.html">Full forecast and radar</a></p>';
-if(n==='Calendar'){const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents].filter(e=>e.date&&new Date(e.date)>=new Date(Date.now()-86400000)).sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,8);return events.length?events.map(e=>'<div class="entry"><small>'+esc(e.source||'Calendar')+' · '+esc(new Date(e.date).toLocaleString())+'</small><p>'+esc(e.title)+'</p></div>').join(''):'<p>No upcoming events.</p><p class="status">Import an ICS file or connect a calendar feed in Settings.</p>'}
+if(n==='Calendar'){
+ const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents]
+ .filter(e=>e.date&&!Number.isNaN(new Date(e.date).getTime())&&new Date(e.date)>=new Date(Date.now()-86400000))
+ .sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,8);
+ return events.length?events.map(e=>{
+ const d=new Date(e.date),day=d.toLocaleDateString(undefined,{month:'short',day:'numeric',weekday:'short'});
+ const time=e.allDay?'All day':d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+ return '<div class="entry"><small>'+esc(e.source||'Calendar')+' · '+esc(day)+' · '+esc(time)+'</small><p>'+esc(e.title)+'</p></div>';
+ }).join(''):'<p>No upcoming events.</p><p class="status">Your events will appear here when you connect a calendar in Settings.</p>';
+}
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
 if(n==='MyVoyageBoard'){
  const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};
