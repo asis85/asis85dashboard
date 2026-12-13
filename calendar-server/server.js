@@ -37,7 +37,7 @@ const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=
 function checkPassword(pwd){if(typeof pwd!=='string'||pwd.length>256)return false;const v=state.settings.passwordHash;if(v){const [salt,hash]=v.split(':');return equal(crypto.scryptSync(pwd,salt,64).toString('hex'),hash)}return equal(pwd,process.env.CALENDAR_ADMIN_PASSWORD||'')}
 function logged(req){if(!ready())return false;const v=cookies(req).dxcalendar||'',p=v.split('.');return p.length===3&&equal(p[2],hash(p[0]+'.'+p[1]))&&Number(p[1])>Date.now()&&p[0].length===32}
 function guard(req,res,next){if(!ready())return res.status(503).json({error:'Complete first-time calendar setup'});if(!logged(req))return res.status(401).json({error:'Unlock Calendar Connect'});next()}
-app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');if(['POST','PATCH','DELETE'].includes(req.method)&&req.headers.origin!==base)return res.status(403).json({error:'Invalid origin'});next()});
+app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');if(['POST','PUT','PATCH','DELETE'].includes(req.method)&&req.headers.origin!==base)return res.status(403).json({error:'Invalid origin'});next()});
 const setupCode=ready()?null:crypto.randomBytes(18).toString('base64url');
 if(setupCode)console.log('\nDIGITALOXIDE CALENDAR FIRST SETUP CODE: '+setupCode+'\nEnter this code in Dashboard > Settings > Calendars; do not share it.\n');
 function rate(req){const ip=req.ip||'unknown',a=attempts.get(ip)||{count:0,until:0};return {blocked:a.until>Date.now(),a,ip}}
@@ -576,6 +576,45 @@ app.get('/dashboard-sync/status',(req,res)=>{
   updatedAt:document.updatedAt,
   hasDisplayKey:!!state.dashboardSync?.displayKeyHash});
 });
+// Read-only data for paired wall displays. Calendar passwords and EcoFlow
+// developer keys never leave this server.
+app.get('/dashboard-sync/calendar',async(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view the calendar'});
+ if(Date.now()-cache.time<120000&&cache.time)return res.json({events:cache.events||[],errors:cache.errors||{},refreshedAt:cache.time});
+ const events=[],errors={};
+ const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();
+ const providers=Object.keys(state.accounts);
+ for(const provider of providers){
+  try{events.push(...await fetchEvents(provider,start,end))}
+  catch(e){errors[provider]='Sync unavailable';console.warn('Shared display calendar refresh:',provider,e.message)}
+ }
+ if(events.length||!Object.keys(errors).length){
+  cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);
+  cache.time=Date.now();
+ }
+ cache.errors=errors;
+ res.json({events:cache.events||[],errors,refreshedAt:cache.time,stale:!!Object.keys(errors).length});
+});
+app.get('/dashboard-sync/energy',async(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view energy data'});
+ const cfg=ecoConfig();
+ if(!cfg)return res.json({connected:false,readings:null});
+ const status={connected:true,selected:cfg.selected||'',devices:(cfg.devices||[]).map(d=>({sn:d.sn,name:d.name,online:d.online})),fields:cfg.fields||{}};
+ if(!cfg.selected)return res.json({...status,readings:null});
+ const now=Date.now();
+ try{
+  if(ecoCache.selected!==cfg.selected||!ecoCache.payload||now-ecoCache.time>=60000){
+   const data=await ecoRequest('/iot-open/sign/device/quota/all',{sn:cfg.selected},cfg);
+   const readings=ecoSummary(ecoFlat(data),cfg.fields);
+   const device=(cfg.devices||[]).find(d=>d.sn===cfg.selected)||{};
+   ecoCache.payload={device:device.name||'EcoFlow device',online:device.online,readings,updatedAt:now};
+   ecoCache.selected=cfg.selected;ecoCache.time=now;
+  }
+  // Only mapped summary readings; no secrets and no raw sensors.
+  res.json({...status,readings:ecoCache.payload});
+ }catch(e){res.json({...status,readings:ecoCache.payload||null,stale:true,error:'Energy service unavailable'})}
+});
+
 app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
  const doc=dashboardDocument();
