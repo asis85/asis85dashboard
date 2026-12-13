@@ -8,7 +8,7 @@ import ICAL from 'ical.js';
 const app=express();
 app.set('trust proxy',1);
 app.disable('x-powered-by');
-app.use(express.json({limit:'20kb'}));
+app.use(express.json({limit:'180kb'}));
 const port=Number(process.env.PORT||3001);
 const base=(process.env.PUBLIC_URL||'https://dashboard.digitaloxide.online').replace(/\/$/,'');
 const storeFile=process.env.CALENDAR_DATA_FILE||'/data/calendar-connections.enc';
