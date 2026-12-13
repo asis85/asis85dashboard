@@ -913,10 +913,38 @@ async function refreshNFLLiveDetail(){
    // Browser fallback for a host that cannot reach ESPN itself.
    const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+encodeURIComponent(id),{cache:'no-store'});
    if(!r.ok)throw Error('ESPN '+r.status);
-   const body=await r.json(),c=body?.header?.competitions?.[0]||{},situation=c.situation||{},status=c.status||{};
+   const body=await r.json(),c=body?.header?.competitions?.[0]||{},status=c.status||{};
    const last=(body?.drives?.current?.plays||[]).slice(-1)[0]||{};
+   let core=null;
+   try{
+    const cr=await fetch('https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/'+encodeURIComponent(id)+'/competitions/'+encodeURIComponent(id)+'/situation',{cache:'no-store'});
+    if(cr.ok)core=await cr.json();
+   }catch(_){} // Some ESPN browsers block the core API; summary may still work.
+   const situation=[core,c.situation,body.situation,body.header?.situation,last.end].find(x=>
+    x&&(x.downDistanceText||x.possessionText||x.shortDownDistanceText))||{};
+   const rawText=String(situation.downDistanceText||situation.shortDownDistanceText||'').replace(/&amp;/g,'&');
+   const match=rawText.match(/^((?:1st|2nd|3rd|4th)\s*(?:&|and)\s*(?:Goal|\d+))(?:\s+at\s+(.+))?/i);
+   let downDistance=match?match[1].replace(/\band\b/i,'&'):rawText;
+   if(!downDistance&&situation.down&&situation.distance!=null)downDistance=['','1st','2nd','3rd','4th'][Number(situation.down)]+' & '+String(situation.distance);
+   const posText=String(situation.possessionText||match?.[2]||'').trim().toUpperCase();
+   const spotMatch=posText.match(/(?:^|\bat\s+)([A-Z]{2,4}\s+\d{1,2}|MIDFIELD)\b/i);
+   const spot=spotMatch?spotMatch[1].toUpperCase():'';
+   const sides=(c.competitors||[]).map(v=>({code:String(v.team?.abbreviation||'').toUpperCase(),home:v.homeAway==='home'}));
+   const away=sides.find(v=>!v.home)?.code||'',home=sides.find(v=>v.home)?.code||'';
+   let yards=null;
+   if(away&&home&&spot==='MIDFIELD')yards=50;
+   else if(away&&home&&spot){
+    const m=spot.match(/^([A-Z]{2,4})\s+(\d{1,2})$/),n=m?Number(m[2]):NaN;
+    if(Number.isInteger(n)&&n>=0&&n<=50)yards=m[1]===away?n:m[1]===home?100-n:null;
+   }
+   const possession=String(body?.drives?.current?.team?.abbreviation||'').toUpperCase();
+   const distanceMatch=downDistance.match(/\b(?:1st|2nd|3rd|4th)\s*&\s*(\d{1,2})\b/);
+   const target=yards!==null&&[away,home].includes(possession)&&distanceMatch?
+    yards+(possession===away?1:-1)*Number(distanceMatch[1]):null;
    d={live:status?.type?.state==='in',period:status.period||0,clock:status.displayClock||'',
-      downDistance:situation.downDistanceText||'',lastPlay:last.text||'',updatedAt:Date.now()};
+      downDistance,fieldPosition:spot,lastPlay:last.text||'',updatedAt:Date.now(),
+      field:yards===null?null:{away,home,yards,spot,possession,
+       firstDownYards:target!==null&&target>0&&target<100?target:null,source:'browser fallback'}};
   }
   if(nflData?.game?.id!==id)return;
   nflLiveDetail=d?.live?d:null;
@@ -924,6 +952,34 @@ async function refreshNFLLiveDetail(){
   refreshGameTakeover();
  }catch(error){if(nflLiveDetail)nflLiveDetail.stale=true}
  finally{nflLiveBusy=false}
+}
+// Field orientation is always away end zone (left) to home (right).
+// Only draw a ball or first-down marker when server-supplied positions validate.
+function nflFieldHTML(){
+ const d=nflLiveDetail,f=d?.field;
+ const comp=nflData?.game?.teams||[];
+ const away=f?.away||comp.find(t=>!t.home)?.abbr||'AWAY';
+ const home=f?.home||comp.find(t=>t.home)?.abbr||'HOME';
+ const cleanTeam=v=>String(v||'').toUpperCase().slice(0,4);
+ const validField=f&&f.away===away&&f.home===home&&
+  Number.isFinite(Number(f.yards))&&Number(f.yards)>=0&&Number(f.yards)<=100;
+ const yards=validField?Number(f.yards):null;
+ const first=validField&&f.firstDownYards!=null&&Number.isFinite(Number(f.firstDownYards))?
+  Number(f.firstDownYards):null;
+ const line=first!==null&&first>0&&first<100?
+  '<span class="nfl-field-firstdown" style="left:'+first+'%" aria-hidden="true"></span>':'';
+ const ball=yards!==null?
+  '<span class="nfl-field-ball" style="left:'+yards+'%" aria-hidden="true">🏈</span>':'';
+ const spot=validField?'Ball at '+String(f.spot||'').toUpperCase():'Ball spot awaiting live data';
+ return '<div class="nfl-field-widget" role="img" aria-label="'+esc('Football field: '+cleanTeam(away)+' left end zone, '+cleanTeam(home)+' right end zone. '+spot+(first!==null?', first down line marked':'') )+'">'+
+  '<div class="nfl-field-layout">'+
+  '<div class="nfl-field-endzone nfl-field-away"><strong>'+esc(cleanTeam(away))+'</strong></div>'+
+  '<div class="nfl-field-play">'+
+  '<div class="nfl-field-yards" aria-hidden="true"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div>'+
+  line+(yards!==null?'<span class="nfl-field-scrimmage" style="left:'+yards+'%" aria-hidden="true"></span>':'')+ball+
+  '</div><div class="nfl-field-endzone nfl-field-home"><strong>'+esc(cleanTeam(home))+'</strong></div>'+
+  '</div><div class="nfl-field-caption"><span>'+esc(spot)+'</span>'+
+  (first!==null?'<span>Yellow line: first down</span>':'<span>Updated with ESPN live plays</span>')+'</div></div>';
 }
 function nflLiveHTML(){
  const d=nflLiveDetail;if(!d?.live)return '';
@@ -933,6 +989,7 @@ function nflLiveHTML(){
  (d.downDistance?'<p class="nfl-down-distance">'+esc(d.downDistance)+'</p>':'')+
  (d.fieldPosition&&!String(d.downDistance||'').includes(d.fieldPosition)?'<p class="nfl-field-position">Ball at '+esc(d.fieldPosition)+'</p>':'')+
  (!d.downDistance&&!d.fieldPosition?'<p class="status">Down and ball position not available from the live feed</p>':'')+
+ nflFieldHTML()+
  (d.lastPlay?'<p class="nfl-last-play">'+esc(d.lastPlay)+'</p>':'')+'</div>';
 }
 async function refreshNFL(){

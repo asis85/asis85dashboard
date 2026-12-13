@@ -483,6 +483,23 @@ body.tv-minimal #grid>.card[data-widget="Photos"] .photo-stage{aspect-ratio:16/6
 .nfl-live-details .nfl-last-play{font-size:clamp(14px,1vw,18px);line-height:1.4;color:var(--text);margin:7px 0 0}
 .experience-dialog .nfl-live-details{text-align:left;margin:15px auto;max-width:780px}
 .nfl-live-details .nfl-field-position{margin:3px 0 5px;color:#9bdcff;font-size:clamp(15px,1.2vw,20px);font-weight:700}
+/* Mini NFL field: away end zone on left, home on right; 100 yards inside. */
+.nfl-field-widget{margin:13px 0 12px;min-width:0;max-width:100%;font-size:14px}
+.nfl-field-layout{display:grid;grid-template-columns:minmax(38px,9%) minmax(0,1fr) minmax(38px,9%);width:100%;height:clamp(74px,8vw,124px);border:2px solid rgba(190,227,246,.68);border-radius:12px;overflow:hidden;background:#12633f;box-shadow:0 5px 15px #0003}
+.nfl-field-endzone{display:flex;align-items:center;justify-content:center;background:#123756;min-width:0;overflow:hidden}
+.nfl-field-home{background:#13456b}
+.nfl-field-endzone strong{color:#fff;font-size:clamp(11px,1.15vw,20px);font-weight:900;letter-spacing:.5px;writing-mode:vertical-rl;text-orientation:mixed;white-space:nowrap}
+.nfl-field-play{position:relative;min-width:0;overflow:hidden;
+background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 2px),rgba(255,255,255,.36) calc(10% - 2px),rgba(255,255,255,.36) 10%),linear-gradient(0deg,#165d3b,#1d7b4c 50%,#165d3b)}
+.nfl-field-yards{position:absolute;left:0;right:0;top:9px;display:flex;justify-content:space-around;color:#f3fff8cc;font-weight:700;font-size:clamp(10px,.83vw,14px);z-index:1}
+.nfl-field-scrimmage,.nfl-field-firstdown{position:absolute;top:0;bottom:0;width:3px;transform:translateX(-50%);pointer-events:none}
+.nfl-field-scrimmage{background:#81d7ff;box-shadow:0 0 7px #00aeff;z-index:2}
+.nfl-field-firstdown{background:#ffd447;box-shadow:0 0 6px #ffce00;z-index:3}
+.nfl-field-ball{position:absolute;top:55%;transform:translate(-50%,-50%);z-index:4;font-size:clamp(24px,2.5vw,38px);filter:drop-shadow(0 2px 3px #001a12);line-height:1}
+.nfl-field-caption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 16px;color:#aed9ef;padding:6px 1px;font-size:clamp(12px,.9vw,16px)}
+.nfl-field-caption span:first-child{font-weight:800;color:#fff}
+.experience-dialog .nfl-field-widget{width:min(820px,100%);margin:16px auto}
+@media(max-width:650px){.nfl-field-layout{height:72px;grid-template-columns:40px minmax(0,1fr) 40px}.nfl-field-yards{font-size:9px;top:6px}.nfl-field-ball{font-size:22px}}
 header .row button[hidden]{display:none!important}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>
