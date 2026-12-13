@@ -245,4 +245,35 @@ body.fit-screen-active .layout-actions{margin-top:6px}
 body.fit-screen-active #grid{margin-top:10px}
 body.fit-screen-active footer{margin-top:10px;padding:8px;text-align:center}
 body.fit-screen-active #greeting{margin-top:10px!important}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.1 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Market watchlist and live NFL team tiles */
+.card[data-widget="Stocks"],.card[data-widget="NFL"]{grid-column:span 6}
+.stock-list{display:flex;flex-direction:column;gap:0}
+.stock-line{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.stock-line:last-child{border-bottom:0}
+.stock-line>div{display:flex;flex-direction:column;min-width:0;gap:2px}
+.stock-line strong{font-size:15px;font-weight:750;line-height:1.25}
+.stock-line small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock-price{text-align:right;align-items:end}
+.stock-price strong{font-variant-numeric:tabular-nums}
+.stock-price .stock-up{color:#3bd69b}
+.stock-price .stock-down{color:#f08080}
+.stock-price .stock-neutral{color:var(--muted)}
+.nfl-heading{display:flex;align-items:center;gap:13px;padding:4px 0 12px}
+.nfl-heading img{width:60px;height:60px;object-fit:contain;flex:none}
+.nfl-heading>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.nfl-heading strong{font-size:17px;line-height:1.4}
+.nfl-heading small{font-size:12px;color:var(--muted)}
+.nfl-game{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:13px;margin-top:12px}
+.nfl-game-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}
+.nfl-game-top strong{font-size:11px;letter-spacing:1.3px;color:var(--accent)}
+.nfl-game-top small{font-size:11px;color:var(--muted)}
+.nfl-score{display:grid;grid-template-columns:minmax(0,1fr) auto 18px auto minmax(0,1fr);align-items:center;gap:7px;margin-top:16px;text-align:center;font-variant-numeric:tabular-nums}
+.nfl-score span{font-size:13px;font-weight:750}
+.nfl-score strong{font-size:28px;letter-spacing:-.5px}
+.nfl-live{color:#3bd69b;font-size:13px;font-weight:700;margin-top:12px}
+.card[data-tile-size="small"] .nfl-score{gap:4px}
+.card[data-tile-size="small"] .nfl-score strong{font-size:21px}
+.card[data-tile-size="small"] .nfl-heading img{width:43px;height:43px}
+@media(max-width:720px){.card[data-widget="Stocks"],.card[data-widget="NFL"]{grid-column:span 12}}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><footer>Digitaloxide Home · v2.2 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
