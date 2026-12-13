@@ -60,6 +60,7 @@ let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0;
 let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
 let syncKey=localStorage.getItem('dx-display-key')||'';
 let syncHasDisplayKey=false;
+let syncNewDisplayKey='';
 let lastDisplayDataFetch=0;
 function sharedSnapshot(){
  const out={};
@@ -182,15 +183,15 @@ async function joinDisplay(){
 async function createDisplayKey(){
  try{
   const data=await syncRequest('display-key',{method:'POST'});
-  // Shown once; the server retains only a SHA-256 hash.
-  window.prompt('Copy this read-only display key. It is shown only once. Paste it into Settings → Dashboard Sync on each wall screen:',data.displayKey);
+  // The key is displayed in this session only. The server retains only its hash.
+  syncNewDisplayKey=data.displayKey;
   syncHasDisplayKey=true;syncError='A new key was created. Any old display keys are now invalid.';
   panel();
  }catch(e){syncError='Could not create display key: '+e.message;panel()}
 }
 async function revokeDisplayKey(){
  if(!confirm('Revoke the shared display key? Existing wall screens will lose server access until paired again.'))return;
- try{await syncRequest('display-key',{method:'DELETE'});syncHasDisplayKey=false;syncError='Display key revoked';panel()}
+ try{await syncRequest('display-key',{method:'DELETE'});syncHasDisplayKey=false;syncNewDisplayKey='';syncError='Display key revoked';panel()}
  catch(e){syncError=e.message;panel()}
 }
 function updateSharedSyncBadge(){
@@ -207,7 +208,8 @@ function sharedSyncPanel(){
   if(!syncInitialized)top+='<p class="status">No shared dashboard has been published. Start from this screen to keep your current customized layout.</p><p><button type="button" id="syncPublish">Publish this dashboard as master</button></p>';
   else top+='<p><button type="button" id="syncReplace">Replace server layout with this screen</button> <button type="button" id="syncLoad">Load server layout</button></p><p class="status">Changes on this administrator screen are saved to the server automatically.</p>';
   top+='<h3>Wall-display access</h3><p class="status">Create a read-only access key. Enter it once on each wall screen. The key permits viewing dashboard settings, including your public photo album link and manually entered events, but not changing calendar credentials.</p>'+
-   '<p><button type="button" id="syncCreateKey">'+(syncHasDisplayKey?'Replace display key':'Create display key')+'</button> '+(syncHasDisplayKey?'<button type="button" id="syncRevokeKey">Revoke display key</button>':'')+'</p>';
+   '<p><button type="button" id="syncCreateKey">'+(syncHasDisplayKey?'Replace display key':'Create display key')+'</button> '+(syncHasDisplayKey?'<button type="button" id="syncRevokeKey">Revoke display key</button>':'')+'</p>'+
+   (syncNewDisplayKey?'<div class="sync-key"><p class="status">Copy this key now. It will not be shown again after you reload the page.</p><code>'+esc(syncNewDisplayKey)+'</code><button type="button" id="syncCopyKey">Copy display key</button></div>':'');
  }else if(syncRole==='display'){
   top+='<p class="status">This display is read-only. Layout updates from your administrator screen appear automatically.</p><p><button type="button" id="syncUnpair">Disconnect this display</button></p>';
  }else{
@@ -934,6 +936,7 @@ if(t.id==='syncPublish'){await publishThisDashboard();return}
 if(t.id==='syncReplace'){await publishThisDashboard(true);return}
 if(t.id==='syncLoad'){syncConflict=false;syncDirty=false;syncVersion=0;await refreshSharedSync();return}
 if(t.id==='syncCreateKey'){await createDisplayKey();return}
+if(t.id==='syncCopyKey'){try{await navigator.clipboard.writeText(syncNewDisplayKey);reportSyncStatus('Display key copied')}catch{reportSyncStatus('Copy the key shown above manually')}return}
 if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
 if(t.id==='syncJoin'){await joinDisplay();return}
 if(t.id==='syncUnpair'){localStorage.removeItem('dx-display-key');syncKey='';syncRole='none';syncVersion=0;syncError='Display disconnected';panel();return}
