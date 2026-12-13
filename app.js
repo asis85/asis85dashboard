@@ -47,7 +47,8 @@ function render(){
  for(const card of Array.from(grid.children)){
   if(!visible.has(card.dataset.widget))card.remove();
  }
- for(const name of wanted){
+ for(let position=0;position<wanted.length;position++){
+  const name=wanted[position];
   let card=Array.from(grid.children).find(c=>c.dataset.widget===name);
   const content=widget(name);
   if(!card){
@@ -61,11 +62,11 @@ function render(){
   // Image URL changes are applied only by updatePhotoSlide().
   const photoReady=name==='Photos'&&Boolean(photoData?.photos?.length);
   const photoMarkupChanged=name==='Photos'&&card.dataset.photoState!==(photoReady?'ready':s.photoAlbum?'empty':'unset');
-  if(name!=='Photos'||photoMarkupChanged||!contentNode.hasChildNodes()){
+  if(name!=='Photos'||!photoReady||photoMarkupChanged||!contentNode.hasChildNodes()){
    if(contentNode.innerHTML!==content)contentNode.innerHTML=content;
   }
   if(name==='Photos')card.dataset.photoState=photoReady?'ready':s.photoAlbum?'empty':'unset';
-  if(card!==grid.lastElementChild)grid.appendChild(card);
+  if(grid.children[position]!==card)grid.insertBefore(card,grid.children[position]||null);
  }
  tick();
  updatePhotoSlide();
