@@ -432,12 +432,24 @@ app.get('/public/nfl',async(req,res)=>{
    publicJSON('https://site.api.espn.com/apis/v2/sports/football/nfl/standings'),
    publicJSON(espnRoot+'scoreboard?limit=100')
   ]);
-  if(teamResult.status!=='fulfilled')throw Error('Team profile unavailable');
-  const tm=teamResult.value.team||{};
+  // A team-profile request is optional. ESPN sometimes serves the scoreboard
+  // while rejecting individual /teams/:code pages; show available game data.
+  const tm=teamResult.status==='fulfilled'?(teamResult.value.team||{}):{};
+  const boards=scoreboardResult.status==='fulfilled'?(scoreboardResult.value.events||[]):[];
+  const scheduleEvents=scheduleResult.status==='fulfilled'?(scheduleResult.value.events||[]):[];
+  if(!Object.keys(tm).length&&!boards.length&&!scheduleEvents.length&&standingsResult.status!=='fulfilled'){
+   const failures=[teamResult,scheduleResult,standingsResult,scoreboardResult].map((r,i)=>r.status==='rejected'?['team','schedule','standings','scoreboard'][i]+': '+String(r.reason?.message||r.reason):'').filter(Boolean);
+   console.error('NFL ESPN feeds all unavailable for '+team+': '+failures.join('; '));
+   throw Error('All NFL sources unavailable');
+  }
+  const boardEntry=boards.flatMap(ev=>ev.competitions?.[0]?.competitors||[]).find(c=>c.team?.abbreviation===team);
+  const teamLabel=tm.displayName||boardEntry?.team?.displayName||team;
+  const teamLogo=tm.logos?.[0]?.href||boardEntry?.team?.logo||('https://a.espncdn.com/i/teamlogos/nfl/500/'+team.toLowerCase()+'.png');
   const details=tm.record?.items||[];
   const overall=details.find(r=>r.type==='total'||String(r.name||'').toLowerCase()==='overall')||details[0]||{};
   const stat=n=>overall.stats?.find(x=>x.name===n)?.value;
-  const summary=overall.summary||([stat('wins'),stat('losses'),stat('ties')].every(Number.isFinite)?[stat('wins'),stat('losses'),stat('ties')].join('-'):'Record unavailable');
+  const boardRecord=(boardEntry?.records||[]).find(r=>r.type==='total'||r.name==='overall')?.summary||(boardEntry?.records||[])[0]?.summary;
+  const summary=overall.summary||boardRecord||([stat('wins'),stat('losses'),stat('ties')].every(x=>x!==undefined&&Number.isFinite(Number(x)))?[stat('wins'),stat('losses'),stat('ties')].join('-'):'Record unavailable');
   const events=scheduleResult.status==='fulfilled'?(scheduleResult.value.events||[]):[];
   const games=events.map(e=>espnMatch(e,team)).filter(Boolean).sort((a,b)=>new Date(a.date)-new Date(b.date));
   const scoreboardGames=scoreboardResult.status==='fulfilled'?(scoreboardResult.value.events||[]).map(e=>espnMatch(e,team)).filter(Boolean):[];
@@ -473,10 +485,11 @@ app.get('/public/nfl',async(req,res)=>{
     conferenceRank=value('conferenceRank','playoffSeed');
    }
   }
-  const result={team,teamName:String(tm.displayName||team),logo:tm.logos?.[0]?.href||'',record:String(summary),division,divisionRank,conferenceRank,
+  const result={team,teamName:String(teamLabel),logo:teamLogo,record:String(summary),division,divisionRank,conferenceRank,
    game:live||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
   putCache(nflCache,'team:'+team,result);res.json(result);
  }catch(e){
+  console.error('NFL feed for '+team+' failed:',e.message);
   const stale=nflCache.get('team:'+team)?.data;
   if(stale)return res.json({...stale,stale:true});
   res.status(502).json({error:'NFL data currently unavailable. Please retry later.'});
