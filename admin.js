@@ -1,0 +1,163 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','NFL','Services'];
+const sizes=['small','medium','large'];
+let config=null,revision=0,initialized=false,activeTab='widgets',dirty=false,devices=[];
+function message(value){$('message').textContent=value||''}
+async function api(route,options={}){
+ const response=await fetch('/api/calendar'+route,{method:options.method||'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok){const err=new Error(result.error||'Server request failed: '+response.status);err.status=response.status;throw err}
+ return result;
+}
+function loginView(show){$('loginView').hidden=!show;$('appView').hidden=show;$('logout').hidden=show}
+async function boot(){
+ try{
+  const status=await api('/status');
+  if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
+  loginView(false);await Promise.all([loadDevices(),loadSettings()]);
+ }catch(e){loginView(true);message('Server unavailable: '+e.message)}
+}
+$('loginForm').onsubmit=async event=>{
+ event.preventDefault();
+ try{
+  await api('/login',{method:'POST',body:{password:$('password').value}});
+  $('password').value='';message('Signed in.');await boot();
+ }catch(e){message('Sign in failed: '+e.message)}
+};
+$('logout').onclick=async()=>{
+ try{await api('/logout',{method:'POST',body:{}})}catch{}
+ loginView(true);config=null;message('Signed out.');
+};
+function cleanName(input){return String(input||'').slice(0,60)}
+function deviceCard(d){
+ const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
+ return '<div class="device" data-id="'+esc(d.id)+'">'+
+ '<div class="row"><div><span class="tv-icon" aria-hidden="true">▣ </span><span class="device-name">'+esc(d.name)+'</span> <span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span></div><span class="subtle">'+esc(d.width&&d.height?d.width+' × '+d.height:'Resolution unavailable')+'</span></div>'+
+ '<p class="subtle">Last seen: '+esc(age)+'</p>'+
+ '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
+ ['fitScreen','displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Fit screen','Wall mode','Clock only'][i]+'</label>').join('')+
+ '</div></div></div><div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
+}
+async function loadDevices(){
+ try{
+  const data=await api('/display/devices');
+  devices=data.devices||[];
+  $('devices').innerHTML=devices.length?devices.map(deviceCard).join(''):'<p>No displays paired yet. Pair your first TV using the six-digit code.</p>';
+ }catch(e){message('Could not load devices: '+e.message)}
+}
+$('refreshDevices').onclick=loadDevices;
+$('devices').onclick=async e=>{
+ const button=e.target.closest('[data-device]');if(!button)return;
+ const card=button.closest('[data-id]');if(!card)return;
+ const id=card.dataset.id,action=button.dataset.device,old=devices.find(d=>d.id===id);
+ if(!old)return;
+ try{
+  if(action==='remove'){
+   if(!confirm('Remove '+old.name+'? The TV will need to be paired again.'))return;
+   await api('/display/devices/'+encodeURIComponent(id),{method:'DELETE'});
+  }else{
+   const body=action==='refresh'?{refresh:true}:{
+    name:cleanName(card.querySelector('.device-label').value),
+    fitScreen:card.querySelector('[data-device-option="fitScreen"]').checked,
+    displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
+    nightClock:card.querySelector('[data-device-option="nightClock"]').checked
+   };
+   await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
+  }
+  message(action==='refresh'?'Refresh command sent to '+old.name:action==='remove'?'Display removed':'Saved '+old.name+' settings');
+  await loadDevices();
+ }catch(error){message('Device action failed: '+error.message)}
+};
+$('pairForm').onsubmit=async e=>{
+ e.preventDefault();
+ try{
+  const data=await api('/display/pair/approve',{method:'POST',body:{code:$('pairCode').value.replace(/\D/g,''),name:$('pairName').value}});
+  $('pairCode').value='';message('Approved '+data.device.name+'. The TV will connect automatically.');await loadDevices();
+ }catch(error){message('Pairing failed: '+error.message)}
+};
+async function loadSettings(){
+ try{
+  const doc=await api('/dashboard-sync/settings');
+  initialized=doc.initialized;revision=doc.revision||0;
+  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
+  if(!Array.isArray(config.widgets))config.widgets=[...names];
+  config.widgets=[...new Set([...config.widgets.filter(x=>names.includes(x)),...names])];
+  if(!Array.isArray(config.hidden))config.hidden=[];
+  if(!config.tileSizes||typeof config.tileSizes!=='object')config.tileSizes={};
+  $('revision').textContent=initialized?'Server revision '+revision+' · last saved '+new Date(doc.updatedAt).toLocaleString():'No shared dashboard has been published yet. Use Save changes to publish this one.';
+  dirty=false;updateDirty();renderEditor();
+ }catch(e){message('Could not load shared settings: '+e.message)}
+}
+function updateDirty(){$('pendingState').textContent=dirty?'Unsaved changes':'All changes saved';$('pendingState').style.color=dirty?'#ffd090':'var(--muted)'}
+function markDirty(){dirty=true;updateDirty()}
+function rowField(name,label,value,type='text'){
+ return '<label>'+esc(label)+'</label><input data-field="'+esc(name)+'" type="'+type+'" value="'+esc(value??'')+'">';
+}
+function pickField(name,label,value,options){
+ return '<label>'+esc(label)+'</label><select data-field="'+esc(name)+'">'+options.map(([v,title])=>'<option value="'+esc(v)+'" '+(String(value)===v?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>';
+}
+function renderEditor(){
+ if(!config)return;
+ $('editTabs').querySelectorAll('button').forEach(el=>el.classList.toggle('active',el.dataset.tab===activeTab));
+ const p=$('editor');
+ if(activeTab==='widgets'){
+  p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
+  config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
+ }else if(activeTab==='stocks'){
+  p.innerHTML='<p>Shared stock watchlist and rotation settings.</p>'+rowField('stockSymbols','Stock ticker symbols (comma separated)',config.stockSymbols)+
+  pickField('stockDisplayCount','Visible at once',String(config.stockDisplayCount||'2'),[['1','One'],['2','Two']])+
+  pickField('stockRotateInterval','Rotate every',String(config.stockRotateInterval||'20'),[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
+  '<label class="check"><input type="checkbox" data-bool="showStockCharts" '+(config.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label>';
+ }else if(activeTab==='nfl'){
+  p.innerHTML='<p>Choose the team abbreviation for the live scoreboard.</p>'+pickField('nflTeam','Favorite team',config.nflTeam||'SEA',
+  'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS'.split(' ').map(x=>[x,x]));
+ }else if(activeTab==='weather'){
+  p.innerHTML='<p>Change the shared weather location from your control device. You can enter a US city or postal code.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
+  pickField('unit','Temperature',config.unit||'F',[['F','Fahrenheit'],['C','Celsius']])+
+  '<p class="subtle">Location changes will be resolved by each display using the dashboard weather lookup. For best accuracy, verify the result on the dashboard.</p>';
+ }else if(activeTab==='photos'){
+  p.innerHTML='<p>Use an iCloud Shared Album Public Website link for the rotating photo tile.</p>'+rowField('photoAlbum','Shared Album URL',config.photoAlbum||'')+
+  pickField('photoInterval','Change photo every',String(config.photoInterval||'20'),[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']]);
+ }else if(activeTab==='voyage'){
+  p.innerHTML='<p>Manage the next voyage shown on the wall display.</p>'+rowField('voyageName','Voyage name',config.voyageName||'')+
+  rowField('voyageDate','Sailing date',config.voyageDate||'','date')+rowField('voyageShip','Ship name',config.voyageShip||'')+rowField('voyagePort','Departure port',config.voyagePort||'');
+ }
+}
+$('editTabs').onclick=e=>{
+ const button=e.target.closest('[data-tab]');if(!button)return;activeTab=button.dataset.tab;renderEditor();
+};
+$('editor').oninput=e=>{
+ const t=e.target;
+ if(t.dataset.field){config[t.dataset.field]=t.value;markDirty()}
+};
+$('editor').onchange=e=>{
+ const t=e.target;
+ if(t.dataset.field){config[t.dataset.field]=t.value;markDirty()}
+ if(t.dataset.bool){config[t.dataset.bool]=t.checked;markDirty()}
+ if(t.dataset.visible){config.hidden=config.hidden.filter(x=>x!==t.dataset.visible);if(!t.checked)config.hidden.push(t.dataset.visible);markDirty()}
+ if(t.dataset.size){config.tileSizes[t.dataset.size]=t.value;markDirty()}
+};
+$('editor').onclick=e=>{
+ const button=e.target.closest('[data-move]');if(!button)return;
+ const widget=button.closest('[data-widget]')?.dataset.widget;
+ const i=config.widgets.indexOf(widget),to=i+Number(button.dataset.move);
+ if(i<0||to<0||to>=config.widgets.length)return;
+ config.widgets.splice(i,1);config.widgets.splice(to,0,widget);markDirty();renderEditor();
+};
+$('reloadSettings').onclick=async()=>{
+ if(dirty&&!confirm('Discard your unsaved edits and reload the server layout?'))return;
+ await loadSettings();message('Loaded the latest server configuration.');
+};
+$('saveSettings').onclick=async()=>{
+ if(!config)return;
+ try{
+  const data=await api('/dashboard-sync/settings',{method:'PUT',body:{revision,settings:config}});
+  revision=data.revision;initialized=true;dirty=false;updateDirty();
+  $('revision').textContent='Server revision '+revision+' · saved '+new Date(data.updatedAt).toLocaleString();
+  message('Saved master dashboard. Connected TVs will pick up the changes automatically.');
+ }catch(e){message(e.status===409?'Someone else updated the dashboard. Reload before saving to avoid overwriting their changes.':'Save failed: '+e.message)}
+};
+boot();
+setInterval(()=>{if(!$('appView').hidden)loadDevices()},15000);
