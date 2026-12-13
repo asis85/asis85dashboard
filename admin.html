@@ -43,8 +43,12 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 #pairCode{max-width:180px;font-size:28px;letter-spacing:5px;font-variant-numeric:tabular-nums;text-align:center}
 .flash{color:#f6ca87}
 @media(max-width:750px){.card{grid-column:span 12;padding:17px}.field-grid{grid-template-columns:1fr}.widget-item{grid-template-columns:minmax(0,1fr) 80px 35px 35px}.widget-item button{padding:6px 0}}
+
+#dashboardTarget{font-weight:720;color:var(--text);border:1px solid #328dc0;background:#0a2036}
+#targetDescription{margin-top:9px;min-height:30px}
+#resetTarget{color:#b9e5ff;border-color:#377cac}
 </style></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.4</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.5</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use the same password as your existing Digitaloxide Calendar Connect. Your dashboard and iCloud connections remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="appView" hidden>
@@ -52,7 +56,12 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 <div class="grid">
 <section class="card full"><div class="row"><div><h2>Connected displays</h2><p>Online status updates when the TV is running the dashboard.</p></div><button id="refreshDevices">Refresh</button></div><div id="devices"></div></section>
 <section class="card"><h2>Pair a TV</h2><p>On the TV, open <strong>dashboard.digitaloxide.online/pair</strong>. Enter its temporary six-digit code here to approve it.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><div class="actions"><button class="primary">Approve TV</button></div></form></section>
-<section class="card"><h2>Shared dashboard</h2><p>Every paired display inherits the same widget layout, weather location, stocks, Sports teams and photo settings.</p><p id="revision">Loading settings…</p><div class="actions"><button id="reloadSettings">Reload from server</button><button class="primary" id="saveSettings">Save changes to all screens</button></div><p class="subtle">Updates reach active TVs automatically, without navigating or refreshing the dashboard.</p></section>
+<section class="card"><h2>Send dashboard changes to</h2><p>Choose the shared master or one paired display. A custom display keeps its own settings until you return it to the master.</p>
+<label for="dashboardTarget">Dashboard destination</label><select id="dashboardTarget" aria-label="Choose which dashboard receives changes"><option value="all">All displays · Shared master</option></select>
+<p class="subtle" id="targetDescription">Changes to the master reach all displays following it.</p>
+<p id="revision">Loading settings…</p>
+<div class="actions"><button id="reloadSettings">Reload selected dashboard</button><button class="primary" id="saveSettings">Save to all displays</button><button id="resetTarget" hidden>Use shared master for this TV</button></div>
+<p class="subtle">Settings propagate automatically without reloading the whole dashboard. Device-only Fit Screen and Clock Mode are managed in Connected displays.</p></section>
 <section class="card full"><div class="row"><h2>Dashboard settings</h2><span class="pill" id="pendingState">No edits</span></div>
 <nav class="section-tabs" id="editTabs"><button data-tab="widgets" class="active">Widgets & layout</button><button data-tab="experience">Smart Experience</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
 <div id="editor"></div></section>
