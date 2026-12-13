@@ -621,7 +621,8 @@ app.post('/display/pair/start',(req,res)=>{
  if(r.count>12)return res.status(429).json({error:'Too many pairing attempts. Try again later.'});
  if(!ready())return res.status(503).json({error:'Administrator setup required'});
  if(pairingRequests.size>60)return res.status(429).json({error:'Too many pending displays'});
- const id=crypto.randomBytes(16).toString('hex'),code=String(crypto.randomInt(0,1000000)).padStart(6,'0');
+ const id=crypto.randomBytes(16).toString('hex');
+ let code;do{code=String(crypto.randomInt(0,1000000)).padStart(6,'0')}while([...pairingRequests.values()].some(p=>p.code===code));
  const claim=crypto.randomBytes(32).toString('hex');
  pairingRequests.set(id,{id,code,claimHash:crypto.createHash('sha256').update(claim).digest('hex'),
   expiresAt:now+pairTTL,approved:false,deviceId:null,deviceToken:null});
