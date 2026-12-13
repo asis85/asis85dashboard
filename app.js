@@ -79,17 +79,19 @@ function scheduleGridLayout(){
   gridFrame=0;
   const grid=$('grid');if(!grid)return;
   const styles=getComputedStyle(grid),row=parseFloat(styles.gridAutoRows)||8,gap=parseFloat(styles.rowGap)||18;
-  const cards=Array.from(grid.querySelectorAll('.card'));
-  cards.forEach(card=>{card.style.gridRowEnd='auto'});
-  for(const card of cards){
+  // Cards use align-self:start, so their rendered height is content-sized
+  // even when they span several grid tracks. Never clear all row spans:
+  // doing so briefly collapses the layout and makes the whole page jump.
+  for(const card of grid.querySelectorAll('.card')){
    const height=Math.ceil(card.getBoundingClientRect().height);
-   card.style.gridRowEnd='span '+Math.max(1,Math.ceil((height+gap)/(row+gap)));
+   const span='span '+Math.max(1,Math.ceil((height+gap)/(row+gap)));
+   if(card.style.gridRowEnd!==span)card.style.gridRowEnd=span;
   }
  });
 }
 window.addEventListener('resize',scheduleGridLayout,{passive:true});
-document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.closest('#grid'))scheduleGridLayout()},true);
-document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.closest('#grid'))scheduleGridLayout()},true);
+document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.id!=='photoSlide'&&e.target.closest('#grid'))scheduleGridLayout()},true);
+document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.id!=='photoSlide'&&e.target.closest('#grid'))scheduleGridLayout()},true);
 function widget(n){
 if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p class="optional-nav"><a href="clock.html">Clock mode</a></p>';
 if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
@@ -175,7 +177,13 @@ function updatePhotoSlide(){
 async function refreshPhotos(){
  const token=parsePhotoAlbum(s.photoAlbum);
  if(photoBusy)return;
- if(!token){photoData=null;photoError=s.photoAlbum?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';render();return}
+ if(!token){
+  photoData=null;
+  photoError=s.photoAlbum?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';
+  const card=$('grid')?.querySelector('.card[data-widget="Photos"]');
+  if(card){const content=card.querySelector('.widget-content');if(content)content.innerHTML=widget('Photos');card.dataset.photoState=s.photoAlbum?'empty':'unset';scheduleGridLayout()}
+  return;
+ }
  photoBusy=true;
  try{
   const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
@@ -187,7 +195,22 @@ async function refreshPhotos(){
   photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';
   photoIndex=previous?Math.max(0,data.photos.findIndex(p=>p.url===previous)):0;
  }catch(e){photoData=null;photoError=e.message}
- finally{photoBusy=false;render();if(tab==='Photos'&&$('dlg').open)panel()}
+ finally{
+  photoBusy=false;
+  const photoCard=$('grid')?.querySelector('.card[data-widget="Photos"]');
+  const ready=Boolean(photoData?.photos?.length);
+  const nextState=ready?'ready':s.photoAlbum?'empty':'unset';
+  if(photoCard){
+   const content=photoCard.querySelector('.widget-content');
+   if(content&&(photoCard.dataset.photoState!==nextState||!ready)){
+    content.innerHTML=widget('Photos');
+    photoCard.dataset.photoState=nextState;
+    scheduleGridLayout();
+   }
+   updatePhotoSlide();
+  }
+  if(tab==='Photos'&&$('dlg').open)panel();
+ }
 }
 function moveWidget(from,to){
  if(from<0||to<0||from>=s.widgets.length||to>=s.widgets.length||from===to)return;
