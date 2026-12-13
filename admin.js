@@ -114,9 +114,10 @@ function renderEditor(){
   p.innerHTML='<p>Choose the team abbreviation for the live scoreboard.</p>'+pickField('nflTeam','Favorite team',config.nflTeam||'SEA',
   'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS'.split(' ').map(x=>[x,x]));
  }else if(activeTab==='weather'){
-  p.innerHTML='<p>Change the shared weather location from your control device. You can enter a US city or postal code.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
+  p.innerHTML='<p>Look up a city or ZIP code, then select the location to update all connected TVs.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
+  '<div class="actions"><button type="button" id="adminGeoLookup">Find location</button></div><div id="adminGeoResults"></div>'+
   pickField('unit','Temperature',config.unit||'F',[['F','Fahrenheit'],['C','Celsius']])+
-  '<p class="subtle">Location changes will be resolved by each display using the dashboard weather lookup. For best accuracy, verify the result on the dashboard.</p>';
+  '<p class="subtle">Current weather location: '+esc(config.place?.name||'Not selected')+'</p>';
  }else if(activeTab==='photos'){
   p.innerHTML='<p>Use an iCloud Shared Album Public Website link for the rotating photo tile.</p>'+rowField('photoAlbum','Shared Album URL',config.photoAlbum||'')+
   pickField('photoInterval','Change photo every',String(config.photoInterval||'20'),[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']]);
@@ -139,7 +140,39 @@ $('editor').onchange=e=>{
  if(t.dataset.visible){config.hidden=config.hidden.filter(x=>x!==t.dataset.visible);if(!t.checked)config.hidden.push(t.dataset.visible);markDirty()}
  if(t.dataset.size){config.tileSizes[t.dataset.size]=t.value;markDirty()}
 };
+async function searchWeatherLocations(){
+ const q=String(config.zip||'').trim(),holder=$('adminGeoResults');
+ if(!holder)return;
+ if(q.length<2){holder.textContent='Enter a city or ZIP code.';return}
+ holder.textContent='Searching…';
+ try{
+  let options;
+  if(/^[0-9]{5}$/.test(q)){
+   const r=await fetch('https://api.zippopotam.us/us/'+encodeURIComponent(q));
+   if(!r.ok)throw Error('ZIP code not found');
+   const data=await r.json();
+   options=(data.places||[]).map(p=>({name:p['place name']+', '+p.state,latitude:Number(p.latitude),longitude:Number(p.longitude)}));
+  }else{
+   const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&name='+encodeURIComponent(q));
+   if(!r.ok)throw Error('Location lookup failed');
+   const data=await r.json();
+   options=(data.results||[]).map(p=>({name:[p.name,p.admin1,p.country].filter(Boolean).join(', '),latitude:p.latitude,longitude:p.longitude}));
+  }
+  holder.replaceChildren();
+  if(!options.length){holder.textContent='No matching locations.';return}
+  for(const place of options){
+   const button=document.createElement('button');
+   button.type='button';button.textContent=place.name;button.style.margin='4px';
+   button.onclick=()=>{
+    config.place={name:place.name,lat:Number(place.latitude),lon:Number(place.longitude)};
+    markDirty();holder.textContent='Selected '+place.name+'. Click Save changes to all screens.';
+   };
+   holder.append(button);
+  }
+ }catch(error){holder.textContent='Lookup unavailable: '+error.message}
+}
 $('editor').onclick=e=>{
+ if(e.target.id==='adminGeoLookup'){searchWeatherLocations();return}
  const button=e.target.closest('[data-move]');if(!button)return;
  const widget=button.closest('[data-widget]')?.dataset.widget;
  const i=config.widgets.indexOf(widget),to=i+Number(button.dataset.move);
@@ -160,4 +193,4 @@ $('saveSettings').onclick=async()=>{
  }catch(e){message(e.status===409?'Someone else updated the dashboard. Reload before saving to avoid overwriting their changes.':'Save failed: '+e.message)}
 };
 boot();
-setInterval(()=>{if(!$('appView').hidden)loadDevices()},15000);
+setInterval(()=>{if(!$('appView').hidden&&!$('devices').contains(document.activeElement))loadDevices()},15000);
