@@ -806,6 +806,7 @@ app.post('/display/pair/approve',guard,(req,res)=>{
  state.displayDevices[id]={id,name,tokenHash:crypto.createHash('sha256').update(token).digest('hex'),
   createdAt:Date.now(),controls:{fitScreen:true,displayMode:true,nightClock:false,
    layoutMode:/living\s*room\s*tv/i.test(name)?'tv':'standard',compactSpacing:/living\s*room\s*tv/i.test(name),autoExpand:/living\s*room\s*tv/i.test(name),keepAwake:false,
+   showNightButton:true,showFullscreenButton:true,showSettingsButton:true,
    revision:1,refreshNonce:0}};
  pair.deviceId=id;pair.deviceToken=token;pair.approved=true;
  persist();
@@ -822,7 +823,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>60)return res.status(400).json({error:'Invalid display name'});
   device.name=input.name.trim();
  }
- for(const key of ['fitScreen','displayMode','nightClock','compactSpacing','autoExpand','keepAwake']){
+ for(const key of ['fitScreen','displayMode','nightClock','compactSpacing','autoExpand','keepAwake','showNightButton','showFullscreenButton','showSettingsButton']){
   if(input[key]!==undefined){
    if(typeof input[key]!=='boolean')return res.status(400).json({error:'Invalid display setting'});
    device.controls[key]=input[key];
