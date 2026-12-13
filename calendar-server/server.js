@@ -490,7 +490,7 @@ app.get('/public/nfl/live',async(req,res)=>{
    eventId,live,updatedAt:Date.now(),
    period:Number(raw.period)||0,
    clock:live?String(raw.displayClock||'').slice(0,16):'',
-   downDistance:live?String(situation.downDistanceText||situation.shortDownDistanceText||lastPlay?.text?.match(/(?:1st|2nd|3rd|4th) (?:and|&amp;) [0-9]+(?: at [A-Z]+ [0-9]+)?/i)?.[0]||'').slice(0,85):'',
+   downDistance:live?String(situation.downDistanceText||situation.shortDownDistanceText||lastPlay?.text?.match(/(?:1st|2nd|3rd|4th) (?:and|&amp;) [0-9]+(?: at [A-Z]+ [0-9]+)?/i)?.[0]||'').replace(/&amp;/g,'&').slice(0,85):'',
    possession:live?String(situation.possession||'').slice(0,60):'',
    lastPlay:live?String(lastPlay.text||situation.lastPlay?.text||'').slice(0,320):'',
    playId:live?String(lastPlay.id||'').slice(0,30):'',
