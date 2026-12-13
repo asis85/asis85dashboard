@@ -103,4 +103,22 @@ footer{margin-top:32px;padding:20px;text-align:center;color:var(--muted);font-si
  .card[data-widget="Weather"] .tile{font-size:9px;padding:7px 0}
 }
 
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.2 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
+
+/* Weather v1.3: container-aware forecast, never clips days or shows horizontal scrollbar. */
+.card[data-widget="Weather"]{container-type:inline-size;overflow:visible}
+.card[data-widget="Weather"] .forecast-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;overflow:visible;width:100%;min-width:0;margin:16px 0 12px;padding:0}
+.card[data-widget="Weather"] .forecast-day{min-width:0;max-width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 3px;border:1px solid var(--line);border-radius:12px;background:#07162824;font-size:12px;text-align:center}
+.card[data-widget="Weather"] .forecast-day small{font-size:11px;line-height:1.1;white-space:nowrap}
+.card[data-widget="Weather"] .forecast-day .forecast-symbol{font-size:21px;line-height:1.5}
+.card[data-widget="Weather"] .forecast-day .forecast-high{font-weight:700;line-height:1.2;white-space:nowrap}
+.card[data-widget="Weather"] .forecast-day .forecast-low{color:var(--muted);line-height:1.2;white-space:nowrap}
+@container (max-width:650px){
+ .card[data-widget="Weather"] .forecast-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ .card[data-widget="Weather"] .forecast-day{padding:9px 4px}
+}
+@container (max-width:320px){
+ .card[data-widget="Weather"] .forecast-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ .card[data-widget="Weather"] .forecast-day{padding:7px 1px;border-radius:9px;font-size:11px}
+ .card[data-widget="Weather"] .forecast-day .forecast-symbol{font-size:18px}
+}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div id="grid"></div><footer>Digitaloxide Home · v1.3 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><script src="app.js"></script></body></html>
