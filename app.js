@@ -39,7 +39,26 @@ function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  $('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card" data-widget="'+esc(n)+'"><h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[n]||'')+'</span>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');
  tick();
+ scheduleGridLayout();
 }
+let gridFrame=0;
+function scheduleGridLayout(){
+ if(gridFrame)cancelAnimationFrame(gridFrame);
+ gridFrame=requestAnimationFrame(()=>{
+  gridFrame=0;
+  const grid=$('grid');if(!grid)return;
+  const styles=getComputedStyle(grid),row=parseFloat(styles.gridAutoRows)||8,gap=parseFloat(styles.rowGap)||18;
+  const cards=Array.from(grid.querySelectorAll('.card'));
+  cards.forEach(card=>{card.style.gridRowEnd='auto'});
+  for(const card of cards){
+   const height=Math.ceil(card.getBoundingClientRect().height);
+   card.style.gridRowEnd='span '+Math.max(1,Math.ceil((height+gap)/(row+gap)));
+  }
+ });
+}
+window.addEventListener('resize',scheduleGridLayout,{passive:true});
+document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.closest('#grid'))scheduleGridLayout()},true);
+document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.closest('#grid'))scheduleGridLayout()},true);
 function widget(n){
 if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p><a href="clock.html">Clock mode</a></p>';
 if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p><a href="weather.html">Full forecast and radar</a></p>';
@@ -75,7 +94,16 @@ if(n==='Services')return '<div class="links">'+String(s.services).split('\n').ma
 }
 function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'')+' · '+d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});const c=$('countdown');if(c){const diff=new Date(c.dataset.date+'T00:00:00')-d;c.textContent=!Number.isFinite(diff)?'Date unavailable':diff<=0?'Departure day / past':Math.floor(diff/86400000)+'d '+Math.floor(diff/3600000)%24+'h '+Math.floor(diff/60000)%60+'m'}}
 const ico=c=>c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<50?'🌫️':c<70?'🌧️':c<80?'❄️':c<85?'🌦️':c<90?'🌨️':'⛈️';
-function weatherHTML(){const {current:c,daily:d}=weather;return '<small>'+esc(s.place.name)+'</small><div class="big">'+ico(c.weather_code)+' '+Math.round(c.temperature_2m)+'°'+s.unit+'</div><p>Feels like '+Math.round(c.apparent_temperature)+'° · Humidity '+c.relative_humidity_2m+'%</p><div class="strip">'+d.time.map((t,i)=>'<div class="tile"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+'</small><b>'+ico(d.weather_code[i])+'</b>'+Math.round(d.temperature_2m_max[i])+'° / '+Math.round(d.temperature_2m_min[i])+'°</div>').join('')+'</div><p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>'}
+function weatherHTML(){
+ const {current:c,daily:d}=weather;
+ return '<small>'+esc(s.place.name)+'</small>'+
+ '<div class="big">'+ico(c.weather_code)+' '+Math.round(c.temperature_2m)+'°'+s.unit+'</div>'+
+ '<p>Feels like '+Math.round(c.apparent_temperature)+'° · Humidity '+c.relative_humidity_2m+'%</p>'+
+ '<div class="strip" aria-label="Seven day forecast">'+d.time.map((t,i)=>
+ '<div class="tile"><small>'+new Date(t+'T12:00:00').toLocaleDateString('en',{weekday:'short'})+
+ '</small><b>'+ico(d.weather_code[i])+'</b><span class="high">'+Math.round(d.temperature_2m_max[i])+'°</span><span class="low">'+Math.round(d.temperature_2m_min[i])+'°</span></div>'
+ ).join('')+'</div><p class="status">'+esc(weather.alert||'Checking alerts…')+' · <a href="weather.html">Radar & forecast</a></p>';
+}
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
