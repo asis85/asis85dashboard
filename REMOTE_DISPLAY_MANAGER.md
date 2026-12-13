@@ -1,0 +1,80 @@
+# Digitaloxide Home v3.0 — Remote Display Manager
+
+The existing Digitaloxide dashboard remains at **https://dashboard.digitaloxide.online/**. The new administrator portal is **https://dashboard.digitaloxide.online/admin**.
+
+## Deployment
+
+Redeploy the **whole Dokploy Compose project** from the latest `main` branch. Both the `dashboard` and `calendar` services must be rebuilt.
+
+Do not delete the `calendar_data` volume. Administrator credentials, shared dashboard configuration, paired display records, iCloud connections, and EcoFlow credentials remain stored in the encrypted server file inside this persistent volume.
+
+No additional database, separate subdomain, service, or environment variable is required.
+
+## Sign in to Admin
+
+1. Open `https://dashboard.digitaloxide.online/admin` on a computer or phone.
+2. Sign in with the **existing Calendar Connect administrator password** (not an Apple password).
+3. The admin page shows the shared dashboard editor, connected displays, and a pairing-code approval form.
+4. If you have not yet published a shared dashboard, make sure the master settings are configured as intended and select **Save changes to all screens**.
+
+## Pair a new TV
+
+1. On the TV, visit **https://dashboard.digitaloxide.online/?pair=1**. A large six-digit pairing code appears.
+2. On the computer/phone, visit **/admin**, enter the code and a device name, and select **Approve TV**.
+3. The TV checks for approval automatically. It receives its own randomly generated, read-only device credential (no typing a password on the TV).
+4. Once connected, the TV downloads the master dashboard. Administrators can remotely update the shared layout while the TV remains on-screen.
+5. Repeat for each TV, tablet, or wall-mounted screen. Each device has its own independent credential.
+
+Codes expire after **5 minutes** and are rate-limited. If expired, select **New code** on the TV.
+
+Older displays paired with the original long shared key remain supported; they do not appear in the new per-device inventory until re-paired with the new six-digit process.
+
+## Remote device management
+
+In **/admin → Connected displays**, administrators can:
+- Rename a display.
+- Set **Fit screen** for that device.
+- Set **Wall mode** (hide nonessential interactive links).
+- Switch on **Clock only** remotely.
+- Request a **Refresh TV** (the browser reloads when it next checks in).
+- Remove a device and revoke its individual access.
+
+A display sends a lightweight heartbeat every ~15 seconds; **Online** means it checked in within approximately 75 seconds. The portal shows the latest available screen dimensions and last-seen time. Heartbeats do not trigger a page reload.
+
+**Clock only** is a remotely selected mode, not yet a timed automatic night schedule. The app cannot switch a TV's physical power on/off without a separate TV integration.
+
+## Shared dashboard editor
+
+The admin page edits the same master configuration already used by **Dashboard Sync**:
+- Move widgets up/down, show/hide them, and select Small/Medium/Wide sizes.
+- Change stock tickers, rotating stock count and interval, and mini-chart visibility.
+- Choose the NFL team.
+- Look up a weather location (city/ZIP) and save coordinates.
+- Change the public iCloud Shared Album link and photo rotation interval.
+- Edit the manually displayed next voyage information.
+
+Press **Save changes to all screens**. The master revision is updated on the server, and paired displays poll for changes about every 15 seconds without interrupting photo rotation.
+
+For private calendar and EcoFlow account setup, visit the existing dashboard **Settings → Calendars** or **Settings → Home Energy** from an administrator browser. Device tokens do not grant account-management privileges.
+
+## Security and storage
+
+- Admin authentication reuses the existing signed, HTTP-only Calendar Connect session cookie.
+- Pairing requests are short-lived and must be approved by an authenticated administrator.
+- Each display gets a unique 256-bit credential; the server stores only its SHA-256 hash.
+- Display tokens can read dashboard settings plus limited calendar/EcoFlow display data, but cannot edit them or read passwords/OAuth tokens.
+- All shared master settings and device records are encrypted at rest in the existing persistent Docker volume.
+- A revoked display credential stops working on the next authorization check.
+- The Admin Portal requires HTTPS through your existing reverse proxy.
+- Anyone with physical or browser access to a paired TV can potentially view the dashboard and its locally saved credential. Treat paired displays as trusted household devices.
+
+## Troubleshooting
+
+- **Admin asks for password:** Use the password configured in Calendar Connect, available through the main dashboard's Settings → Calendars.
+- **Pairing code expires:** Generate another on the TV and approve it within five minutes.
+- **TV doesn't update:** Check the device's Online/Last seen status in /admin and review the `calendar` and `dashboard` service logs in Dokploy.
+- **Admin page shows a 404:** Redeploy the entire Compose project. The Dockerfile must include `admin.html` and `admin.js`.
+- **TV shows the old page:** Refresh or restart the TV browser after deployment; the service worker cache is versioned.
+- **Master settings missing:** Publish the dashboard in the main Settings → Dashboard Sync section or save the configuration from /admin.
+
+No connected account should have to be reauthorized solely to deploy Remote Display Manager.
