@@ -378,12 +378,31 @@ app.get('/public/stocks',async(req,res)=>{
  const result=await Promise.all(symbols.map(async symbol=>{
   const old=fresh(marketCache,symbol,60*1000);if(old)return old;
   try{
-   const url='https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?'+new URLSearchParams({range:'5d',interval:'1d',includePrePost:'false'}).toString();
+   const url='https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?'+new URLSearchParams({range:'5d',interval:'5m',includePrePost:'false'}).toString();
    const payload=await publicJSON(url);
    const entry=payload?.chart?.result?.[0],meta=entry?.meta;
    const price=Number(meta?.regularMarketPrice),previous=Number(meta?.chartPreviousClose??meta?.previousClose);
    if(!Number.isFinite(price)||price<=0)throw Error('Price unavailable');
-   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state:String(meta?.marketState||'UNKNOWN').slice(0,24),source:'Yahoo Finance (unofficial, may be delayed)'};
+   // Use the last observed regular trading session when markets are closed.
+   // A 5-minute series is required; 1d candles cannot draw intraday trends.
+   const timestamps=entry.timestamp||[];
+   const closes=entry.indicators?.quote?.[0]?.close||[];
+   let dayKey='';
+   const points=[];
+   const timezone=typeof meta?.exchangeTimezoneName==='string'?meta.exchangeTimezoneName:'America/New_York';
+   for(let i=0;i<timestamps.length;i++){
+    const close=Number(closes[i]),timestamp=Number(timestamps[i]);
+    if(!Number.isFinite(close)||close<=0||!Number.isFinite(timestamp))continue;
+    let dateKey;
+    try{dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(timestamp*1000))}
+    catch{dateKey=new Date(timestamp*1000).toISOString().slice(0,10)}
+    if(dateKey!==dayKey){dayKey=dateKey;points.length=0}
+    points.push(close);
+   }
+   const stride=Math.max(1,Math.ceil(points.length/36));
+   const series=points.filter((_,i)=>i%stride===0||i===points.length-1).slice(-44).map(x=>Number(x.toFixed(4)));
+   const state=String(meta?.marketState||'UNKNOWN').toUpperCase().slice(0,24);
+   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
    putCache(marketCache,symbol,quote);return quote;
   }catch(error){
    const stored=marketCache.get(symbol)?.data;
