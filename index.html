@@ -384,6 +384,8 @@ body.display-only .weather-switch-actions{display:none}
 .sports-tabs button.active{background:#075ba94d;color:var(--accent);border-color:#38bdf888}
 .sports-tabs button:hover{border-color:var(--accent)}
 .sports-single-league{font-size:11px;letter-spacing:1.5px;font-weight:850;color:var(--accent);padding:0 0 11px}
+/* Reserve room for either league so rotating views do not move surrounding tiles. */
+.card[data-widget="Sports"] .widget-content:has(.sports-tabs){min-height:345px}
 .card[data-widget="Sports"] .nfl-heading{margin-top:3px}
 .card[data-widget="Sports"] .nfl-score{gap:6px}
 .card[data-widget="Sports"] .nfl-game{min-height:145px}
