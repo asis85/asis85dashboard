@@ -4,13 +4,14 @@ const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home En
 const defaults={name:'',theme:'dark',format:'12',seconds:true,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
 let token='',weather=null,remote={},tab='General',seq=0;
+let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='';
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function render(){document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);$('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card"><h2>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');tick()}
 function widget(n){
 if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p><a href="clock.html">Clock mode</a></p>';
 if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p><a href="weather.html">Full forecast and radar</a></p>';
-if(n==='Calendar'){const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[])].filter(e=>e.date&&new Date(e.date)>=new Date(Date.now()-86400000)).sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,8);return events.length?events.map(e=>'<div class="entry"><small>'+esc(e.source||'Calendar')+' · '+esc(new Date(e.date).toLocaleString())+'</small><p>'+esc(e.title)+'</p></div>').join(''):'<p>No upcoming events.</p><p class="status">Import an ICS file or connect a calendar feed in Settings.</p>'}
+if(n==='Calendar'){const events=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents].filter(e=>e.date&&new Date(e.date)>=new Date(Date.now()-86400000)).sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,8);return events.length?events.map(e=>'<div class="entry"><small>'+esc(e.source||'Calendar')+' · '+esc(new Date(e.date).toLocaleString())+'</small><p>'+esc(e.title)+'</p></div>').join(''):'<p>No upcoming events.</p><p class="status">Import an ICS file or connect a calendar feed in Settings.</p>'}
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
 if(n==='MyVoyageBoard'){const v=remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};return v.name?'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>'}
 if(n==='Home Energy'){const e=remote.energy||{percent:s.energyPercent,load:s.energyLoad,solar:s.energySolar,capacity:s.energyCapacity};const net=Number(e.load)-Number(e.solar);return '<div class="big">'+esc(e.percent===''?'—':e.percent+'%')+'</div><p>Home '+esc(e.load||'—')+' W · Solar '+esc(e.solar||'—')+' W</p><p>'+(net>0&&e.percent!==''&&Number(e.capacity)>0?'Estimated runtime: '+(Number(e.capacity)*1000*Number(e.percent)/100/net).toFixed(1)+' hours':'Runtime unavailable')+'</p><small>'+(remote.energy?'Connected feed':'Manual estimate; excludes losses')+'</small>'}
@@ -31,7 +32,29 @@ const p=$('panel');
 if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']]);
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
-if(tab==='Calendars')p.innerHTML='<p>Choose a provider to import events. For automatic read-only syncing, set up a secure calendar service through Connections; provider accounts are not authenticated by this page.</p>'+[['Google','Google Calendar'],['Outlook','Outlook / Microsoft 365'],['iCloud','Apple iCloud Calendar']].map(([id,name])=>'<div class="entry"><div class="row"><strong>'+name+'</strong><small>'+((remote.events||[]).some(e=>e.source===id)?'Live feed':'File import')+'</small></div><label>Import '+name+' .ics export</label><input type="file" data-calendar-provider="'+id+'" accept=".ics,text/calendar"><small>Saved on this browser; imported events do not update automatically.</small></div>').join('')+'<p><button id="clearEvents">Clear imported events</button></p><p class="status">Google and Microsoft require OAuth for automatic sync. iCloud requires server-side CalDAV or a supported authorization flow; do not paste account passwords here.</p>';
+if(tab==='Calendars'){
+let top='<p>Live, read-only calendar syncing. Sign in to your private Digitaloxide Calendar Connect service once, then connect the accounts you want. No file uploads required.</p>';
+if(!calendarStatus.configured)top+='<p class="status">Calendar Connect needs its private credentials configured in Dokploy before sign-in is available. See the GitHub CALENDAR_SETUP.md guide.</p>';
+else if(!calendarStatus.authenticated)top+='<label>Digitaloxide Calendar Connect password</label><input type="password" id="calendarPassword" autocomplete="current-password" placeholder="Dashboard calendar password"><p><button id="calendarLogin">Unlock calendar connections</button></p><p class="status">This is the private password you configure in Dokploy, not your Google, Microsoft or Apple password.</p>';
+else {
+top+='<div class="row"><b>Private calendar sync unlocked</b><div><button id="calendarRefresh">Refresh now</button> <button id="calendarLogout">Lock</button></div></div>';
+for(const [provider,label] of [['google','Google Calendar'],['microsoft','Outlook / Microsoft 365'],['icloud','Apple iCloud Calendar']]){
+const connected=(calendarStatus.connected||[]).includes(provider),available=calendarStatus.available?.[provider];
+top+='<div class="entry"><div class="row"><strong>'+label+'</strong><small>'+(connected?'Connected':'Not connected')+'</small></div>';
+if(connected){
+const info=calendarLists[provider]||{calendars:[],selected:[]};
+top+=info.calendars.map(c=>'<label><input type="checkbox" data-calchoice="'+provider+'" data-calid="'+esc(c.id)+'" '+(info.selected.includes(c.id)?'checked':'')+'> '+esc(c.name)+'</label>').join('');
+top+='<p><button data-calendar-save="'+provider+'">Save calendars</button> <button data-calendar-disconnect="'+provider+'">Disconnect</button></p>';
+}else if(provider==='icloud')top+='<p class="status">Use a dedicated Apple app-specific password for private CalDAV access. Do not enter your main Apple Account password.</p><label>Apple Account email</label><input id="icloudEmail" type="email" autocomplete="username"><label>App-specific password</label><input id="icloudPassword" type="password" autocomplete="off"><p><button id="icloudConnect">Connect iCloud</button></p>';
+else if(available)top+='<p><a href="/api/calendar/'+provider+'/start">Connect '+label+' securely ↗</a></p>';
+else top+='<p class="status">Set up '+label+' OAuth client ID and secret in Dokploy first.</p>';
+top+='</div>';
+}
+top+='<p class="status">Events refresh every 5 minutes when this dashboard is open. Connected provider calendars are read-only.</p>';
+}
+top+='<p class="status" id="calendarMessage">'+esc(calendarError)+'</p><details><summary>Import an exported .ics file instead</summary>'+[['Google','Google Calendar'],['Outlook','Outlook'],['iCloud','iCloud']].map(([p,l])=>'<label>'+l+' import</label><input type="file" data-calendar-provider="'+p+'" accept=".ics,text/calendar">').join('')+'<p><button id="clearEvents">Clear imported events</button></p></details>';
+p.innerHTML=top;
+}
 if(tab==='Music & TV')p.innerHTML='<p>Apple Music and Apple TV now-playing data require Digitaloxide Connect or a compatible Home Assistant / Mac source. Configure a feed in Connections.</p>';
 if(tab==='MyVoyageBoard')p.innerHTML='<p>Manual fallback until the secure read-only MyVoyageBoard API is deployed.</p>'+field('voyageName','Voyage name')+field('voyageDate','Departure date','date')+field('voyageShip','Ship')+field('voyagePort','Departure port');
 if(tab==='Home Energy')p.innerHTML=field('energyCapacity','Battery capacity (kWh)','number')+field('energyPercent','Battery percentage','number')+field('energyLoad','Home load (W)','number')+field('energySolar','Solar (W)','number');
@@ -51,6 +74,12 @@ if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text())
 $('panel').onclick=async e=>{
 const t=e.target;
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number),j=i+d;if(j>=0&&j<s.widgets.length){[s.widgets[i],s.widgets[j]]=[s.widgets[j],s.widgets[i]];save();panel();render()}}
+if(t.id==='calendarLogin'){const pwd=$('calendarPassword')?.value||'';try{await calendarAPI('/login',{method:'POST',body:JSON.stringify({password:pwd})});await refreshCalendars();panel()}catch(e){calendarError=e.message;panel()}}
+if(t.id==='calendarLogout'){try{await calendarAPI('/logout',{method:'POST',body:'{}'})}catch{}calendarEvents=[];calendarLists={};await refreshCalendars();render();panel()}
+if(t.id==='calendarRefresh'){await refreshCalendars(true);panel()}
+if(t.id==='icloudConnect'){const username=$('icloudEmail')?.value||'',password=$('icloudPassword')?.value||'';try{await calendarAPI('/icloud/connect',{method:'POST',body:JSON.stringify({username,password})});await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
+if(t.dataset.calendarSave){const provider=t.dataset.calendarSave,selected=Array.from($('panel').querySelectorAll('input[data-calchoice="'+provider+'"]:checked')).map(x=>x.dataset.calid);try{await calendarAPI('/calendars/'+provider+'/selection',{method:'POST',body:JSON.stringify({selected})});calendarError='Calendar selection saved';await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
+if(t.dataset.calendarDisconnect){const provider=t.dataset.calendarDisconnect;if(confirm('Disconnect '+provider+' and remove its saved credentials?')){try{await calendarAPI('/disconnect/'+provider,{method:'POST',body:'{}'});await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}}
 if(t.id==='lookup'){const out=$('matches');out.textContent='Searching…';try{const q=s.zip.trim();let places;if(/^\d{5}$/.test(q)){const z=await json('https://api.zippopotam.us/us/'+q);places=z.places.map(p=>({name:p['place name'],admin1:p.state,latitude:+p.latitude,longitude:+p.longitude}))}else places=(await json('https://geocoding-api.open-meteo.com/v1/search?count=8&name='+encodeURIComponent(q))).results||[];out.replaceChildren();for(const p of places){const b=document.createElement('button');b.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(', ');b.onclick=()=>{s.place={name:b.textContent,lat:p.latitude,lon:p.longitude};localStorage.setItem('weatherLast',JSON.stringify(s.place));save();weather=null;render();refreshWeather();out.textContent='Location selected'};out.append(b)}if(!places.length)out.textContent='No locations found'}catch{out.textContent='Location lookup unavailable'}}
 if(t.id==='test'){token=$('token').value;connect()}if(t.id==='disconnect'){token='';remote={};s.connect='';save();panel();render()}if(t.id==='clearEvents'){s.events=[];save();render()}if(t.id==='export'){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));a.href=u;a.download='digitaloxide-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 };
@@ -58,5 +87,20 @@ $('settings').onclick=()=>{panel();$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();
 $('night').onclick=()=>document.body.classList.toggle('dim');
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Fullscreen unavailable')}};
-render();refreshWeather();setInterval(tick,1000);setInterval(refreshWeather,600000);setInterval(()=>{if(token)connect()},60000);
+async function calendarAPI(route,opts={}){const r=await fetch('/api/calendar'+route,{credentials:'same-origin',headers:{'Content-Type':'application/json'},cache:'no-store',...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Calendar API error '+r.status);return d}
+async function refreshCalendars(force=false){
+try{
+calendarStatus=await calendarAPI('/status');
+if(calendarStatus.authenticated){
+calendarLists=await calendarAPI('/calendars');
+const d=await calendarAPI('/events');
+calendarEvents=Array.isArray(d.events)?d.events:[];
+calendarError=Object.keys(d.errors||{}).length?'Some providers could not sync: '+Object.keys(d.errors).join(', '):'Last refreshed: '+new Date(d.refreshedAt).toLocaleTimeString();
+}else{calendarEvents=[];calendarLists={}}
+}catch(e){calendarError='Calendar service is unavailable: '+e.message;calendarEvents=[]}
+render();
+if(force&&tab==='Calendars'&&$('dlg').open)panel();
+}
+
+render();refreshWeather();setInterval(tick,1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
