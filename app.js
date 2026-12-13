@@ -1,11 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Services'];
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],photoAlbum:'',photoInterval:'20',services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
+// Preserve existing widget ordering when new widgets are introduced.
+s.widgets=[...(Array.isArray(s.widgets)?s.widgets:[]).filter(n=>names.includes(n)),...names.filter(n=>!Array.isArray(s.widgets)||!s.widgets.includes(n))];
 let token='',weather=null,remote={},tab='General',seq=0;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
+let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 // Ship photos are hosted by MyVoyageBoard; no photo URL is stored in the voyage record.
 const shipSlug=name=>String(name||'').trim().toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90);
 function shipPhotos(name){
@@ -34,12 +37,13 @@ document.addEventListener('error',event=>{
 },true);
 const save=()=>{localStorage.setItem('dxhome',JSON.stringify(s));$('saved').textContent='Saved on this device'};
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
-const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦'};
+const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦','Photos':'▧'};
 function render(){
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
  $('grid').innerHTML=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)).map(n=>'<section class="card" data-widget="'+esc(n)+'"><h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[n]||'')+'</span>'+esc(n)+'</h2>'+widget(n)+'</section>').join('');
  tick();
+ updatePhotoSlide();
  scheduleGridLayout();
 }
 let gridFrame=0;
@@ -91,8 +95,50 @@ if(n==='Home Energy'){
  }else html+='<p class="status">Connect EcoFlow in Settings → Home Energy.</p>';
  return html;
 }
+if(n==='Photos'){
+ if(!s.photoAlbum)return '<div class="photo-empty"><span>▧</span><p>Connect an iCloud Shared Album</p><small>Paste a public album link in Settings → Photos.</small></div>';
+ if(photoData?.photos?.length)return '<div class="photo-stage"><img id="photoSlide" alt="iCloud shared album photo" loading="lazy"><div class="photo-shade"><span id="photoCaption"></span><small id="photoProgress"></small></div></div><p class="status">'+esc(photoData.name||'Shared Album')+'</p>';
+ return '<div class="photo-empty"><span>▧</span><p>'+esc(photoError||'Loading iCloud photos…')+'</p></div>';
+}
 if(n==='Services')return '<div class="links">'+String(s.services).split('\n').map(l=>l.split('|')).filter(a=>safeURL(a[1])).map(a=>'<a href="'+esc(safeURL(a[1]))+'" target="_blank" rel="noopener">'+esc(a[0])+' ↗</a>').join('')+'</div>';return ''
 }
+
+function parsePhotoAlbum(value){
+ try{
+  const u=new URL(String(value||'').trim());
+  if(u.protocol!=='https:'||!['www.icloud.com','icloud.com'].includes(u.hostname)||!/^\/sharedalbum\/?$/.test(u.pathname))return '';
+  const id=u.hash.replace(/^#/,'').split(/[;?]/)[0];
+  return /^[A-Za-z0-9]{8,40}$/.test(id)?id:'';
+ }catch{return ''}
+}
+function updatePhotoSlide(){
+ const img=$('photoSlide');if(!img||!photoData?.photos?.length)return;
+ const photos=photoData.photos;
+ photoIndex%=photos.length;
+ const slide=photos[photoIndex];
+ if(img.dataset.src!==slide.url){img.src=slide.url;img.dataset.src=slide.url}
+ if($('photoCaption'))$('photoCaption').textContent=slide.caption||'';
+ if($('photoProgress'))$('photoProgress').textContent=(photoIndex+1)+' / '+photos.length;
+}
+async function refreshPhotos(){
+ const token=parsePhotoAlbum(s.photoAlbum);
+ if(photoBusy)return;
+ if(!token){photoData=null;photoError=s.photoAlbum?'Use a public iCloud Shared Album link.':'';render();return}
+ photoBusy=true;
+ try{
+  const data=await json('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
+  if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
+  photoData=data;photoError=data.photos.length?'':'No photos in this album yet';photoIndex=0;
+ }catch(e){photoData=null;photoError=e.message}
+ finally{photoBusy=false;render();if(tab==='Photos'&&$('dlg').open)panel()}
+}
+function moveWidget(from,to){
+ if(from<0||to<0||from>=s.widgets.length||to>=s.widgets.length||from===to)return;
+ const [item]=s.widgets.splice(from,1);
+ s.widgets.splice(to,0,item);
+ save();panel();render();
+}
+
 function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'')+' · '+d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});const c=$('countdown');if(c){const diff=new Date(c.dataset.date+'T00:00:00')-d;c.textContent=!Number.isFinite(diff)?'Date unavailable':diff<=0?'Departure day / past':Math.floor(diff/86400000)+'d '+Math.floor(diff/3600000)%24+'h '+Math.floor(diff/60000)%60+'m'}}
 const ico=c=>c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<50?'🌫️':c<70?'🌧️':c<80?'❄️':c<85?'🌦️':c<90?'🌨️':'⛈️';
 function weatherHTML(){
@@ -109,7 +155,7 @@ function weatherHTML(){
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq)render()}catch{if(id===seq){weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
-const tabs=['General','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Services','Widgets','Connections','Backup'];
+const tabs=['General','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Services','Widgets','Connections','Backup'];
 const field=(k,l,type='text')=>'<label>'+l+'</label><input data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'">';
 const select=(k,l,items)=>'<label>'+l+'</label><select data-key="'+k+'">'+items.map(([v,t])=>'<option value="'+v+'" '+(s[k]===v?'selected':'')+'>'+t+'</option>').join('')+'</select>';
 function panel(){
@@ -168,22 +214,24 @@ if(tab==='Home Energy'){
  h+='<p class="status">'+esc(ecoError)+'</p><details><summary>Manual backup battery settings</summary>'+field('energyCapacity','Battery capacity (kWh)','number')+field('energyPercent','Battery percentage','number')+field('energyLoad','Home load (W)','number')+field('energySolar','Solar (W)','number')+'</details>';
  p.innerHTML=h;
 }
+if(tab==='Photos')p.innerHTML='<h3>iCloud Shared Album</h3><p class="status">Paste a Shared Album URL from Photos with Public Website turned on. No Apple password needed. Only use albums you are comfortable sharing publicly via their link.</p>'+field('photoAlbum','iCloud Shared Album link','url')+select('photoInterval','Photo changes every',[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="photoRefresh">Load / refresh album</button></p><p class="status">'+esc(photoError|| (photoData?.photos?.length?photoData.photos.length+' photos loaded':'Photos rotate automatically when the tile is visible.'))+'</p><p class="status">Apple’s shared-album interface is unofficial and might change. Your album URL is stored only in this browser’s dashboard settings.</p>';
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
-if(tab==='Widgets')p.innerHTML=s.widgets.map((n,i)=>'<div class="row entry"><label><input type="checkbox" data-widget="'+n+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+n+'</label><div><button data-move="'+i+',-1">↑</button> <button data-move="'+i+',1">↓</button></div></div>').join('');
+if(tab==='Widgets')p.innerHTML='<p class="status">Drag a row by its handle to rearrange the tiles on desktop, or use the arrows. Changes are saved automatically.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+n+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+n+'</label><div><button type="button" aria-label="Move '+n+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+n+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
 if(tab==='Backup')p.innerHTML='<button id="export">Export settings</button><label>Restore settings</label><input id="restore" type="file" accept=".json">';
 }
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;panel()}};
 $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
-if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
+if(k){s[k]=t.type==='checkbox'?t.checked:t.value;save();render();if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.calendarProvider&&t.files[0]){const provider=t.dataset.calendarProvider,raw=(await t.files[0].text()).replace(/\r?\n[ \t]/g,'');const ev=[];for(const b of raw.split('BEGIN:VEVENT').slice(1)){const title=b.match(/^SUMMARY(?:;[^:]*)?:(.*)$/m)?.[1],d=b.match(/^DTSTART(?:;[^:]*)?:(\d{8})(?:T(\d{6})(Z)?)?/m);if(title&&d&&!/^RRULE:/m.test(b)){const a=d[1],h=d[2]||'000000';ev.push({title:title.replace(/\\,/g,',').replace(/\\n/gi,' '),source:provider,date:a.slice(0,4)+'-'+a.slice(4,6)+'-'+a.slice(6)+'T'+h.slice(0,2)+':'+h.slice(2,4)+':'+h.slice(4)+(d[3]||'')})}}s.events=[...(s.events||[]).filter(e=>e.source!==provider),...ev];save();render();$('saved').textContent='Imported '+ev.length+' nonrecurring '+provider+' events. For live sync, configure a private connector.'}
 if(t.id==='restore'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());s={...defaults,...x};if(!Array.isArray(s.widgets)||!Array.isArray(s.hidden)||!Array.isArray(s.events)||!Number.isFinite(s.place?.lat))throw Error();s.widgets=names.filter(n=>s.widgets.includes(n)).sort((a,b)=>x.widgets.indexOf(a)-x.widgets.indexOf(b));token='';remote={};save();render();panel();refreshWeather()}catch{$('saved').textContent='Invalid backup'}}
 };
 $('panel').onclick=async e=>{
 const t=e.target;
-if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number),j=i+d;if(j>=0&&j<s.widgets.length){[s.widgets[i],s.widgets[j]]=[s.widgets[j],s.widgets[i]];save();panel();render()}}
+if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number);moveWidget(i,i+d)}
+if(t.id==='photoRefresh')refreshPhotos();
 if(t.dataset.unconfigured){calendarError='Sign-in requires one-time '+(t.dataset.unconfigured==='microsoft'?'Microsoft Entra':'Google Cloud')+' application registration. Open Advanced setup for this provider. The saved registration is reused for future sign-ins.';panel()}
 if(t.id==='ecoConnect'){const accessKey=$('ecoAccess')?.value||'',secretKey=$('ecoSecret')?.value||'';try{await calendarAPI('/energy/ecoflow/connect',{method:'POST',body:JSON.stringify({accessKey,secretKey})});ecoError='EcoFlow account connected. Select a device and map its sensors.';await refreshEcoFlow(true);panel()}catch(e){ecoError=e.message;panel()}}
 if(t.id==='ecoRefresh'){await refreshEcoFlow(true);panel()}
@@ -200,6 +248,23 @@ if(t.dataset.calendarDisconnect){const provider=t.dataset.calendarDisconnect;if(
 if(t.id==='lookup'){const out=$('matches');out.textContent='Searching…';try{const q=s.zip.trim();let places;if(/^\d{5}$/.test(q)){const z=await json('https://api.zippopotam.us/us/'+q);places=z.places.map(p=>({name:p['place name'],admin1:p.state,latitude:+p.latitude,longitude:+p.longitude}))}else places=(await json('https://geocoding-api.open-meteo.com/v1/search?count=8&name='+encodeURIComponent(q))).results||[];out.replaceChildren();for(const p of places){const b=document.createElement('button');b.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(', ');b.onclick=()=>{s.place={name:b.textContent,lat:p.latitude,lon:p.longitude};localStorage.setItem('weatherLast',JSON.stringify(s.place));save();weather=null;render();refreshWeather();out.textContent='Location selected'};out.append(b)}if(!places.length)out.textContent='No locations found'}catch{out.textContent='Location lookup unavailable'}}
 if(t.id==='test'){token=$('token').value;connect()}if(t.id==='disconnect'){token='';remote={};s.connect='';save();panel();render()}if(t.id==='clearEvents'){s.events=[];save();render()}if(t.id==='export'){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));a.href=u;a.download='digitaloxide-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 };
+let draggedWidget=null;
+$('panel').addEventListener('dragstart',e=>{
+ const row=e.target.closest('.widget-sort-row');
+ if(!row)return;
+ draggedWidget=Number(row.dataset.sortIndex);
+ e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(draggedWidget));
+});
+$('panel').addEventListener('dragover',e=>{
+ const row=e.target.closest('.widget-sort-row');
+ if(row&&draggedWidget!==null){e.preventDefault();e.dataTransfer.dropEffect='move'}
+});
+$('panel').addEventListener('drop',e=>{
+ const row=e.target.closest('.widget-sort-row');
+ if(row&&draggedWidget!==null){e.preventDefault();moveWidget(draggedWidget,Number(row.dataset.sortIndex))}
+ draggedWidget=null;
+});
+$('panel').addEventListener('dragend',()=>{draggedWidget=null});
 $('settings').onclick=()=>{panel();$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();
 $('night').onclick=()=>document.body.classList.toggle('dim');
@@ -230,5 +295,5 @@ await refreshEcoFlow(force);
 if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();refreshWeather();setInterval(tick,1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+render();refreshPhotos();refreshWeather();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
