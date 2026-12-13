@@ -853,11 +853,11 @@ function scopedDashboardDocument(req){
  }else if(identified)device=identified;
  const master=dashboardDocument(),override=device?.dashboardSettings;
  if(override?.config)return {
-  initialized:true,revision:Number(override.revision)||0,updatedAt:override.updatedAt||0,
+  initialized:true,revision:Number(device.dashboardRevision||override.revision)||0,updatedAt:override.updatedAt||0,
   settings:upgradeSportsSettings(override.config),source:'device',deviceId:device.id,
-  syncTag:'device:'+device.id+':'+(Number(override.revision)||0)
+  syncTag:'device:'+device.id+':'+(Number(device.dashboardRevision||override.revision)||0)
  };
- return {...master,revision:requested?0:master.revision,source:'master',deviceId:device?.id||null,
+ return {...master,revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
   syncTag:'master:'+(Number(master.revision)||0)};
 }
 app.get('/dashboard-sync/status',(req,res)=>{
@@ -920,13 +920,14 @@ app.put('/dashboard-sync/settings',guard,(req,res)=>{
  const device=deviceId?state.displayDevices?.[deviceId]:null;
  if(deviceId&&!device)return res.status(404).json({error:'Target display not found'});
  if(deviceId&&!state.dashboardSync?.config)return res.status(409).json({error:'Publish the shared master dashboard first'});
- const previous=device?Number(device.dashboardSettings?.revision)||0:Number(state.dashboardSync?.revision)||0;
+ const previous=device?Number(device.dashboardRevision||device.dashboardSettings?.revision)||0:Number(state.dashboardSync?.revision)||0;
  if(expected!==previous)return res.status(409).json({error:'Settings changed on another screen. Reload before saving.',revision:previous});
  let settings;
  try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
  catch(e){return res.status(400).json({error:e.message})}
  if(device){
-  device.dashboardSettings={config:settings,revision:previous+1,updatedAt:Date.now()};
+  device.dashboardRevision=previous+1;
+  device.dashboardSettings={config:settings,revision:device.dashboardRevision,updatedAt:Date.now()};
  }else{
   state.dashboardSync||={};
   state.dashboardSync.config=settings;
@@ -941,6 +942,7 @@ app.delete('/dashboard-sync/settings',guard,(req,res)=>{
  const id=String(req.query?.deviceId||'').trim();
  const device=id?state.displayDevices?.[id]:null;
  if(!device)return res.status(404).json({error:'Select a paired display'});
+ device.dashboardRevision=(Number(device.dashboardRevision||device.dashboardSettings?.revision)||0)+1;
  delete device.dashboardSettings;
  persist();
  res.json(scopedDashboardDocument(req));
