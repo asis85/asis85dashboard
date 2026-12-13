@@ -74,25 +74,27 @@ function parseICS(raw,source,calendar){
  try{
   const parsed=new ICAL.Component(ICAL.parse(raw));
   for(const v of parsed.getAllSubcomponents('vevent')){
-   const ev=new ICAL.Event(v);
-   const originalAllDay=Boolean(ev.startDate?.isDate);
-   const dayValue=t=>originalAllDay?t.toString().slice(0,10):undefined;
-   const makeEvent=t=>({
-    title:ev.summary||'Untitled event',
-    date:t.toJSDate().toISOString(),
-    source,calendar,allDay:originalAllDay,day:dayValue(t)
-   });
-   if(ev.isRecurring()){
-    const it=ev.iterator(),limit=12000;
-    for(let i=0;i<limit;i++){
-     const t=it.next();if(!t)break;
-     const start=t.toJSDate();
-     if(start>Date.now()+35*86400000)break;
-     if(start>=Date.now()-86400000)out.push(makeEvent(t));
-    }
-   }else out.push(makeEvent(ev.startDate));
+   try{
+    const ev=new ICAL.Event(v);
+    const originalAllDay=Boolean(ev.startDate?.isDate);
+    const makeEvent=t=>({
+     title:ev.summary||'Untitled event',
+     date:t.toJSDate().toISOString(),
+     source,calendar,allDay:originalAllDay,
+     day:originalAllDay?t.toString().slice(0,10):undefined
+    });
+    if(ev.isRecurring()){
+     const it=ev.iterator(),limit=12000;
+     for(let i=0;i<limit;i++){
+      const t=it.next();if(!t)break;
+      const start=t.toJSDate();
+      if(start.getTime()>Date.now()+35*86400000)break;
+      if(start.getTime()>=Date.now()-86400000)out.push(makeEvent(t));
+     }
+    }else out.push(makeEvent(ev.startDate));
+   }catch(e){console.warn('Skipping one invalid iCloud event:',e.message)}
   }
- }catch(e){console.error('Could not parse one calendar item:',e.message)}
+ }catch(e){console.error('Could not parse calendar response:',e.message)}
  return out;
 }
 async function icloudEvents(start,end){const a=state.accounts.icloud,items=[];for(const id of a.selected||[]){const cal=a.calendars?.find(c=>c.id===id);if(!cal)continue;const body='<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="'+start.replace(/[-:]/g,'').replace('.000','')+'" end="'+end.replace(/[-:]/g,'').replace('.000','')+'"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>';const x=await dav(id,body,'REPORT','1');for(const r of x?.response||[]){const data=findProps(r)['calendar-data'];if(typeof data==='string')items.push(...parseICS(data,'icloud',cal.name))}}return items.filter(e=>new Date(e.date)>=new Date(start)&&new Date(e.date)<=new Date(end))}
