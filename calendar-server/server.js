@@ -10,40 +10,45 @@ app.set('trust proxy',1);
 app.disable('x-powered-by');
 app.use(express.json({limit:'20kb'}));
 const port=Number(process.env.PORT||3001);
-const base=(process.env.PUBLIC_URL||'').replace(/\/$/,'');
-const admin=process.env.CALENDAR_ADMIN_PASSWORD||'';
-const keyHex=process.env.CALENDAR_ENCRYPTION_KEY||'';
-const key=/^[a-f\d]{64}$/i.test(keyHex)?Buffer.from(keyHex,'hex'):null;
-const sessionSecret=process.env.CALENDAR_SESSION_SECRET||'';
-const ready=Boolean(base.startsWith('https://')&&admin.length>=16&&key&&sessionSecret.length>=32);
+const base=(process.env.PUBLIC_URL||'https://dashboard.digitaloxide.online').replace(/\/$/,'');
 const storeFile=process.env.CALENDAR_DATA_FILE||'/data/calendar-connections.enc';
-const google={id:process.env.GOOGLE_CLIENT_ID||'',secret:process.env.GOOGLE_CLIENT_SECRET||'',
-  authorize:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',
-  scopes:'https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly'};
-const microsoft={id:process.env.MICROSOFT_CLIENT_ID||'',secret:process.env.MICROSOFT_CLIENT_SECRET||'',
-  authorize:'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
-  token:'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-  scopes:'offline_access Calendars.Read'};
+fs.mkdirSync(path.dirname(storeFile),{recursive:true,mode:0o700});
+const keyFile=path.join(path.dirname(storeFile),'calendar-local-key');
+let key;
+if(/^[a-f\d]{64}$/i.test(process.env.CALENDAR_ENCRYPTION_KEY||''))key=Buffer.from(process.env.CALENDAR_ENCRYPTION_KEY,'hex');
+else if(fs.existsSync(keyFile)){key=Buffer.from(fs.readFileSync(keyFile,'utf8'),'hex');if(key.length!==32)throw Error('Invalid encryption key')}
+else{key=crypto.randomBytes(32);fs.writeFileSync(keyFile,key.toString('hex'),{mode:0o600})}
+const google={id:'',secret:'',authorize:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',scopes:'https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly'};
+const microsoft={id:'',secret:'',authorize:'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',token:'https://login.microsoftonline.com/common/oauth2/v2.0/token',scopes:'offline_access Calendars.Read'};
 const providers={google,microsoft};
 const xml=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',removeNSPrefix:true,parseTagValue:false,trimValues:true,isArray:(tag)=>['response','propstat'].includes(tag)});
 const pending=new Map(),attempts=new Map();
-let state={accounts:{}};
-function decrypt(raw){const b=Buffer.from(raw,'base64');const d=crypto.createDecipheriv('aes-256-gcm',key,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8'))}
-function encrypt(x){const iv=crypto.randomBytes(12),e=crypto.createCipheriv('aes-256-gcm',key,iv);const payload=Buffer.concat([e.update(JSON.stringify(x),'utf8'),e.final()]);return Buffer.concat([iv,e.getAuthTag(),payload]).toString('base64')}
-if(ready&&fs.existsSync(storeFile)){try{state=decrypt(fs.readFileSync(storeFile,'utf8'))}catch(e){console.error('Encrypted calendar data cannot be read:',e.message);process.exit(1)}}
-function persist(){cache.time=0;fs.mkdirSync(path.dirname(storeFile),{recursive:true,mode:0o700});const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(state),{mode:0o600});fs.renameSync(tmp,storeFile)}
-const hash=x=>crypto.createHmac('sha256',sessionSecret).update(x).digest('hex');
+let state={accounts:{},settings:{}};
+function decrypt(raw){const b=Buffer.from(raw,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8'))}
+function encrypt(x){const iv=crypto.randomBytes(12),e=crypto.createCipheriv('aes-256-gcm',key,iv);return Buffer.concat([iv,e.getAuthTag(),e.update(JSON.stringify(x),'utf8'),e.final()]).toString('base64')}
+if(fs.existsSync(storeFile)){try{state=decrypt(fs.readFileSync(storeFile,'utf8'))}catch(e){console.error('Unable to decrypt saved calendars:',e.message);process.exit(1)}}
+state.accounts||={};state.settings||={};state.settings.sessionSecret||=process.env.CALENDAR_SESSION_SECRET||crypto.randomBytes(32).toString('hex');
+for(const p of Object.keys(providers)){providers[p].id=state.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=state.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
+const ready=()=>Boolean(base.startsWith('https://')&&(state.settings.passwordHash||process.env.CALENDAR_ADMIN_PASSWORD?.length>=16));
+function persist(){cache.time=0;const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(state),{mode:0o600});fs.renameSync(tmp,storeFile)}
+const hash=x=>crypto.createHmac('sha256',state.settings.sessionSecret).update(x).digest('hex');
 const equal=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(x=>x.length===2));
-function logged(req){if(!ready)return false;const value=cookies(req).dxcalendar||'',parts=value.split('.');if(parts.length!==3||!equal(parts[2],hash(parts[0]+'.'+parts[1])))return false;return Number(parts[1])>Date.now()&&parts[0].length===32}
-function guard(req,res,next){if(!ready)return res.status(503).json({error:'Calendar Connect is not configured'});if(!logged(req))return res.status(401).json({error:'Sign in to Calendar Connect'});next()}
-function originGuard(req,res,next){if(!ready)return res.status(503).json({error:'Calendar Connect is not configured'});if(['POST','PATCH','DELETE'].includes(req.method)){const origin=req.headers.origin; if(origin!==base)return res.status(403).json({error:'Invalid request origin'})}next()}
-app.use(originGuard);
-app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
-app.get('/health',(_req,res)=>res.json({ok:true,configured:ready}));
-app.get('/status',(req,res)=>res.json({configured:ready,authenticated:logged(req),available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
-app.post('/login',(req,res)=>{const ip=req.ip||'unknown',a=attempts.get(ip)||{count:0,until:0};if(a.until>Date.now())return res.status(429).json({error:'Too many attempts. Try again later.'});if(!equal(req.body?.password||'',admin)){a.count++;if(a.count>=5){a.until=Date.now()+15*60*1000;a.count=0}attempts.set(ip,a);return res.status(401).json({error:'Incorrect calendar password'})}attempts.delete(ip);if(!ready)return res.status(503).json({error:'Calendar Connect is not configured'});const id=crypto.randomBytes(16).toString('hex'),expiry=String(Date.now()+7*86400000),body=id+'.'+expiry;res.cookie('dxcalendar',body+'.'+hash(body),{httpOnly:true,secure:true,sameSite:'lax',maxAge:7*86400000,path:'/api/calendar'}).json({authenticated:true})});
-app.post('/logout',guard,(req,res)=>{res.clearCookie('dxcalendar',{path:'/api/calendar',secure:true,sameSite:'lax'}).json({ok:true})});
+function checkPassword(pwd){if(typeof pwd!=='string'||pwd.length>256)return false;const v=state.settings.passwordHash;if(v){const [salt,hash]=v.split(':');return equal(crypto.scryptSync(pwd,salt,64).toString('hex'),hash)}return equal(pwd,process.env.CALENDAR_ADMIN_PASSWORD||'')}
+function logged(req){if(!ready())return false;const v=cookies(req).dxcalendar||'',p=v.split('.');return p.length===3&&equal(p[2],hash(p[0]+'.'+p[1]))&&Number(p[1])>Date.now()&&p[0].length===32}
+function guard(req,res,next){if(!ready())return res.status(503).json({error:'Complete first-time calendar setup'});if(!logged(req))return res.status(401).json({error:'Unlock Calendar Connect'});next()}
+app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');if(['POST','PATCH','DELETE'].includes(req.method)&&req.headers.origin!==base)return res.status(403).json({error:'Invalid origin'});next()});
+const setupCode=ready()?null:crypto.randomBytes(18).toString('base64url');
+if(setupCode)console.log('\nDIGITALOXIDE CALENDAR FIRST SETUP CODE: '+setupCode+'\nEnter this code in Dashboard > Settings > Calendars; do not share it.\n');
+function rate(req){const ip=req.ip||'unknown',a=attempts.get(ip)||{count:0,until:0};return {blocked:a.until>Date.now(),a,ip}}
+function bad(v){v.a.count++;if(v.a.count>=5){v.a.until=Date.now()+15*60000;v.a.count=0}attempts.set(v.ip,v.a)}
+app.get('/health',(_req,res)=>res.json({ok:true,configured:ready()}));
+app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
+app.post('/setup',(req,res)=>{if(ready()||!setupCode)return res.status(409).json({error:'Already configured'});const r=rate(req);if(r.blocked)return res.status(429).json({error:'Try later'});if(!equal(req.body?.setupCode||'',setupCode)){bad(r);return res.status(401).json({error:'Incorrect setup code'})}const p=req.body?.password;if(typeof p!=='string'||p.length<16||p.length>256)return res.status(400).json({error:'Choose a password at least 16 characters long'});const salt=crypto.randomBytes(16).toString('hex');state.settings.passwordHash=salt+':'+crypto.scryptSync(p,salt,64).toString('hex');persist();attempts.clear();res.json({ok:true});console.log('Calendar setup completed. First-time code invalidated.')});
+app.post('/login',(req,res)=>{if(!ready())return res.status(503).json({error:'Complete first-time setup'});const r=rate(req);if(r.blocked)return res.status(429).json({error:'Too many attempts'});if(!checkPassword(req.body?.password||'')){bad(r);return res.status(401).json({error:'Incorrect calendar password'})}attempts.delete(r.ip);const id=crypto.randomBytes(16).toString('hex'),expiry=String(Date.now()+30*86400000),body=id+'.'+expiry;res.cookie('dxcalendar',body+'.'+hash(body),{httpOnly:true,secure:true,sameSite:'lax',maxAge:30*86400000,path:'/api/calendar'}).json({authenticated:true})});
+app.post('/logout',guard,(req,res)=>res.clearCookie('dxcalendar',{path:'/api/calendar',secure:true,sameSite:'lax'}).json({ok:true}));
+app.get('/provider-config',guard,(_req,res)=>res.json(Object.fromEntries(Object.keys(providers).map(p=>[p,{id:providers[p].id,hasSecret:!!providers[p].secret}]))));
+app.post('/provider-config/:provider',guard,(req,res)=>{const p=req.params.provider,c=providers[p];if(!c)return res.status(404).json({error:'Unknown provider'});const id=String(req.body?.id||'').trim(),secret=String(req.body?.secret||'');if(id.length<5||id.length>500||secret.length>1000||(!secret&&!c.secret))return res.status(400).json({error:'Enter valid client ID and client secret'});c.id=id;if(secret)c.secret=secret;state.settings[p]={id:c.id,secret:c.secret};persist();res.json({ok:true})});
 const callback=p=>base+'/api/calendar/'+p+'/callback';
 function oauthURL(p,req){const c=providers[p];if(!c?.id||!c?.secret)throw Error('Provider not configured');const nonce=crypto.randomBytes(24).toString('hex');pending.set(nonce,{p,expiry:Date.now()+600000,session:cookies(req).dxcalendar});const u=new URL(c.authorize);for(const [k,v] of Object.entries({client_id:c.id,redirect_uri:callback(p),response_type:'code',scope:c.scopes,state:nonce}))u.searchParams.set(k,v);if(p==='google'){u.searchParams.set('access_type','offline');u.searchParams.set('prompt','consent')}return u.toString()}
 for(const p of Object.keys(providers)){
@@ -73,4 +78,4 @@ app.post('/disconnect/:provider',guard,(req,res)=>{if(!['google','microsoft','ic
 const cache={time:0,events:[]};
 app.get('/events',guard,async(req,res)=>{if(!req.query.refresh&&Date.now()-cache.time<120000)return res.json({events:cache.events,refreshedAt:cache.time});const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();const events=[],errors={};for(const p of Object.keys(state.accounts)){try{events.push(...await fetchEvents(p,start,end))}catch(e){console.error('Calendar fetch '+p+':',e.message);errors[p]='Sync unavailable'}}cache.time=Date.now();cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);res.json({events:cache.events,errors,refreshedAt:cache.time})});
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
-app.listen(port,'0.0.0.0',()=>console.log('Calendar Connect listening on',port,'configured:',ready));
+app.listen(port,'0.0.0.0',()=>console.log('Calendar Connect listening on',port,'configured:',ready()));
