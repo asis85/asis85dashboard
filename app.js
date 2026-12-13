@@ -219,7 +219,25 @@ if(n==='Stocks'){
   const delta=q.previous?100*(q.price-q.previous)/q.previous:null;
   const trend=delta===null?'neutral':delta>=0?'up':'down';
   const digits=q.price>=100?2:3;
-  return '<div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(q.currency==='USD'?' '<div class="links">'+String(s.services).split('\n').map(l=>l.split('|')).filter(a=>safeURL(a[1])).map(a=>'<a href="'+esc(safeURL(a[1]))+'" target="_blank" rel="noopener">'+esc(a[0])+' ↗</a>').join('')+'</div>';return ''
+  return '<div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(q.currency==='USD'?'$':'')+q.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits})+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'%')+'</small></div></div>';
+ }).join('')+'</div><p class="status">'+esc(marketError||'Quotes may be delayed · Not for trading decisions')+'</p>';
+}
+if(n==='NFL'){
+ if(!nflData)return '<p class="status">'+esc(nflError||'Loading NFL team…')+'</p><p class="status">Choose a team in Settings → NFL.</p>';
+ const d=nflData,g=d.game;
+ let out='<div class="nfl-heading">'+(d.logo?'<img src="'+esc(d.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span>🏈</span>')+
+ '<div><strong>'+esc(d.teamName)+'</strong><small>'+esc(d.record||'Record unavailable')+(d.division?' · '+esc(d.division):'')+'</small></div></div>';
+ if(d.divisionRank||d.conferenceRank)out+='<p class="status">'+(d.divisionRank?'Division: '+esc(d.divisionRank):'')+(d.conferenceRank?' · Conference: '+esc(d.conferenceRank):'')+'</p>';
+ if(g){
+  const away=g.teams.find(t=>!t.home),home=g.teams.find(t=>t.home);
+  out+='<div class="nfl-game"><div class="nfl-game-top"><strong>'+esc(g.status.state==='live'?'● LIVE':g.status.state==='final'?'FINAL':'NEXT GAME')+'</strong><small>'+esc(g.status.state==='scheduled'?new Date(g.date).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):g.status.detail||'')+'</small></div>'+
+  '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
+  (g.status.state==='live'?'<p class="nfl-live">Live · '+esc(g.status.detail||'Game in progress')+'</p>':'')+'</div>';
+ }else out+='<p class="status">No upcoming game available from the current feed.</p>';
+ return out+'<p class="status">'+esc(nflError||'NFL data refreshes automatically · Unofficial ESPN feed')+'</p>';
+}
+if(n==='Services')return '<div class="links">'+String(s.services).split('\n').map(l=>l.split('|')).filter(a=>safeURL(a[1])).map(a=>'<a href="'+esc(safeURL(a[1]))+'" target="_blank" rel="noopener">'+esc(a[0])+' ↗</a>').join('')+'</div>';return '';
+
 }
 
 
@@ -821,7 +839,7 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>refreshNFL(),nflData?.isLive?60000:300000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+render();refreshPhotos();refreshWeather();loadNFLTeams();refreshNFL();refreshStocks();setInterval(tick,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);setInterval(()=>{if(nflData?.isLive||Date.now()-nflLastUpdate>=300000)refreshNFL()},60000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});:'')+q.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits})+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'%')+'</small></div></div>';
  }).join('')+'</div><p class="status">'+esc(marketError||'Quotes may be delayed · Not for trading decisions')+'</p>';
 }
