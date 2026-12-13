@@ -321,7 +321,7 @@ const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':
 const SPORT_LEAD_TIME=21*86400000, SPORT_FINAL_GRACE=36*3600000;
 function sportSeasonState(league,now=Date.now()){
  const data=league==='nfl'?nflData:mlbData;
- if(!data||data.stale)return 'unknown';
+ if(!data||data.stale||data.seasonKnown===false)return 'unknown';
  const g=data.game;
  if(!g)return 'offseason';
  if(g.status?.state==='live')return 'active';
@@ -753,7 +753,7 @@ async function nflBrowserFallback(){
  return {team,teamName:teamInfo.displayName||boardTeam?.team?.displayName||knownName||team,
   logo:teamInfo.logos?.[0]?.href||boardTeam?.team?.logo||'',
   record:String(record),division:String(teamInfo.standingSummary||''),divisionRank:null,conferenceRank:null,
-  game:live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,isLive:Boolean(live),updatedAt:Date.now(),source:'ESPN direct browser scores',
+  game:live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',updatedAt:Date.now(),source:'ESPN direct browser scores',
   direct:true,partial:boardResult.status!=='fulfilled'||scheduleResult.status!=='fulfilled'};
 }
 async function refreshNFL(){
@@ -823,7 +823,7 @@ async function mlbBrowserFallback(team){
  return {team,teamName:tm.displayName||matched?.team?.displayName||mlbTeams.find(t=>t.code===team)?.name||team,
  logo:tm.logos?.[0]?.href||matched?.team?.logo||'',
  record:tm.record?.items?.[0]?.summary||matched?.records?.[0]?.summary||'Record unavailable',division:tm.standingSummary||'',
- game:live||recent||upcoming||null,isLive:Boolean(live),offseason:!live&&!recent&&!upcoming,updatedAt:Date.now(),source:'ESPN MLB direct browser scores'};
+ game:live||recent||upcoming||null,isLive:Boolean(live),seasonKnown:schedule.status==='fulfilled',offseason:!live&&!recent&&!upcoming,updatedAt:Date.now(),source:'ESPN MLB direct browser scores'};
 }
 async function loadMLBTeams(){
  try{
