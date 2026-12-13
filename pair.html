@@ -57,8 +57,19 @@ async function check(){
    localStorage.setItem('dx-device-token',data.deviceToken);
    // A new per-device credential replaces the legacy shared key.
    localStorage.removeItem('dx-display-key');
-   stop();status('Display connected! Opening your dashboard…');
-   window.location.replace('/');
+   stop();status('Pairing approved. Checking TV connection…');
+   try{
+    const check=await fetch('/api/calendar/display/heartbeat',{
+     method:'POST',credentials:'same-origin',cache:'no-store',
+     headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':data.deviceToken},
+     body:JSON.stringify({width:screen.width,height:screen.height,client:'tv-pairing'})
+    });
+    if(!check.ok)throw Error('Server returned HTTP '+check.status);
+    status('TV connected successfully! Opening dashboard…');
+    window.location.replace('/');
+   }catch(error){
+    status('Pairing approved, but the TV connection check failed: '+error.message+'. Use New code if needed, or open the dashboard to retry.');
+   }
   }
  }catch(e){status('Waiting for server: '+e.message)}
  finally{checking=false}
