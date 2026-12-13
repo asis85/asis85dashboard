@@ -118,11 +118,11 @@ async function refreshSharedSync(){
   const status=await syncRequest('status');
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
-  syncVersion=syncInitialized&&syncVersion===0?status.revision:syncVersion;
-  if(syncRole!=='none'&&syncInitialized&&status.revision!==syncVersion){
+  if(syncRole!=='none'&&syncInitialized&&(status.revision!==syncVersion||!syncUpdatedAt)){
    const doc=await syncRequest('settings');
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);
   }
+  if(syncRole==='display'&&syncInitialized&&(!calendarEvents.length||!ecoStatus.connected))refreshCalendars();
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in as administrator to publish your dashboard.';
   else syncError='';
  }catch(e){syncError='Server sync unavailable; using last saved settings: '+e.message}
@@ -1068,6 +1068,13 @@ $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exi
 async function calendarAPI(route,opts={}){const r=await fetch('/api/calendar'+route,{credentials:'same-origin',headers:{'Content-Type':'application/json'},cache:'no-store',...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Calendar API error '+r.status);return d}
 async function refreshEcoFlow(force=false){
  try{
+  if(syncRole==='display'){
+   const result=await syncRequest('energy');
+   ecoStatus={connected:result.connected,selected:result.selected,devices:result.devices||[],fields:result.fields||{}};
+   ecoData=result.readings||null;
+   ecoError=result.error||'';
+   render();return;
+  }
   if(!calendarStatus.authenticated){ecoStatus={connected:false,devices:[],fields:{}};ecoData=null;render();return}
   ecoStatus=await calendarAPI('/energy/ecoflow/status');
   if(ecoStatus.connected&&ecoStatus.selected)ecoData=await calendarAPI('/energy/ecoflow/readings'+(force?'?refresh=1':''));
@@ -1078,6 +1085,15 @@ async function refreshEcoFlow(force=false){
 }
 async function refreshCalendars(force=false){
  try{
+  if(syncRole==='display'){
+   const doc=await syncRequest('calendar');
+   calendarEvents=Array.isArray(doc.events)?doc.events:calendarEvents;
+   calendarError=Object.keys(doc.errors||{}).length?'Calendar sync unavailable for: '+Object.keys(doc.errors).join(', '):'';
+   calendarStale=Boolean(doc.stale);
+   render();
+   await refreshEcoFlow(force);
+   return;
+  }
   calendarStatus=await calendarAPI('/status');
   if(calendarStatus.authenticated){
    calendarLists=await calendarAPI('/calendars');
