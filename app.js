@@ -931,6 +931,8 @@ function nflLiveHTML(){
  const stale=d.stale||Date.now()-Number(d.updatedAt||0)>45000;
  return '<div class="nfl-live-details"><strong>● '+esc(heading)+' · '+(stale?'Delayed':'Last reported')+'</strong>'+
  (d.downDistance?'<p class="nfl-down-distance">'+esc(d.downDistance)+'</p>':'')+
+ (d.fieldPosition&&!String(d.downDistance||'').includes(d.fieldPosition)?'<p class="nfl-field-position">Ball at '+esc(d.fieldPosition)+'</p>':'')+
+ (!d.downDistance&&!d.fieldPosition?'<p class="status">Down and ball position not available from the live feed</p>':'')+
  (d.lastPlay?'<p class="nfl-last-play">'+esc(d.lastPlay)+'</p>':'')+'</div>';
 }
 async function refreshNFL(){
