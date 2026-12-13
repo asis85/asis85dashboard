@@ -79,6 +79,7 @@ let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,s
 let syncKey=localStorage.getItem('dx-display-key')||'';
 let pairedDeviceToken=localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
 let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
+let tvLayoutMode='standard',tvCompact=false,tvAutoExpand=false,tvKeepAwake=false,wakeLockSentinel=null;
 let syncHasDisplayKey=false;
 let syncNewDisplayKey='';
 let lastDisplayDataFetch=0;
@@ -227,6 +228,24 @@ async function revokeDisplayKey(){
  catch(e){syncError=e.message;panel()}
 }
 
+function applyTVLayout(){
+ document.body.classList.toggle('tv-optimized',tvLayoutMode==='tv');
+ document.body.classList.toggle('tv-minimal',tvLayoutMode==='minimal');
+ document.body.classList.toggle('tv-compact',tvLayoutMode==='tv'&&tvCompact);
+ document.body.classList.toggle('tv-auto-expand',tvLayoutMode==='tv'&&tvAutoExpand);
+}
+async function syncTVWakeLock(){
+ if(!tvKeepAwake||document.hidden){
+  if(wakeLockSentinel){try{await wakeLockSentinel.release()}catch(e){}wakeLockSentinel=null}
+  return;
+ }
+ if(wakeLockSentinel||!navigator.wakeLock||typeof navigator.wakeLock.request!=='function')return;
+ try{
+  wakeLockSentinel=await navigator.wakeLock.request('screen');
+  wakeLockSentinel.addEventListener('release',function(){wakeLockSentinel=null});
+ }catch(e){wakeLockSentinel=null}
+}
+document.addEventListener('visibilitychange',function(){syncTVWakeLock()});
 function applyRemoteControls(controls){
  if(!controls||typeof controls!=='object')return;
  const revision=Number(controls.revision)||0;
@@ -236,6 +255,11 @@ function applyRemoteControls(controls){
  lastDeviceRefreshNonce=nonce;
  if(revision===lastDeviceRevision)return;
  lastDeviceRevision=revision;
+ tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\\s*room\\s*tv/i.test(deviceName)?'tv':'standard');
+ tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
+ tvAutoExpand=typeof controls.autoExpand==='boolean'?controls.autoExpand:tvLayoutMode==='tv';
+ tvKeepAwake=controls.keepAwake===true;
+ applyTVLayout();syncTVWakeLock();
  // These are device-local preferences driven only by its administrator.
  for(const prop of ['fitScreen','displayMode'])if(typeof controls[prop]==='boolean')s[prop]=controls[prop];
  localStorage.setItem('dxhome',JSON.stringify(s));
@@ -422,6 +446,7 @@ function refreshSmartExperience(){
  refreshGameTakeover();
 }
 function render(){
+ applyTVLayout();
  applyLivingBackground();
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
@@ -431,7 +456,7 @@ function render(){
  const resetBtn=$('resetLayout');if(resetBtn)resetBtn.hidden=!layoutEditing;
  if(editBtn)editBtn.disabled=syncRole==='display';
  const grid=$('grid');
- const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden()));
+ const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden())&&!(tvLayoutMode==='minimal'&&!['Clock','Weather','Photos'].includes(n)));
  const visible=new Set(wanted);
  for(const card of Array.from(grid.children)){
   if(!visible.has(card.dataset.widget))card.remove();
@@ -456,6 +481,12 @@ function render(){
   }
   if(name==='Photos')card.dataset.photoState=photoReady?'ready':s.photoAlbum?'empty':'unset';
   applyTileSize(card,name);
+  if(tvLayoutMode==='tv'){
+   card.style.gridColumn='';
+   if(tvAutoExpand&&wanted.length===1)card.style.gridColumn='span 12';
+   else if(tvAutoExpand&&wanted.length===2)card.style.gridColumn='span 6';
+   // For more cards, CSS assigns compact widths and dense placement.
+  }
   const editor=card.querySelector('.tile-editor');
   if(layoutEditing){
    if(!editor)card.insertAdjacentHTML('beforeend',layoutControlsHTML(name));
@@ -508,8 +539,8 @@ function fitDashboardToViewport(){
    if(fits(mid))low=mid;else high=mid;
   }
  }
- // Small buffer ensures round-off does not introduce a scrollbar.
- fits(Math.max(.10,low-.005));
+ // Keep 1080p cards readable; use the full width before shrinking.
+ fits(Math.max(tvLayoutMode==='tv'?.65:.10,low-.005));
 }
 function scheduleGridLayout(){
  if(gridFrame)cancelAnimationFrame(gridFrame);
