@@ -81,7 +81,7 @@ async function loadSettings(){
  try{
   const doc=await api('/dashboard-sync/settings');
   initialized=doc.initialized;revision=doc.revision||0;
-  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsRotateInterval:'20',stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
+  config=doc.settings||{widgets:[...names],hidden:[],tileSizes:{},nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',stockSymbols:'AAPL,NCLH',stockDisplayCount:'2',stockRotateInterval:'20',showStockCharts:true,photoAlbum:'',photoInterval:'20',zip:'Olympia',unit:'F',voyageName:'',voyageDate:'',voyageShip:'',voyagePort:''};
   if(!Array.isArray(config.widgets))config.widgets=[...names];
   config.widgets=config.widgets.map(n=>n==='NFL'?'Sports':n);
   config.widgets=[...new Set([...config.widgets.filter(x=>names.includes(x)),...names])];
@@ -122,8 +122,9 @@ function renderEditor(){
    pickField('nflTeam','NFL team',config.nflTeam||'SEA',nflTeams)+
    '<label class="check"><input type="checkbox" data-bool="sportsMLB" '+(config.sportsMLB!==false?'checked':'')+'> Show MLB</label>'+
    pickField('mlbTeam','MLB team',config.mlbTeam||'SEA',mlbTeams)+
+   '<label class="check"><input type="checkbox" data-bool="sportsAutoSeason" '+(config.sportsAutoSeason!==false?'checked':'')+'> Automatically skip off-season leagues</label>'+ 
    pickField('sportsRotateInterval','Switch leagues every',String(config.sportsRotateInterval??'20'),[['0','Manual only'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
-   '<p class="subtle">Both leagues receive automatic scoreboard updates. When MLB is out of season, the card displays team information without a misleading live score.</p>';
+   '<p class="subtle">Both leagues receive automatic scoreboard updates. An off-season league is hidden until the selected team has a game approaching. When neither league is active, the Sports card disappears and returns automatically.</p>';
  }else if(activeTab==='weather'){
   p.innerHTML='<p>Look up a city or ZIP code, then select the location to update all connected TVs.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
   '<div class="actions"><button type="button" id="adminGeoLookup">Find location</button></div><div id="adminGeoResults"></div>'+
