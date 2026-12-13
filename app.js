@@ -217,6 +217,7 @@ function applyRemoteControls(controls){
  localStorage.setItem('dxhome',JSON.stringify(s));
  document.body.classList.toggle('remote-night-clock',Boolean(controls.nightClock));
  render();
+ tick();
 }
 async function heartbeatDisplay(){
  if(!pairedDeviceToken)return;
@@ -839,7 +840,7 @@ function moveWidget(from,to){
  save();panel();render();
 }
 
-function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+function tick(){const d=new Date(),h=d.getHours();$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-Date.now();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){
