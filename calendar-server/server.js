@@ -1124,7 +1124,8 @@ function profileForDevice(device){
 }
 function deviceEffectiveControls(device){
  const profile=profileForDevice(device);
- return profile?{...profile.appearance,...device.controls}:device.controls;
+ return profile?{...profile.appearance,...device.controls,
+  revision:(Number(device.controls.revision)||0)+(Number(profile.revision)||0)*1000000}:device.controls;
 }
 function publicDashboardProfile(profile){
  const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
