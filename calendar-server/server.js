@@ -574,7 +574,7 @@ function nflFieldPosition(situation,competition,currentDrive,coreSituation){
  }
  const driveTeam=String(currentDrive?.team?.abbreviation||'').toUpperCase();
  const rawPossession=String(coreSituation?.possession?.abbreviation||competition.situation?.possession?.abbreviation||'').toUpperCase();
- const possession=[driveTeam,rawPossession].find(v=>v===away||v===home)||'';
+ const possession=[rawPossession,driveTeam].find(v=>v===away||v===home)||'';
  const down=String(situation.downDistance||'');
  const dist=down.match(/\b(?:1st|2nd|3rd|4th)\s*&\s*(\d{1,2})\b/i);
  // First-down line is only directional when the offense is identified.
@@ -613,6 +613,53 @@ app.get('/public/nfl/live',async(req,res)=>{
   const hasCurrentDrive=Array.isArray(currentDrive.plays)&&currentDrive.plays.length>0;
   const situation=nflSituation(summary,competition,currentDrive,hasCurrentDrive?lastPlay:null,coreSituation);
   const field=nflFieldPosition(situation,competition,currentDrive,coreSituation);
+  // ESPN identifies possession by TEAM ID in several scoreboard/summary
+  // responses. Resolve against the two teams in THIS event; never use global
+  // hard-coded IDs or an old drive during a turnover/quarter transition.
+  const competitors=competition.competitors||[];
+  const possessionRaw=coreSituation?.possession??competition.situation?.possession??summary?.situation?.possession;
+  const possessionID=String((typeof possessionRaw==='object'&&possessionRaw)?(possessionRaw.id||possessionRaw.team?.id||''):possessionRaw??'');
+  const possessionMatch=competitors.find(c=>String(c.team?.id||c.id)===possessionID);
+  const possession=possessionMatch?String(possessionMatch.team?.abbreviation||'').toUpperCase():'';
+  const lastScoring=lastPlay&&Number(lastPlay.scoreValue)>0?lastPlay:null;
+  const scoringDescription=String(lastScoring?.type?.text||lastScoring?.text||'').toLowerCase();
+  const scoreType=!lastScoring?'':/touchdown/.test(scoringDescription)?'touchdown':
+   /field goal/.test(scoringDescription)?'field_goal':/safety/.test(scoringDescription)?'safety':
+   /extra point|\bpat\b/.test(scoringDescription)?'extra_point':
+   /two.point|2.point/.test(scoringDescription)?'two_point':'';
+  const playTeamID=String(lastScoring?.team?.id||'');
+  const scoreTeam=competitors.find(c=>String(c.team?.id||c.id)===playTeamID)?.team?.abbreviation||'';
+  if(field){
+   field.possession=possession;
+   field.firstDownYards=null;
+   if(possession){
+   const distanceMatch=String(situation.downDistance||'').match(/\\b(?:1st|2nd|3rd|4th)\\s*&\\s*(\\d{1,2})\\b/i);
+   const distance=distanceMatch?Number(distanceMatch[1]):null;
+   const coordinate=Number(field.yards);
+   const target=distance!==null?(coordinate+(possession===field.away?distance:-distance)):null;
+   field.firstDownYards=target!==null&&target>0&&target<100?target:null;
+   }
+  }
+  const driveTeamID=String(currentDrive?.team?.id||'');
+  const driveTeam=competitors.find(c=>String(c.team?.id||c.id)===driveTeamID)?.team?.abbreviation||'';
+  const drivePlays=Array.isArray(currentDrive?.plays)?currentDrive.plays:[];
+  const driveSummary=String(currentDrive?.description||currentDrive?.summary||'').slice(0,120);
+  const drive={
+   team:possession||String(driveTeam||'').toUpperCase(),
+   description:driveSummary,
+   plays:drivePlays.length,
+   result:String(currentDrive?.result||'').slice(0,80)
+  };
+  const periodName=String(competition.status?.type?.name||competition.status?.type?.description||'').toUpperCase();
+  const statusDetail=String(competition.status?.type?.detail||competition.status?.type?.shortDetail||'').slice(0,90);
+  const statusLabel=/HALFTIME/.test(periodName)?'Halftime':
+   /END_PERIOD|END_QUARTER/.test(periodName)?('End of Q'+String(Number(competition.status?.period)||'?')):
+   /OVERTIME/.test(periodName)?'Overtime':
+   /FINAL/.test(periodName)?'Final':statusDetail;
+  // A real 40/25-second NFL play clock is not part of ESPN's ordinary game
+  // summary. Only expose a value when the upstream explicitly supplies one.
+  const playClockRaw=coreSituation?.playClock??competition.situation?.playClock;
+  const playClock=Number.isInteger(Number(playClockRaw))&&playClockRaw!==undefined&&playClockRaw!==null&&Number(playClockRaw)>=0&&Number(playClockRaw)<=40?Number(playClockRaw):null;
   const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
   const state=String(raw.type?.state||'pre');
   const live=state==='in';
@@ -624,7 +671,12 @@ app.get('/public/nfl/live',async(req,res)=>{
    fieldPosition:live?situation.fieldPosition:'',
    situationSource:live?situation.situationSource:'',
    field:live?field:null,
-   possession:live?String(competition.situation?.possession||summary?.situation?.possession||'').slice(0,60):'',
+   possession:live?possession:'',
+   possessionSource:live?(possession?'event situation':'unavailable'):'',
+   playClock:live?playClock:null,
+   drive:live?drive:null,
+   statusLabel,
+   scoring:live&&scoreType&&scoreTeam?{playId:String(lastScoring.id||''),kind:scoreType,team:String(scoreTeam).toUpperCase()}:null,
    lastPlay:live?String(lastPlay.text||situation.lastPlay?.text||'').slice(0,320):'',
    playId:live?String(lastPlay.id||'').slice(0,30):'',
    source:'ESPN game summary'
@@ -642,6 +694,26 @@ app.get('/public/nfl',async(req,res)=>{
  let team=String(req.query.team||'SEA').toUpperCase();
  team=teamAliases[team]||team;
  if(!nflCodes.has(team))return res.status(400).json({error:'Unknown NFL team'});
+ // Live games use a lightweight scoreboard-only refresh (~12 seconds) so
+ // multiple Apple TVs do not repeatedly fetch standings and season schedules.
+ const liveCache=nflCache.get('team:'+team);
+ if(liveCache?.data?.game?.status?.state==='live'){
+  if(Date.now()-liveCache.saved<12000)return res.json(liveCache.data);
+  try{
+   const board=await publicJSON(espnRoot+'scoreboard?limit=100',10000);
+   const game=(board.events||[]).find(e=>String(e.id)===String(liveCache.data.game?.id));
+   if(game){
+    const updated=espnMatch(game,team);
+    if(updated&&updated.teams?.some(t=>t.score!==null&&t.score!==undefined)){
+     const next={...liveCache.data,game:updated,isLive:updated.status?.state==='live',updatedAt:Date.now()};
+     putCache(nflCache,'team:'+team,next);
+     return res.json(next);
+    }
+   }
+  }catch(err){console.warn('Quick live NFL refresh unavailable:',err.message)}
+  // Keep the known game visible, but identify the last report as delayed.
+  if(Date.now()-liveCache.saved<60000)return res.json({...liveCache.data,stale:true});
+ }
  const old=fresh(nflCache,'team:'+team,60000);
  if(old)return res.json(old);
  try{
