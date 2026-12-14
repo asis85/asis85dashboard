@@ -86,17 +86,31 @@ let tvButtonVisibility={night:true,full:true,settings:true};
 let browserTVColors={backgroundColor:'#07111F',textColor:'#EDF6FF'};
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
-const profilePreviewId=new URLSearchParams(location.search).get('previewProfile')||'';
+const previewParams=new URLSearchParams(location.search);
+const draftPreviewId=previewParams.get('previewDraft')||'';
+const profilePreviewId=previewParams.get('previewProfile')||'';
+const isProfilePreview=Boolean(draftPreviewId||profilePreviewId);
 let profilePreviewReady=false,profilePreviewError='';
 // An admin may preview a saved profile without pairing or modifying the master.
 async function loadProfileBrowserPreview(){
- if(!/^[0-9a-f]{24}$/i.test(profilePreviewId))return;
+ if(draftPreviewId&&!/^[0-9a-f]{32}$/i.test(draftPreviewId))return;
+ if(!draftPreviewId&&!/^[0-9a-f]{24}$/i.test(profilePreviewId))return;
  try{
-  const response=await fetch('/api/calendar/dashboard-profiles',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok)throw Error(response.status===401?'Sign in to the Admin Portal first':'Profile lookup failed (HTTP '+response.status+')');
-  const data=await response.json();
-  const profile=(data.profiles||[]).find(p=>p.id===profilePreviewId);
-  if(!profile)throw Error('This dashboard profile no longer exists');
+  let profile;
+  if(draftPreviewId){
+   const response=await fetch('/api/calendar/dashboard-profiles/draft-preview/'+encodeURIComponent(draftPreviewId),{credentials:'same-origin',cache:'no-store'});
+   if(!response.ok){
+    const data=await response.json().catch(()=>({}));
+    throw Error(data.error||'Draft preview unavailable (HTTP '+response.status+')');
+   }
+   profile=await response.json();
+  }else{
+   const response=await fetch('/api/calendar/dashboard-profiles',{credentials:'same-origin',cache:'no-store'});
+   if(!response.ok)throw Error(response.status===401?'Sign in to the Admin Portal first':'Profile lookup failed (HTTP '+response.status+')');
+   const data=await response.json();
+   profile=(data.profiles||[]).find(p=>p.id===profilePreviewId);
+   if(!profile)throw Error('This dashboard profile no longer exists');
+  }
   s={...s,...profile.settings,tvBrowserStyle:profile.settings.tvBrowserStyle===true,tvSlots:profile.settings.tvSlots||[]};
   s.fitScreen=false;s.displayMode=true;
   browserTVColors={
@@ -174,7 +188,7 @@ function reportSyncStatus(message){
  const output=$('saved');if(output)output.textContent=message;
 }
 function save(){
- if(profilePreviewId)return; // No writes to localStorage or the server from a preview.
+ if(isProfilePreview)return; // No writes to localStorage or the server from a preview.
  localStorage.setItem('dxhome',JSON.stringify(s));
  if(!syncApplying&&syncRole==='admin'&&syncInitialized){
   syncDirty=true;
@@ -229,7 +243,7 @@ function applySharedSettings(config,version,updatedAt){
  }
 }
 async function refreshSharedSync(){
- if(profilePreviewId)return; // Preview is read-only; never replace its data with the shared master.
+ if(isProfilePreview)return; // Preview is read-only; never replace its data with the shared master.
  if(syncBusy||syncDirty)return;
  syncBusy=true;
  try{
@@ -341,7 +355,7 @@ async function syncTVWakeLock(){
 }
 document.addEventListener('visibilitychange',function(){syncTVWakeLock()});
 function applyRemoteControls(controls){
- if(profilePreviewId||!controls||typeof controls!=='object')return;
+ if(isProfilePreview||!controls||typeof controls!=='object')return;
  const revision=Number(controls.revision)||0;
  const nonce=Number(controls.refreshNonce)||0;
  if(lastDeviceRevision<0){lastDeviceRefreshNonce=nonce}
@@ -367,7 +381,7 @@ function applyRemoteControls(controls){
  tick();
 }
 async function heartbeatDisplay(){
- if(profilePreviewId||!pairedDeviceToken)return;
+ if(isProfilePreview||!pairedDeviceToken)return;
  try{
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
@@ -413,7 +427,7 @@ async function checkTvPairing(){
 }
 function updateSharedSyncBadge(){
  const el=$('syncStatus');if(!el)return;
- const label=profilePreviewReady?'Preview · '+(profilePreviewId?'TV profile':''):syncRole==='admin'?'Shared · Admin':syncRole==='display'?'Shared · Display':syncError.startsWith('Server sync unavailable')?'Offline · Local':'Local only';
+ const label=profilePreviewReady?'Preview · '+(draftPreviewId?'Unsaved draft':'Saved profile'):syncRole==='admin'?'Shared · Admin':syncRole==='display'?'Shared · Display':syncError.startsWith('Server sync unavailable')?'Offline · Local':'Local only';
  el.textContent=label;el.title=syncError||'Dashboard configuration synchronization';
 }
 function sharedSyncPanel(){
@@ -1921,7 +1935,7 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
-render();updateSharedSyncBadge();refreshSmartExperience();if(profilePreviewId)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
+render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
 if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
