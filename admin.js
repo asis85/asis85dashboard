@@ -551,7 +551,7 @@ function updateProfileDirty(){
  $('profileDirty').textContent=profileChanged?'Unsaved profile changes':activeProfileId?'Saved profile':'New profile';
  $('profileDirty').style.color=profileChanged?'#ffd090':'var(--muted)';
 }
-function markProfileChanged(){profileChanged=true;updateProfileDirty();renderProfilePreview()}
+function markProfileChanged(){profileChanged=true;updateProfileDirty();renderProfilePreview();if(!$('profileTVModal').hidden)renderTVFullscreen()}
 function renderProfileWidgets(){
  const holder=$('profileWidgetEditor');
  if(!profileDraft||!holder)return;
@@ -625,6 +625,39 @@ function renderProfilePreview(){
  const count=visible.reduce((sum,w)=>sum+(settings.tileSizes[w]==='large'?2:1),0);
  grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/($('profilePreviewMode').value==='desktop'?3:4)))+',minmax(0,1fr))';
 }
+function renderTVFullscreen(){
+ const dialog=$('profileTVModal'),screen=$('profileFullScreen'),grid=$('profileFullGrid');
+ if(!dialog||!profileDraft)return;
+ screen.style.background=profileDraft.appearance.backgroundColor;
+ screen.style.color=profileDraft.appearance.textColor;
+ const slots=normalizedTVSlots(profileDraft.settings.tvSlots);
+ grid.innerHTML=slots.map((slot,i)=>{
+  const widget=slot.widgets[0]||'Empty card';
+  const [icon,title,detail]=profileSample(widget);
+  const label=slot.widgets.length>1?'Rotates: '+slot.widgets.join(' → '):widget;
+  return '<div class="profile-tv-slot"><strong>'+esc(widget==='Empty card'?'CARD '+(i+1):widget.toUpperCase())+'</strong>'+
+   '<small>'+esc(label)+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
+ }).join('');
+ grid.style.gridTemplateRows='repeat(2,minmax(0,1fr))';
+}
+function closeTVFullscreen(){
+ $('profileTVModal').hidden=true;
+ document.body.classList.remove('profile-preview-open');
+}
+$('profilePreviewFull').onclick=()=>{
+ if(!profileDraft)return;
+ $('profilePreviewMode').value='tv';
+ renderProfilePreview();renderTVFullscreen();
+ $('profileTVModal').hidden=false;document.body.classList.add('profile-preview-open');
+ $('profileClosePreview').focus();
+};
+$('profileClosePreview').onclick=closeTVFullscreen;
+$('profileTVModal').addEventListener('click',e=>{
+ if(e.target===$('profileTVModal'))closeTVFullscreen();
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('profileTVModal').hidden)closeTVFullscreen();
+});
 function renderProfileDevices(){
  const holder=$('profileDeviceChoices');
  if(!holder)return;
