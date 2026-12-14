@@ -7,6 +7,7 @@ let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(locat
 let dashboardTarget='all',selectedUsesMaster=true;
 let activePage='overview';
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
+let draftPreviewTimer=0,draftPreviewSequence=0;
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
@@ -544,18 +545,33 @@ function renderProfileStudio(){
  $('profileDuplicate').disabled=!activeProfileId;
  renderProfileWidgets();
  renderTVSlots();
- $('profileOpenLive').disabled=!activeProfileId||profileChanged;
+ $('profileOpenLive').disabled=false;
  $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
+ $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
  renderProfilePreview();
  renderProfileDevices();
  updateProfileDirty();
 }
 function updateProfileDirty(){
- $('profileDirty').textContent=profileChanged?'Unsaved profile changes':activeProfileId?'Saved profile':'New profile';
+ const isSaved=Boolean(activeProfileId&&!profileChanged&&profileDraft?.revision>0);
+ $('profileDirty').textContent=profileChanged?'Unsaved profile changes':isSaved?'Saved profile':'New profile · Not saved';
  $('profileDirty').style.color=profileChanged?'#ffd090':'var(--muted)';
+ $('profileAssignmentSection').hidden=!isSaved;
+ $('profileAssign').disabled=!isSaved;
+ $('profileOpenLive').disabled=!profileDraft;
+ $('profileLiveInline').disabled=!profileDraft;
+ $('profileSave').textContent=isSaved?'Save changes':'Save dashboard profile';
 }
-function markProfileChanged(){profileChanged=true;$('profileOpenLive').disabled=true;updateProfileDirty();renderProfilePreview();if(!$('profileTVModal').hidden)renderTVFullscreen()}
+function markProfileChanged(){
+ profileChanged=true;
+ updateProfileDirty();renderProfilePreview();
+ if(!$('profileTVModal').hidden)renderTVFullscreen();
+ if(!$('profileLivePanel').hidden){
+  clearTimeout(draftPreviewTimer);
+  draftPreviewTimer=setTimeout(()=>refreshLiveDraftPreview(),850);
+ }
+}
 function renderProfileWidgets(){
  const holder=$('profileWidgetEditor');
  if(!profileDraft||!holder)return;
@@ -598,7 +614,12 @@ $('profileTVSlots').onchange=e=>{
  for(const i of open){const item=$('profileTVSlots').querySelector('[data-profile-slot="'+i+'"]');if(item)item.open=true}
  markProfileChanged();
 };
-$('profileBrowserTV').onchange=e=>{if(!profileDraft)return;profileDraft.settings.tvBrowserStyle=e.target.checked;markProfileChanged()};
+$('profileBrowserTV').onchange=e=>{
+ if(!profileDraft)return;
+ profileDraft.settings.tvBrowserStyle=e.target.checked;
+ $('profilePreviewMode').value=e.target.checked?'tv':'desktop';
+ markProfileChanged();
+};
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
@@ -606,11 +627,17 @@ $('profileWeatherRotation').onchange=e=>{
 };
 function renderProfilePreview(){
  if(!profileDraft)return;
+ const help=$('profilePreviewStatus');
+ if(help)help.textContent=profileDraft.settings.tvBrowserStyle===true?
+ 'Apple TV-style browser mode ON · Four rotating cards' :
+ 'Apple TV-style browser mode OFF · Standard web dashboard cards';
  const screen=$('profileScreen'),grid=$('profileScreenGrid'),settings=profileDraft.settings;
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
- screen.classList.toggle('desktop-mode',$('profilePreviewMode').value==='desktop');
- if($('profilePreviewMode').value==='tv'){
+ // The preview reflects the layout that this saved profile will actually use.
+ const fourCard=settings.tvBrowserStyle===true&&$('profilePreviewMode').value==='tv';
+ screen.classList.toggle('desktop-mode',!fourCard);
+ if(fourCard){
   const slots=normalizedTVSlots(settings.tvSlots);
   const labels=slots.map((slot,i)=>{
    const widget=slot.widgets[0]||'Empty card';
@@ -628,13 +655,27 @@ function renderProfilePreview(){
   return '<div class="profile-sample-tile '+size+'"><span class="sample-icon">'+esc(icon)+'</span><strong>'+esc(title)+'</strong><span class="sample-detail">'+esc(detail)+'</span></div>';
  }).join(''):'<div class="profile-sample-tile wide">No widgets selected</div>';
  const count=visible.reduce((sum,w)=>sum+(settings.tileSizes[w]==='large'?2:1),0);
- grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/($('profilePreviewMode').value==='desktop'?3:4)))+',minmax(0,1fr))';
+ grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/3))+',minmax(0,1fr))';
 }
 function renderTVFullscreen(){
  const dialog=$('profileTVModal'),screen=$('profileFullScreen'),grid=$('profileFullGrid');
  if(!dialog||!profileDraft)return;
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
+ if(profileDraft.settings.tvBrowserStyle!==true){
+  screen.classList.add('desktop-mode');
+  const settings=profileDraft.settings;
+  const visible=settings.widgets.filter(w=>!settings.hidden.includes(w));
+  grid.innerHTML=visible.length?visible.map(widget=>{
+   const [icon,title,detail]=profileSample(widget);
+   const size=settings.tileSizes[widget]==='large'?'wide':settings.tileSizes[widget]==='small'?'small':'medium';
+   return '<div class="profile-sample-tile '+size+'"><span class="sample-icon">'+esc(icon)+'</span><strong>'+esc(title)+'</strong><span class="sample-detail">'+esc(detail)+'</span></div>';
+  }).join(''):'<div class="profile-sample-tile wide">No standard web widgets selected. Enable them above to display cards.</div>';
+  const count=visible.reduce((sum,w)=>sum+(settings.tileSizes[w]==='large'?2:1),0);
+  grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/3))+',minmax(0,1fr))';
+  return;
+ }
+ screen.classList.remove('desktop-mode');
  const slots=normalizedTVSlots(profileDraft.settings.tvSlots);
  grid.innerHTML=slots.map((slot,i)=>{
   const widget=slot.widgets[0]||'Empty card';
@@ -649,18 +690,53 @@ function closeTVFullscreen(){
  $('profileTVModal').hidden=true;
  document.body.classList.remove('profile-preview-open');
 }
-$('profileOpenLive').onclick=()=>{
- if(!activeProfileId||profileChanged){
-  message('Save this profile first, then open its live browser preview.');
-  return;
+async function createDraftPreview(){
+ if(!profileDraft)throw Error('No dashboard profile is selected');
+ const payload={name:profileDraft.name||'Unsaved dashboard',settings:profileDraft.settings,appearance:profileDraft.appearance};
+ const result=await api('/dashboard-profiles/draft-preview',{method:'POST',body:payload});
+ return '/?previewDraft='+encodeURIComponent(result.previewId);
+}
+async function refreshLiveDraftPreview(){
+ if($('profileLivePanel').hidden||!profileDraft)return;
+ const current=++draftPreviewSequence;
+ try{
+  const url=await createDraftPreview();
+  if(current!==draftPreviewSequence||$('profileLivePanel').hidden)return;
+  $('profileLiveFrame').src=url;
+  $('profilePreviewStatus').textContent='Live data preview · Current draft · Nothing has been saved or assigned';
+ }catch(error){
+  if(current===draftPreviewSequence)message('Live draft preview failed: '+error.message);
  }
- const url='/?previewProfile='+encodeURIComponent(activeProfileId);
- window.open(url,'_blank','noopener');
- message('Opened a browser preview of '+(dashboardProfiles.find(p=>p.id===activeProfileId)?.name||'the saved profile')+'.');
+}
+$('profileLiveInline').onclick=()=>{
+ $('profileDiagram').hidden=true;
+ $('profileLivePanel').hidden=false;
+ refreshLiveDraftPreview();
+};
+$('profileCloseLive').onclick=()=>{
+ clearTimeout(draftPreviewTimer);draftPreviewSequence++;
+ $('profileLivePanel').hidden=true;
+ $('profileDiagram').hidden=false;
+ $('profileLiveFrame').removeAttribute('src');
+ renderProfilePreview();
+};
+$('profileOpenLive').onclick=async()=>{
+ if(!profileDraft)return;
+ // Open synchronously on the user click so Safari won't block the new tab.
+ const popup=window.open('about:blank','_blank');
+ if(!popup){message('Your browser blocked the preview pop-up. Use Preview with live data instead.');return}
+ try{
+  const url=await createDraftPreview();
+  popup.location.replace(url);
+  message('Opened a live browser preview of the current draft. Your connected displays are unchanged.');
+ }catch(error){
+  popup.close();
+  message('Live draft preview failed: '+error.message);
+ }
 };
 $('profilePreviewFull').onclick=()=>{
  if(!profileDraft)return;
- $('profilePreviewMode').value='tv';
+ $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  renderProfilePreview();renderTVFullscreen();
  $('profileTVModal').hidden=false;document.body.classList.add('profile-preview-open');
  $('profileClosePreview').focus();
@@ -688,7 +764,13 @@ function selectProfile(id){
   name:profile.name,description:profile.description,settings:cloneProfileConfig(profile.settings),
   appearance:{...profile.appearance},revision:profile.revision
  }:emptyProfileDraft();
- profileChanged=false;renderProfileStudio();
+ profileChanged=false;
+ if(!$('profileLivePanel').hidden){
+  clearTimeout(draftPreviewTimer);draftPreviewSequence++;
+  $('profileLivePanel').hidden=true;$('profileDiagram').hidden=false;
+  $('profileLiveFrame').removeAttribute('src');
+ }
+ renderProfileStudio();
 }
 $('profileSelect').onchange=e=>selectProfile(e.target.value);
 $('profileNew').onclick=()=>selectProfile('');
@@ -756,7 +838,7 @@ $('profileSave').onclick=async()=>{
   const data=await api(route,{method:activeProfileId?'PUT':'POST',body:payload});
   activeProfileId=data.profile.id;profileDraft.revision=data.profile.revision;profileChanged=false;
   await loadProfiles();
-  message('Saved '+data.profile.name+'. TVs using this profile will update automatically.');
+  message('Saved '+data.profile.name+'. You can now assign it to a connected display below.');
  }catch(error){message('Unable to save profile: '+error.message)}
  finally{button.disabled=false}
 };
