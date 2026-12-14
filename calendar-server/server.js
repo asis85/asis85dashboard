@@ -1128,6 +1128,15 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
   if(!['standard','tv','minimal'].includes(input.layoutMode))return res.status(400).json({error:'Invalid layout mode'});
   device.controls.layoutMode=input.layoutMode;
  }
+ // Device-specific appearance overrides. Hex-only values are safe to use in
+ // CSS and native tvOS color constructors. Empty input clears an override.
+ for(const key of ['backgroundColor','textColor']){
+  if(input[key]===undefined)continue;
+  if(typeof input[key]!=='string'||(input[key]!==''&&!/^#[0-9a-fA-F]{6}$/.test(input[key])))
+   return res.status(400).json({error:'Invalid '+key+' (expected #RRGGBB)'});
+  if(input[key])device.controls[key]=input[key].toUpperCase();
+  else delete device.controls[key];
+ }
  if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
  device.controls.revision=(device.controls.revision||0)+1;
  persist();
