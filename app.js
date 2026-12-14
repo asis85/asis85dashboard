@@ -118,7 +118,7 @@ async function loadProfileBrowserPreview(){
 }
 
 function browserFourCardActive(){
- return Boolean((profilePreviewReady||(pairedDeviceToken&&syncRole==='display'))&&s.tvBrowserStyle===true&&Array.isArray(s.tvSlots)&&s.tvSlots.length===4);
+ return Boolean((profilePreviewReady||(pairedDeviceToken&&syncInitialized))&&s.tvBrowserStyle===true&&Array.isArray(s.tvSlots)&&s.tvSlots.length===4);
 }
 function browserTVSlots(){
  if(!Array.isArray(s.tvSlots)||s.tvSlots.length!==4)return [];
@@ -341,7 +341,7 @@ async function syncTVWakeLock(){
 }
 document.addEventListener('visibilitychange',function(){syncTVWakeLock()});
 function applyRemoteControls(controls){
- if(!controls||typeof controls!=='object')return;
+ if(profilePreviewId||!controls||typeof controls!=='object')return;
  const revision=Number(controls.revision)||0;
  const nonce=Number(controls.refreshNonce)||0;
  if(lastDeviceRevision<0){lastDeviceRefreshNonce=nonce}
@@ -367,7 +367,7 @@ function applyRemoteControls(controls){
  tick();
 }
 async function heartbeatDisplay(){
- if(!pairedDeviceToken)return;
+ if(profilePreviewId||!pairedDeviceToken)return;
  try{
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
