@@ -1100,6 +1100,99 @@ function sanitizeDashboardConfig(input){
 const pairingRequests=new Map(),displayHeartbeats=new Map(),pairRate=new Map();
 const pairTTL=5*60*1000;
 state.displayDevices||={};
+state.dashboardProfiles||={};
+function profileAppearance(raw){
+ const value=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+ const valid=color=>typeof color==='string'&&/^#[0-9a-fA-F]{6}$/.test(color);
+ return {
+  backgroundColor:valid(value.backgroundColor)?value.backgroundColor.toUpperCase():'#07111F',
+  textColor:valid(value.textColor)?value.textColor.toUpperCase():'#EDF6FF'
+ };
+}
+function profileForDevice(device){
+ return device?.profileId?state.dashboardProfiles?.[device.profileId]||null:null;
+}
+function deviceEffectiveControls(device){
+ const profile=profileForDevice(device);
+ return profile?{...profile.appearance,...device.controls}:device.controls;
+}
+function publicDashboardProfile(profile){
+ const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
+ return {id:profile.id,name:profile.name,description:profile.description||'',
+  settings:profile.settings,appearance:profile.appearance,
+  revision:profile.revision,updatedAt:profile.updatedAt,
+  assignedDevices:usedBy.map(d=>({id:d.id,name:d.name}))};
+}
+// The profile library is administrator-only. Paired TVs receive only their
+// assigned effective configuration through the existing sync endpoints.
+app.get('/dashboard-profiles',guard,(_req,res)=>{
+ res.json({profiles:Object.values(state.dashboardProfiles).map(publicDashboardProfile)
+  .sort((a,b)=>a.name.localeCompare(b.name))});
+});
+app.post('/dashboard-profiles',guard,(req,res)=>{
+ if(Object.keys(state.dashboardProfiles).length>=40)return res.status(400).json({error:'Maximum 40 dashboard profiles'});
+ const name=String(req.body?.name||'').trim(),description=String(req.body?.description||'').trim();
+ if(!name||name.length>60||description.length>240)return res.status(400).json({error:'Invalid profile name or description'});
+ let settings;
+ try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
+ catch(error){return res.status(400).json({error:error.message})}
+ const appearance=profileAppearance(req.body?.appearance);
+ const id=crypto.randomBytes(12).toString('hex'),now=Date.now();
+ const profile={id,name,description,settings,appearance,revision:1,updatedAt:now};
+ state.dashboardProfiles[id]=profile;persist();
+ res.status(201).json({profile:publicDashboardProfile(profile)});
+});
+app.put('/dashboard-profiles/:id',guard,(req,res)=>{
+ const profile=state.dashboardProfiles[String(req.params.id||'')];
+ if(!profile)return res.status(404).json({error:'Dashboard profile not found'});
+ if(req.body?.revision!==profile.revision)return res.status(409).json({error:'Profile changed elsewhere. Reload before saving.'});
+ const name=String(req.body?.name||'').trim(),description=String(req.body?.description||'').trim();
+ if(!name||name.length>60||description.length>240)return res.status(400).json({error:'Invalid profile name or description'});
+ let settings;
+ try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
+ catch(error){return res.status(400).json({error:error.message})}
+ profile.name=name;profile.description=description;profile.settings=settings;
+ profile.appearance=profileAppearance(req.body?.appearance);
+ profile.revision++;profile.updatedAt=Date.now();persist();
+ res.json({profile:publicDashboardProfile(profile)});
+});
+app.delete('/dashboard-profiles/:id',guard,(req,res)=>{
+ const id=String(req.params.id||''),profile=state.dashboardProfiles[id];
+ if(!profile)return res.status(404).json({error:'Dashboard profile not found'});
+ if(Object.values(state.displayDevices||{}).some(d=>d.profileId===id))
+  return res.status(409).json({error:'Unassign this profile from all TVs before deleting it'});
+ delete state.dashboardProfiles[id];persist();res.json({ok:true});
+});
+app.post('/dashboard-profiles/:id/assign',guard,(req,res)=>{
+ const profile=state.dashboardProfiles[String(req.params.id||'')];
+ if(!profile)return res.status(404).json({error:'Dashboard profile not found'});
+ const deviceIds=req.body?.deviceIds;
+ if(!Array.isArray(deviceIds)||deviceIds.length>100||!deviceIds.length||deviceIds.some(id=>typeof id!=='string'||!state.displayDevices[id]))
+  return res.status(400).json({error:'Select one or more paired displays'});
+ for(const id of new Set(deviceIds)){
+  const device=state.displayDevices[id];
+  device.profileId=profile.id;
+  // An explicit assignment replaces a previous one-off custom dashboard.
+  delete device.dashboardSettings;
+  delete device.controls.backgroundColor;
+  delete device.controls.textColor;
+  device.dashboardRevision=(Number(device.dashboardRevision)||0)+1;
+  device.controls.revision=(Number(device.controls.revision)||0)+1;
+ }
+ persist();res.json({ok:true,profile:publicDashboardProfile(profile)});
+});
+app.post('/display/devices/:id/dashboard-source',guard,(req,res)=>{
+ const device=state.displayDevices[String(req.params.id||'')];
+ if(!device)return res.status(404).json({error:'Display not found'});
+ const source=req.body?.source;
+ if(source!=='master')return res.status(400).json({error:'Choose the shared master or assign a profile'});
+ delete device.profileId;delete device.dashboardSettings;
+ delete device.controls.backgroundColor;delete device.controls.textColor;
+ device.dashboardRevision=(Number(device.dashboardRevision)||0)+1;
+ device.controls.revision=(Number(device.controls.revision)||0)+1;
+ persist();res.json({device:safeDevice(device)});
+});
+
 function deviceFromRequest(req){
  const token=String(req.get('X-Digitaloxide-Device-Token')||'');
  if(!/^[a-f0-9]{64}$/.test(token))return null;
@@ -1117,7 +1210,8 @@ function safeDevice(device){
  return {id:device.id,name:device.name,createdAt:device.createdAt,
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
-  client:heartbeat?.client||null,dashboardError:heartbeat?.dashboardError||'',controls:device.controls,
+  client:heartbeat?.client||null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
+  profileId:device.profileId||null,profileName:profileForDevice(device)?.name||'',
   customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null};
 }
 function cleanupPairing(){
@@ -1228,7 +1322,7 @@ app.post('/display/heartbeat',(req,res)=>{
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client:String(b.client||'dashboard').slice(0,30),
   dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
- res.json({name:device.name,controls:device.controls,deviceId:device.id});
+ res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id});
 });
 
 // A paired display may optionally have a dedicated configuration. By default
@@ -1243,10 +1337,17 @@ function scopedDashboardDocument(req){
   if(!device)return {error:404,message:'Display not found'};
  }else if(identified)device=identified;
  const master=dashboardDocument(),override=device?.dashboardSettings;
+ const profile=profileForDevice(device);
  if(override?.config)return {
   initialized:true,revision:Number(device.dashboardRevision||override.revision)||0,updatedAt:override.updatedAt||0,
   settings:upgradeSportsSettings(override.config),source:'device',deviceId:device.id,
   syncTag:'device:'+device.id+':'+(Number(device.dashboardRevision||override.revision)||0)
+ };
+ if(profile)return {
+  initialized:true,revision:requested?(Number(device.dashboardRevision)||0):profile.revision,
+  updatedAt:profile.updatedAt,settings:upgradeSportsSettings(profile.settings),
+  source:'profile',profileId:profile.id,profileName:profile.name,deviceId:device.id,
+  syncTag:'profile:'+profile.id+':'+profile.revision
  };
  return {...master,revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
   syncTag:'master:'+(Number(master.revision)||0)};
@@ -1318,6 +1419,7 @@ app.put('/dashboard-sync/settings',guard,(req,res)=>{
  catch(e){return res.status(400).json({error:e.message})}
  if(device){
   device.dashboardRevision=previous+1;
+  delete device.profileId; // Editing a TV directly intentionally switches it to custom.
   device.dashboardSettings={config:settings,revision:device.dashboardRevision,updatedAt:Date.now()};
  }else{
   state.dashboardSync||={};
