@@ -140,6 +140,42 @@ header small{letter-spacing:.16em;font-size:10px}
  .settings-editor{padding:17px}
 }
 @media(prefers-reduced-motion:reduce){.overview-tile:hover{transform:none}}
+
+/* Dashboard Profile Studio */
+.profile-toolbar{margin-bottom:17px;max-width:none}
+.profile-top{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:end}
+.profile-top>.actions{align-items:center;justify-content:flex-end;margin-bottom:0}
+.profile-studio{display:grid;grid-template-columns:minmax(310px,.85fr) minmax(450px,1.4fr);gap:17px;align-items:start}
+.profile-studio .card{grid-column:auto}
+.profile-controls{max-height:calc(100vh - 120px);overflow:auto}
+.profile-controls h2{margin-bottom:7px}
+.profile-widget{display:grid;grid-template-columns:minmax(0,1fr) 92px 36px 36px;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:9px 0}
+.profile-widget label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--text);cursor:pointer}
+.profile-widget input[type=checkbox]{flex:0 0 auto}
+.profile-widget button{padding:5px 0}
+.profile-widget select{padding:7px;font-size:12px}
+.profile-widget .inactive{opacity:.5}
+.profile-screen{aspect-ratio:16/9;border:5px solid #23435c;box-shadow:0 18px 32px #0005,inset 0 0 0 2px #ffffff11;border-radius:18px;padding:4%;overflow:hidden;display:flex;flex-direction:column;gap:3%;background:#07111f;color:#edf6ff;margin:15px 0 12px}
+.profile-screen-header{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:clamp(11px,1.3vw,20px)}
+.profile-screen-header strong{letter-spacing:.08em}
+.profile-screen-header strong span{color:#3bcaff}
+.profile-screen-header small{display:block;font-size:.5em;color:inherit;opacity:.64;letter-spacing:.15em}
+.profile-screen-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2.7%;flex:1;min-height:0}
+.profile-screen.desktop-mode .profile-screen-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.profile-sample-tile{border-radius:10px;min-width:0;min-height:0;border:1px solid #ffffff24;background:linear-gradient(135deg,#ffffff13,#ffffff08);padding:8%;display:flex;flex-direction:column;gap:4%;overflow:hidden}
+.profile-sample-tile .sample-icon{font-size:clamp(13px,2vw,25px)}
+.profile-sample-tile strong{font-size:clamp(9px,1.2vw,16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-sample-tile .sample-detail{font-size:clamp(9px,1.1vw,17px);opacity:.82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-sample-tile.wide{grid-column:span 2}
+.profile-sample-tile.small{grid-column:span 1}
+.profile-sample-tile.medium{grid-column:span 1}
+.profile-assign{border-top:1px solid var(--line);padding-top:19px;margin-top:20px}
+.profile-assign label{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--text)}
+.profile-assign input[type=checkbox]{width:auto}
+.profile-preview-label{margin:0}
+.profile-preview-label select{width:auto;max-width:220px;margin-top:6px}
+@media(max-width:1250px){.profile-studio{grid-template-columns:1fr}.profile-controls{max-height:none}}
+@media(max-width:780px){.profile-top{grid-template-columns:1fr}.profile-screen-header{font-size:11px}.profile-sample-tile{border-radius:5px;padding:7%}.profile-sample-tile .sample-icon{font-size:12px}.profile-sample-tile strong,.profile-sample-tile .sample-detail{font-size:8px}}
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
@@ -151,6 +187,7 @@ header small{letter-spacing:.16em;font-size:10px}
 <div class="nav-group">Control center</div>
 <button type="button" data-page="overview" class="active"><span class="nav-ico">⌂</span> Overview</button>
 <button type="button" data-page="displays"><span class="nav-ico">▣</span> Connected displays</button>
+<button type="button" data-page="profiles"><span class="nav-ico">◫</span> Dashboard Profiles</button>
 <button type="button" data-page="pair"><span class="nav-ico">＋</span> Pair a display</button>
 <div class="nav-group">Dashboard</div>
 <button type="button" data-page="settings" data-setting="widgets"><span class="nav-ico">▦</span> Widgets &amp; layout</button>
@@ -173,6 +210,7 @@ header small{letter-spacing:.16em;font-size:10px}
 <div class="overview-stat"><strong id="statMode">—</strong><span>Master layout</span></div>
 </div>
 <div class="overview-grid">
+<button type="button" class="overview-tile" data-quick-page="profiles"><span class="tile-icon">◫</span><strong>Dashboard Profile Studio</strong><span>Design a layout, preview it at TV size, and assign it to connected displays.</span></button>
 <button type="button" class="overview-tile" data-quick-page="displays"><span class="tile-icon">📺</span><strong>Connected displays</strong><span>Rename, refresh, customize colors, and manage each screen.</span></button>
 <button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="widgets"><span class="tile-icon">▦</span><strong>Dashboard layout</strong><span>Choose cards, their order, size, and individual display targets.</span></button>
 <button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="sports"><span class="tile-icon">🏈</span><strong>Live Sports</strong><span>Manage your NFL and MLB teams and live Game Day settings.</span></button>
@@ -184,6 +222,45 @@ header small{letter-spacing:.16em;font-size:10px}
 <div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Apple TV, Samsung TV, or browser display individually. Open a device to edit its colors and options.</p></div><button id="refreshDevices">Refresh displays</button></div>
 <section class="card full"><div id="devices"></div></section>
 </section>
+<section class="workspace" id="page-profiles" hidden>
+<div class="workspace-head"><div><h2>Dashboard Profile Studio</h2><p>Design reusable TV dashboards, preview their layout, then assign a profile to one or more displays.</p></div><span class="pill" id="profileDirty">No unsaved changes</span></div>
+<div class="profile-toolbar card full">
+<div class="profile-top">
+<div><label for="profileSelect">Saved profiles</label><select id="profileSelect" aria-label="Choose a dashboard profile"><option value="">Create a new profile</option></select></div>
+<div class="actions"><button type="button" id="profileNew">＋ New</button><button type="button" id="profileDuplicate">Duplicate</button><button type="button" id="profileDelete" class="danger">Delete</button></div>
+</div>
+<div class="profile-top">
+<div><label for="profileName">Profile name</label><input id="profileName" maxlength="60" placeholder="Living Room · Sports" required></div>
+<div><label for="profileDesc">Description (optional)</label><input id="profileDesc" maxlength="240" placeholder="Four large cards for the main TV"></div>
+</div>
+<div class="actions"><button type="button" id="profileCopyCurrent">Start from selected dashboard</button><button type="button" id="profileSave" class="primary">Save profile</button></div>
+</div>
+<div class="profile-studio">
+<section class="card profile-controls">
+<h2>Build your dashboard</h2>
+<p class="subtle">Check cards to show them. Use arrows to change order, and Small / Medium / Wide to control their layout. The preview updates immediately.</p>
+<div class="profile-presets"><label for="profilePreset">Starter layout</label><select id="profilePreset">
+<option value="">Choose a starter…</option>
+<option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
+<option value="sports">Sports night · Sports, Clock, Weather, Calendar</option>
+<option value="photos">Family · Photos, Calendar, Clock, Weather</option>
+<option value="minimal">Minimal · Clock, Weather</option>
+</select></div>
+<div id="profileWidgetEditor"></div>
+<div class="tv-color-row"><label>Background color <input type="color" id="profileBg" value="#07111f"></label><label>Text color <input type="color" id="profileText" value="#edf6ff"></label></div>
+<p class="subtle">These colors are part of the profile; TV-specific color overrides still take precedence.</p>
+</section>
+<section class="card profile-preview-card">
+<div class="row"><div><h2>Live layout preview</h2><p class="subtle">Scaled 16:9 preview · sample content, not a live TV feed.</p></div><label class="profile-preview-label" for="profilePreviewMode">Display <select id="profilePreviewMode"><option value="tv">TV · 1920 × 1080</option><option value="desktop">Desktop</option></select></label></div>
+<div class="profile-screen" id="profileScreen"><div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><small>GOOD EVENING</small></div><div>8:35 PM</div></div><div class="profile-screen-grid" id="profileScreenGrid"></div></div>
+<p class="subtle">Preview approximates card arrangement and colors; final font sizes depend on your actual Apple TV or browser resolution.</p>
+<div class="profile-assign">
+<h2>Assign this profile to displays</h2><p class="subtle">Choose TVs, then assign the saved profile. Each TV updates on its next sync. Assigning replaces that TV’s existing custom layout and removes its device-only color overrides.</p>
+<div id="profileDeviceChoices"></div>
+<div class="actions"><button type="button" id="profileAssign" class="primary">Assign to selected TVs</button><button type="button" id="profileOpenDisplays">Manage displays</button></div>
+</div>
+</section>
+</div></section>
 <section class="workspace" id="page-pair" hidden>
 <div class="workspace-head"><div><h2>Pair a display</h2><p>Connect a new TV without changing any of your current dashboard settings.</p></div></div>
 <section class="card full"><h2>Add a new display</h2><p>On your TV, open <strong>dashboard.digitaloxide.online/pair</strong>, then enter the temporary six-digit code below.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><div class="actions"><button class="primary">Approve TV</button></div></form></section>
