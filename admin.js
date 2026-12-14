@@ -473,13 +473,32 @@ function cloneProfileConfig(source){
  initial.widgets=[...new Set([...order,...names])];
  initial.hidden=Array.isArray(initial.hidden)?initial.hidden.filter(x=>names.includes(x)):[];
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
+ initial.tvSlots=normalizedTVSlots(initial.tvSlots);
+ initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
  return initial;
+}
+function defaultTVSlots(){
+ return [
+  {id:0,widgets:['Clock','Calendar'],seconds:30},
+  {id:1,widgets:['Weather'],seconds:30},
+  {id:2,widgets:['Sports','Photos'],seconds:30},
+  {id:3,widgets:['Calendar','Stocks'],seconds:30}
+ ];
+}
+function normalizedTVSlots(input){
+ if(!Array.isArray(input)||input.length!==4)return defaultTVSlots();
+ return input.map((slot,index)=>({
+  id:index,widgets:[...new Set(Array.isArray(slot.widgets)?slot.widgets.filter(w=>names.includes(w)):[])],
+  seconds:Number.isInteger(slot.seconds)&&slot.seconds>=0&&slot.seconds<=3600?slot.seconds:30
+ }));
 }
 function emptyProfileDraft(){
  const base=cloneProfileConfig(config);
  base.widgets=['Clock','Weather','Calendar','Photos',...names.filter(n=>!['Clock','Weather','Calendar','Photos'].includes(n))];
  base.hidden=base.widgets.filter(n=>!['Clock','Weather','Calendar','Photos'].includes(n));
  base.tileSizes={...base.tileSizes,Clock:'medium',Weather:'medium',Calendar:'large',Photos:'large'};
+ base.tvSlots=defaultTVSlots();
+ base.weatherRotateInterval='20';
  return {name:'',description:'',settings:base,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:0};
 }
 function profileSample(widget){
@@ -522,6 +541,8 @@ function renderProfileStudio(){
  $('profileDelete').disabled=!activeProfileId;
  $('profileDuplicate').disabled=!activeProfileId;
  renderProfileWidgets();
+ renderTVSlots();
+ $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
  renderProfilePreview();
  renderProfileDevices();
  updateProfileDirty();
@@ -545,12 +566,56 @@ function renderProfileWidgets(){
    '<button type="button" data-profile-move="1" '+(i===settings.widgets.length-1?'disabled':'')+' aria-label="Move '+esc(widget)+' down">↓</button></div>';
  }).join('');
 }
+function renderTVSlots(){
+ const holder=$('profileTVSlots');
+ if(!holder||!profileDraft)return;
+ holder.innerHTML=profileDraft.settings.tvSlots.map((slot,i)=>
+ '<details class="profile-slot" '+(i===0?'open':'')+' data-profile-slot="'+i+'">'+
+ '<summary>Card '+(i+1)+' · '+(slot.widgets.length?slot.widgets.join(' / '):'Empty')+'</summary>'+
+ '<div class="profile-slot-picks">'+names.filter(n=>n!=='Services').map(n=>
+ '<label><input type="checkbox" data-tv-widget="'+esc(n)+'" '+(slot.widgets.includes(n)?'checked':'')+'>'+esc(n)+'</label>').join('')+
+ '</div><label>Rotate every</label><select data-tv-rotate>'+
+ [[0,'Do not rotate'],[10,'10 seconds'],[20,'20 seconds'],[30,'30 seconds'],[60,'60 seconds'],[120,'2 minutes']].map(([v,title])=>
+ '<option value="'+v+'" '+(slot.seconds===v?'selected':'')+'>'+title+'</option>').join('')+'</select>'+
+ '<p class="profile-slot-help">Widgets cycle in the listed order. A single selection stays fixed.</p></details>'
+ ).join('');
+}
+$('profileTVSlots').onchange=e=>{
+ const node=e.target.closest('[data-profile-slot]');if(!node||!profileDraft)return;
+ const index=Number(node.dataset.profileSlot),slot=profileDraft.settings.tvSlots[index];
+ if(e.target.dataset.tvWidget){
+  const widget=e.target.dataset.tvWidget;
+  slot.widgets=slot.widgets.filter(w=>w!==widget);
+  if(e.target.checked)slot.widgets.push(widget);
+ }else if(e.target.matches('[data-tv-rotate]'))slot.seconds=Number(e.target.value);
+ else return;
+ const open=[...$('profileTVSlots').querySelectorAll('details[open]')].map(n=>Number(n.dataset.profileSlot));
+ renderTVSlots();
+ for(const i of open){const item=$('profileTVSlots').querySelector('[data-profile-slot="'+i+'"]');if(item)item.open=true}
+ markProfileChanged();
+};
+$('profileWeatherRotation').onchange=e=>{
+ if(!profileDraft)return;
+ profileDraft.settings.weatherRotateInterval=e.target.value;
+ markProfileChanged();
+};
 function renderProfilePreview(){
  if(!profileDraft)return;
  const screen=$('profileScreen'),grid=$('profileScreenGrid'),settings=profileDraft.settings;
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
  screen.classList.toggle('desktop-mode',$('profilePreviewMode').value==='desktop');
+ if($('profilePreviewMode').value==='tv'){
+  const slots=normalizedTVSlots(settings.tvSlots);
+  const labels=slots.map((slot,i)=>{
+   const widget=slot.widgets[0]||'Empty card';
+   const [icon,title,detail]=profileSample(widget);
+   return '<div class="profile-tv-slot"><strong>CARD '+(i+1)+'</strong><small>'+esc(slot.widgets.join(' · ')||'No widgets')+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
+  });
+  grid.innerHTML=labels.join('');
+  grid.style.gridTemplateRows='repeat(2,minmax(0,1fr))';
+  return;
+ }
  const visible=settings.widgets.filter(w=>!settings.hidden.includes(w));
  grid.innerHTML=visible.length?visible.map(widget=>{
   const [icon,title,detail]=profileSample(widget);
