@@ -526,6 +526,105 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 .experience-dialog .mlb-game-diamond svg{width:min(100%,350px);height:clamp(180px,19vw,255px)}
 @media(max-width:640px){.mlb-live-details{padding:10px}.mlb-game-diamond{min-height:145px}.mlb-game-diamond svg{height:165px}}
 header .row button[hidden]{display:none!important}
+
+/* Profile Studio: Apple TV-style browser display for paired Samsung/web TVs.
+   Unpaired desktop dashboards remain completely unchanged. */
+body.browser-apple-tv{
+ --bg:var(--tv-profile-bg,#07111f);
+ --text:var(--tv-profile-fg,#edf6ff);
+ --muted:color-mix(in srgb,var(--tv-profile-fg,#edf6ff) 72%,transparent);
+ background:var(--tv-profile-bg,#07111f)!important;
+ color:var(--tv-profile-fg,#edf6ff)!important;
+ min-width:0;
+}
+body.browser-apple-tv main{
+ box-sizing:border-box;position:relative!important;
+ width:100%!important;max-width:none!important;
+ min-height:0!important;height:100vh;height:100dvh;
+ margin:0!important;padding:clamp(8px,1.2vh,15px) clamp(13px,1.4vw,26px)!important;
+ transform:none!important;
+ display:flex;flex-direction:column;
+ overflow:hidden;
+}
+body.browser-apple-tv header{
+ flex:0 0 auto;min-height:0;
+ padding:0 0 5px!important;gap:12px;
+ border-bottom:1px solid #ffffff22;
+}
+body.browser-apple-tv header h1{font-size:clamp(22px,2.2vw,35px)}
+body.browser-apple-tv header small{font-size:clamp(8px,.8vw,11px);margin-top:2px}
+body.browser-apple-tv header .row{gap:6px}
+body.browser-apple-tv header button{padding:6px 10px;font-size:clamp(12px,.9vw,16px)}
+body.browser-apple-tv #greeting{
+ flex:0 0 auto;
+ font-size:clamp(18px,1.6vw,29px);
+ margin:4px 0 5px!important;
+ line-height:1.2;
+}
+body.browser-apple-tv .layout-actions,
+body.browser-apple-tv footer,
+body.browser-apple-tv #remoteClock{display:none!important}
+body.browser-apple-tv #grid.browser-four-grid{
+ flex:1 1 0;min-height:0;max-height:none;
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ grid-template-rows:repeat(2,minmax(0,1fr))!important;
+ grid-auto-rows:minmax(0,1fr)!important;
+ grid-auto-flow:row!important;
+ gap:clamp(8px,1.3vh,18px)!important;
+ margin:5px 0 0!important;
+ align-items:stretch;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{
+ box-sizing:border-box;
+ grid-column:auto!important;
+ grid-row:auto!important;
+ grid-row-end:auto!important;
+ min-height:0!important;min-width:0;
+ height:100%!important;
+ margin:0!important;
+ padding:clamp(12px,1.4vw,24px)!important;
+ border-radius:clamp(12px,1.2vw,19px)!important;
+ background:linear-gradient(155deg,#ffffff14,#ffffff06);
+ border:1px solid #ffffff2b;
+ box-shadow:0 6px 20px #0004;
+ display:flex;flex-direction:column;overflow:hidden;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{
+ flex:0 0 auto;
+ font-size:clamp(11px,1.05vw,18px)!important;
+ margin:0 0 clamp(7px,1vh,14px)!important;
+ color:var(--tv-profile-fg,#edf6ff)!important;
+ opacity:.83;letter-spacing:.1em;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{
+ min-height:0;flex:1 1 auto;overflow:auto;
+ scrollbar-width:thin;
+ scrollbar-color:#ffffff36 transparent;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .big{
+ font-size:clamp(40px,4.1vw,86px);
+ line-height:1.09;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Calendar"] .entry{padding:5px 0}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Weather"] .strip{margin-top:5px}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{
+ height:100%;min-height:0;aspect-ratio:auto;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage img{
+ object-fit:contain;
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Sports"] .nfl-heading img{
+ width:clamp(35px,4vw,70px);height:auto;
+}
+body.browser-apple-tv .optional-nav{display:none!important}
+@media(max-width:700px){
+ body.browser-apple-tv main{padding:7px!important}
+ body.browser-apple-tv header button{padding:4px 6px;font-size:11px}
+ body.browser-apple-tv header h1{font-size:17px}
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{padding:9px!important}
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{font-size:10px!important}
+}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>
 <script>
