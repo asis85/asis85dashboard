@@ -1136,6 +1136,31 @@ function publicDashboardProfile(profile){
 }
 // The profile library is administrator-only. Paired TVs receive only their
 // assigned effective configuration through the existing sync endpoints.
+// Short-lived, read-only live previews of unsaved profile drafts.
+// Drafts are held in memory only and never assigned to a TV or persisted.
+const dashboardDraftPreviews=new Map();
+app.post('/dashboard-profiles/draft-preview',guard,(req,res)=>{
+ let settings;
+ try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
+ catch(error){return res.status(400).json({error:error.message})}
+ const appearance=profileAppearance(req.body?.appearance);
+ const id=crypto.randomBytes(16).toString('hex');
+ const expiresAt=Date.now()+15*60*1000;
+ for(const [key,value] of dashboardDraftPreviews)if(value.expiresAt<Date.now())dashboardDraftPreviews.delete(key);
+ if(dashboardDraftPreviews.size>=40)dashboardDraftPreviews.delete(dashboardDraftPreviews.keys().next().value);
+ dashboardDraftPreviews.set(id,{name:String(req.body?.name||'Unsaved dashboard draft').slice(0,60),settings,appearance,expiresAt});
+ res.status(201).json({previewId:id,expiresAt});
+});
+app.get('/dashboard-profiles/draft-preview/:id',guard,(req,res)=>{
+ const id=String(req.params.id||'');
+ if(!/^[a-f0-9]{32}$/.test(id))return res.status(400).json({error:'Invalid preview reference'});
+ const draft=dashboardDraftPreviews.get(id);
+ if(!draft||draft.expiresAt<Date.now()){
+  dashboardDraftPreviews.delete(id);
+  return res.status(404).json({error:'Preview expired. Open a new live preview from Admin.'});
+ }
+ res.json({name:draft.name,settings:draft.settings,appearance:draft.appearance,expiresAt:draft.expiresAt});
+});
 app.get('/dashboard-profiles',guard,(_req,res)=>{
  res.json({profiles:Object.values(state.dashboardProfiles).map(publicDashboardProfile)
   .sort((a,b)=>a.name.localeCompare(b.name))});
