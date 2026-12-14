@@ -50,7 +50,14 @@ function deviceCard(d){
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
  '<label><input type="checkbox" data-tv-option="autoExpand" '+((d.controls?.autoExpand??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Fill available space</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label>'+
- '</div><label>Dashboard header buttons</label><div class="device-actions">'+
+ '</div>'+
+ '<div class="tv-appearance"><label>TV appearance</label>'+
+ '<p class="subtle">Customize background and main text colors on this TV. Save device to apply. Leave defaults to use the Digitaloxide navy and white theme.</p>'+
+ '<div class="tv-color-row"><label>Background color <input type="color" data-tv-color="backgroundColor" value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+'"></label>'+
+ '<label>Text color <input type="color" data-tv-color="textColor" value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'"></label></div>'+
+ '<div class="tv-color-preview" style="background:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+';color:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'">DIGITALOXIDE · Preview text</div>'+
+ '<button type="button" data-tv-reset-colors>Restore default colors</button></div>'+
+ '<label>Dashboard header buttons</label><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
  '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
@@ -119,7 +126,9 @@ $('devices').onclick=async e=>{
     keepAwake:card.querySelector('[data-tv-option="keepAwake"]').checked,
     showNightButton:card.querySelector('[data-tv-option="showNightButton"]').checked,
     showFullscreenButton:card.querySelector('[data-tv-option="showFullscreenButton"]').checked,
-    showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked
+    showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked,
+    backgroundColor:card.querySelector('[data-tv-color="backgroundColor"]').value,
+    textColor:card.querySelector('[data-tv-color="textColor"]').value
    };
    await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
   }
@@ -127,6 +136,24 @@ $('devices').onclick=async e=>{
   await loadDevices();
  }catch(error){message('Device action failed: '+error.message)}
 };
+// Update the visual preview locally; changes are not sent until Save device.
+$('devices').addEventListener('input',e=>{
+ if(!e.target.matches('[data-tv-color]'))return;
+ const box=e.target.closest('.device'),preview=box?.querySelector('.tv-color-preview');
+ if(!preview)return;
+ preview.style.background=box.querySelector('[data-tv-color="backgroundColor"]').value;
+ preview.style.color=box.querySelector('[data-tv-color="textColor"]').value;
+});
+$('devices').addEventListener('click',e=>{
+ if(!e.target.matches('[data-tv-reset-colors]'))return;
+ const card=e.target.closest('.device');
+ if(!card)return;
+ card.querySelector('[data-tv-color="backgroundColor"]').value='#07111f';
+ card.querySelector('[data-tv-color="textColor"]').value='#edf6ff';
+ card.querySelector('.tv-color-preview').style.background='#07111f';
+ card.querySelector('.tv-color-preview').style.color='#edf6ff';
+ message('Default colors selected. Click Save device to apply.');
+});
 $('pairForm').onsubmit=async e=>{
  e.preventDefault();
  try{
