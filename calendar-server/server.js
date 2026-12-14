@@ -625,7 +625,7 @@ app.get('/public/nfl/live',async(req,res)=>{
   const scoringDescription=String(lastScoring?.type?.text||lastScoring?.text||'').toLowerCase();
   const scoreType=!lastScoring?'':/touchdown/.test(scoringDescription)?'touchdown':
    /field goal/.test(scoringDescription)?'field_goal':/safety/.test(scoringDescription)?'safety':
-   /extra point|pat/.test(scoringDescription)?'extra_point':
+   /extra point|\bpat\b/.test(scoringDescription)?'extra_point':
    /two.point|2.point/.test(scoringDescription)?'two_point':'';
   const playTeamID=String(lastScoring?.team?.id||'');
   const scoreTeam=competitors.find(c=>String(c.team?.id||c.id)===playTeamID)?.team?.abbreviation||'';
@@ -653,7 +653,7 @@ app.get('/public/nfl/live',async(req,res)=>{
   const periodName=String(competition.status?.type?.name||competition.status?.type?.description||'').toUpperCase();
   const statusDetail=String(competition.status?.type?.detail||competition.status?.type?.shortDetail||'').slice(0,90);
   const statusLabel=/HALFTIME/.test(periodName)?'Halftime':
-   /END_PERIOD|END_QUARTER/.test(periodName)?'End of quarter':
+   /END_PERIOD|END_QUARTER/.test(periodName)?('End of Q'+String(Number(competition.status?.period)||'?')):
    /OVERTIME/.test(periodName)?'Overtime':
    /FINAL/.test(periodName)?'Final':statusDetail;
   // A real 40/25-second NFL play clock is not part of ESPN's ordinary game
