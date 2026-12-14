@@ -546,6 +546,7 @@ function renderProfileStudio(){
  renderTVSlots();
  $('profileOpenLive').disabled=!activeProfileId||profileChanged;
  $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
+ $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
  renderProfilePreview();
  renderProfileDevices();
@@ -598,7 +599,12 @@ $('profileTVSlots').onchange=e=>{
  for(const i of open){const item=$('profileTVSlots').querySelector('[data-profile-slot="'+i+'"]');if(item)item.open=true}
  markProfileChanged();
 };
-$('profileBrowserTV').onchange=e=>{if(!profileDraft)return;profileDraft.settings.tvBrowserStyle=e.target.checked;markProfileChanged()};
+$('profileBrowserTV').onchange=e=>{
+ if(!profileDraft)return;
+ profileDraft.settings.tvBrowserStyle=e.target.checked;
+ $('profilePreviewMode').value=e.target.checked?'tv':'desktop';
+ markProfileChanged();
+};
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
@@ -606,11 +612,17 @@ $('profileWeatherRotation').onchange=e=>{
 };
 function renderProfilePreview(){
  if(!profileDraft)return;
+ const help=$('profilePreviewStatus');
+ if(help)help.textContent=profileDraft.settings.tvBrowserStyle===true?
+ 'Apple TV-style browser mode ON · Four rotating cards' :
+ 'Apple TV-style browser mode OFF · Standard web dashboard cards';
  const screen=$('profileScreen'),grid=$('profileScreenGrid'),settings=profileDraft.settings;
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
- screen.classList.toggle('desktop-mode',$('profilePreviewMode').value==='desktop');
- if($('profilePreviewMode').value==='tv'){
+ // The preview reflects the layout that this saved profile will actually use.
+ const fourCard=settings.tvBrowserStyle===true&&$('profilePreviewMode').value==='tv';
+ screen.classList.toggle('desktop-mode',!fourCard);
+ if(fourCard){
   const slots=normalizedTVSlots(settings.tvSlots);
   const labels=slots.map((slot,i)=>{
    const widget=slot.widgets[0]||'Empty card';
@@ -628,13 +640,27 @@ function renderProfilePreview(){
   return '<div class="profile-sample-tile '+size+'"><span class="sample-icon">'+esc(icon)+'</span><strong>'+esc(title)+'</strong><span class="sample-detail">'+esc(detail)+'</span></div>';
  }).join(''):'<div class="profile-sample-tile wide">No widgets selected</div>';
  const count=visible.reduce((sum,w)=>sum+(settings.tileSizes[w]==='large'?2:1),0);
- grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/($('profilePreviewMode').value==='desktop'?3:4)))+',minmax(0,1fr))';
+ grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/3))+',minmax(0,1fr))';
 }
 function renderTVFullscreen(){
  const dialog=$('profileTVModal'),screen=$('profileFullScreen'),grid=$('profileFullGrid');
  if(!dialog||!profileDraft)return;
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
+ if(profileDraft.settings.tvBrowserStyle!==true){
+  screen.classList.add('desktop-mode');
+  const settings=profileDraft.settings;
+  const visible=settings.widgets.filter(w=>!settings.hidden.includes(w));
+  grid.innerHTML=visible.length?visible.map(widget=>{
+   const [icon,title,detail]=profileSample(widget);
+   const size=settings.tileSizes[widget]==='large'?'wide':settings.tileSizes[widget]==='small'?'small':'medium';
+   return '<div class="profile-sample-tile '+size+'"><span class="sample-icon">'+esc(icon)+'</span><strong>'+esc(title)+'</strong><span class="sample-detail">'+esc(detail)+'</span></div>';
+  }).join(''):'<div class="profile-sample-tile wide">No standard web widgets selected. Enable them above to display cards.</div>';
+  const count=visible.reduce((sum,w)=>sum+(settings.tileSizes[w]==='large'?2:1),0);
+  grid.style.gridTemplateRows='repeat('+Math.max(1,Math.ceil(count/3))+',minmax(0,1fr))';
+  return;
+ }
+ screen.classList.remove('desktop-mode');
  const slots=normalizedTVSlots(profileDraft.settings.tvSlots);
  grid.innerHTML=slots.map((slot,i)=>{
   const widget=slot.widgets[0]||'Empty card';
@@ -660,7 +686,7 @@ $('profileOpenLive').onclick=()=>{
 };
 $('profilePreviewFull').onclick=()=>{
  if(!profileDraft)return;
- $('profilePreviewMode').value='tv';
+ $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  renderProfilePreview();renderTVFullscreen();
  $('profileTVModal').hidden=false;document.body.classList.add('profile-preview-open');
  $('profileClosePreview').focus();
