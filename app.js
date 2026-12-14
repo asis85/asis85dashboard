@@ -97,7 +97,7 @@ async function loadProfileBrowserPreview(){
   const data=await response.json();
   const profile=(data.profiles||[]).find(p=>p.id===profilePreviewId);
   if(!profile)throw Error('This dashboard profile no longer exists');
-  s={...s,...profile.settings,tvBrowserStyle:true,tvSlots:profile.settings.tvSlots||[]};
+  s={...s,...profile.settings,tvBrowserStyle:profile.settings.tvBrowserStyle===true,tvSlots:profile.settings.tvSlots||[]};
   s.fitScreen=false;s.displayMode=true;
   browserTVColors={
    backgroundColor:profile.appearance?.backgroundColor||'#07111F',
@@ -106,7 +106,7 @@ async function loadProfileBrowserPreview(){
   browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];
   browserTVLayoutSignature='';
   profilePreviewReady=true;profilePreviewError='';
-  document.title=profile.name+' · Digitaloxide TV Preview';
+  document.title=profile.name+' · Digitaloxide Browser Preview';
   render();updateSharedSyncBadge();
   refreshWeather();refreshPhotos();refreshNFL();refreshMLB();refreshStocks();
  }catch(error){
