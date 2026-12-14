@@ -20,7 +20,7 @@ async function boot(){
   const status=await api('/status');
   if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
   loginView(false);await Promise.all([loadDevices(),loadSettings()]);
-  const initial=location.hash.replace(/^#\\/?/,'');
+  const initial=location.hash.replace(/^#\/?/,'');
   const validSettings=['widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
   if(['displays','pair','overview'].includes(initial))navigate(initial,null,false);
   else if(initial.startsWith('settings/')&&validSettings.includes(initial.slice(9)))navigate('settings',initial.slice(9),false);
@@ -505,7 +505,7 @@ $('mobileNavToggle').onclick=()=>{
  $('mobileNavToggle').setAttribute('aria-expanded',String(open));
 };
 function routeFromHash(){
- const section=location.hash.replace(/^#\\/?/,'');
+ const section=location.hash.replace(/^#\/?/,'');
  if(section.startsWith('settings/'))navigate('settings',section.slice(9),false);
  else navigate(section,null,false);
 }
