@@ -70,22 +70,133 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 .calendar-details{padding:10px 0}
 .calendar-details summary{cursor:pointer;color:var(--accent);font-weight:650}
 #calendarStatusSummary{margin:10px 0}
+
+/* Admin Control Center v4 — focused, navigable workspaces. */
+main{max-width:1540px;padding:0 26px 60px}
+body{background:radial-gradient(ellipse at 92% -8%,#144778aa,transparent 48%),#07111f}
+header{position:relative;padding:21px 0 19px;margin-bottom:24px}
+header small{letter-spacing:.16em;font-size:10px}
+#appView{min-width:0}
+.admin-shell{display:grid;grid-template-columns:248px minmax(0,1fr);gap:28px;align-items:start}
+.admin-sidebar{position:sticky;top:20px;display:flex;flex-direction:column;gap:3px;background:#0b1b2ee8;border:1px solid var(--line);border-radius:18px;padding:14px}
+.admin-sidebar .nav-group{font-size:10px;color:#829bb7;text-transform:uppercase;letter-spacing:.15em;font-weight:800;padding:18px 12px 7px}
+.admin-sidebar .nav-group:first-child{padding-top:6px}
+.admin-sidebar button{border:0;background:transparent;display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:11px 12px;border-radius:10px;font-size:14px;font-weight:600;color:#b9cce2}
+.admin-sidebar button:hover{background:#17334f;color:#fff}
+.admin-sidebar button.active{color:#fff;background:#0a5c9f;box-shadow:inset 3px 0 #54c8ff}
+.admin-sidebar .nav-ico{font-size:17px;min-width:22px;text-align:center}
+.admin-sidebar .sidebar-foot{border-top:1px solid var(--line);margin-top:15px;padding:17px 10px 2px;font-size:12px;color:var(--muted)}
+.admin-main{min-width:0}
+.workspace{min-width:0}
+.workspace[hidden]{display:none!important}
+.workspace-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 0 22px}
+.workspace-head h2{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.035em;margin:0 0 5px}
+.workspace-head p{margin:0}
+.workspace .grid{margin-top:0}
+.workspace .card{background:#102238d9}
+.workspace .card h2{font-size:18px}
+.workspace .card p{line-height:1.6}
+.overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.overview-tile{background:linear-gradient(140deg,#112840,#0b1b30);border:1px solid #2b4b66;border-radius:18px;padding:21px;min-height:150px;text-align:left;width:100%;display:flex;flex-direction:column;align-items:flex-start}
+.overview-tile .tile-icon{font-size:24px;margin-bottom:11px}
+.overview-tile strong{font-size:18px;color:#eef7ff}
+.overview-tile span:last-child{font-size:12px;color:#a1bdd8;margin-top:5px;line-height:1.5}
+.overview-tile:hover{border-color:#42baff;transform:translateY(-1px)}
+.overview-status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:19px}
+.overview-stat{padding:17px;background:#0d2238;border:1px solid #284860;border-radius:15px}
+.overview-stat strong{display:block;font-size:29px;font-variant-numeric:tabular-nums;line-height:1.1}
+.overview-stat span{font-size:12px;color:#aac3dc}
+.settings-target{margin-bottom:15px}
+.settings-target .card{padding:17px}
+.settings-target p{font-size:13px}
+.settings-target .actions{margin-bottom:0}
+.settings-target #dashboardTarget{max-width:540px}
+.settings-target .target-meta{max-width:760px}
+.settings-editor{padding:23px}
+.settings-editor .section-tabs{display:none}
+.settings-editor .editor-heading{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-bottom:15px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.settings-editor #editor{max-width:850px}
+.settings-editor .widget-item{max-width:740px}
+.device-config{margin:12px 0 14px;background:#0b1b2e;border:1px solid #2e516f;border-radius:12px;padding:4px 13px 12px}
+.device-config summary{padding:10px 2px;cursor:pointer;font-weight:700;color:#a9dcff}
+.device-config[open] summary{border-bottom:1px solid #30506a;margin-bottom:10px;color:#eff8ff}
+.device-config summary:hover{color:#fff}
+.device .actions{margin-bottom:0}
+.device{margin-top:15px}
+#message{position:sticky;top:4px;z-index:4;max-width:1000px;margin:0 auto 16px;box-shadow:0 7px 24px #0005}
+#message:empty{display:none}
+.mobile-menu{display:none}
+@media(max-width:1120px){.admin-shell{grid-template-columns:205px minmax(0,1fr);gap:16px}.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-sidebar{padding:9px}}
+@media(max-width:780px){
+ main{padding:0 14px 50px}header{margin-bottom:14px}
+ .mobile-menu{display:block;width:100%;margin:0 0 13px;text-align:left}
+ .admin-shell{display:block}.admin-sidebar{position:static;margin-bottom:15px;display:none}
+ .admin-sidebar.mobile-open{display:flex}
+ .admin-sidebar button{padding:13px}
+ .workspace-head{margin-top:8px}
+ .overview-grid{grid-template-columns:1fr}
+ .overview-status{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .overview-stat{padding:12px}.overview-stat strong{font-size:23px}
+ .settings-editor{padding:17px}
+}
+@media(prefers-reduced-motion:reduce){.overview-tile:hover{transform:none}}
 </style></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>REMOTE DISPLAY MANAGER · v3.9</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
-<section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use the same password as your existing Digitaloxide Calendar Connect. Your dashboard and iCloud connections remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="appView" hidden>
-<div class="row"><div><h2>Remote Display Manager</h2><p>Configure the master dashboard and all connected TVs from one place.</p></div><span class="pill online" id="adminState">Authenticated</span></div>
-<div class="grid">
-<section class="card full"><div class="row"><div><h2>Connected displays</h2><p>Online status updates when the TV is running the dashboard.</p></div><button id="refreshDevices">Refresh</button></div><div id="devices"></div></section>
-<section class="card"><h2>Pair a TV</h2><p>On the TV, open <strong>dashboard.digitaloxide.online/pair</strong>. Enter its temporary six-digit code here to approve it.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><div class="actions"><button class="primary">Approve TV</button></div></form></section>
-<section class="card"><h2>Send dashboard changes to</h2><p>Choose the shared master or one paired display. A custom display keeps its own settings until you return it to the master.</p>
+<button type="button" id="mobileNavToggle" class="mobile-menu" aria-expanded="false" aria-controls="adminSidebar">☰ Navigate Admin Portal</button>
+<div class="admin-shell">
+<nav class="admin-sidebar" id="adminSidebar" aria-label="Admin portal navigation">
+<div class="nav-group">Control center</div>
+<button type="button" data-page="overview" class="active"><span class="nav-ico">⌂</span> Overview</button>
+<button type="button" data-page="displays"><span class="nav-ico">▣</span> Connected displays</button>
+<button type="button" data-page="pair"><span class="nav-ico">＋</span> Pair a display</button>
+<div class="nav-group">Dashboard</div>
+<button type="button" data-page="settings" data-setting="widgets"><span class="nav-ico">▦</span> Widgets &amp; layout</button>
+<button type="button" data-page="settings" data-setting="experience"><span class="nav-ico">✧</span> Smart Experience</button>
+<button type="button" data-page="settings" data-setting="sports"><span class="nav-ico">🏈</span> Sports</button>
+<button type="button" data-page="settings" data-setting="weather"><span class="nav-ico">☀</span> Weather</button>
+<button type="button" data-page="settings" data-setting="photos"><span class="nav-ico">▧</span> Photos</button>
+<button type="button" data-page="settings" data-setting="stocks"><span class="nav-ico">↗</span> Stocks</button>
+<div class="nav-group">Connected services</div>
+<button type="button" data-page="settings" data-setting="calendars"><span class="nav-ico">▤</span> Calendars</button>
+<button type="button" data-page="settings" data-setting="voyage"><span class="nav-ico">⚓</span> MyVoyageBoard</button>
+<div class="sidebar-foot">Choose a section to work on. Your other settings stay hidden until needed.</div>
+</nav>
+<div class="admin-main">
+<section class="workspace" id="page-overview">
+<div class="workspace-head"><div><h2>Welcome to Digitaloxide Home</h2><p>Manage your TVs, customize the dashboard, and control connected services.</p></div><span class="pill online">● Admin connected</span></div>
+<div class="overview-status">
+<div class="overview-stat"><strong id="statDevices">—</strong><span>Paired displays</span></div>
+<div class="overview-stat"><strong id="statOnline">—</strong><span>Online now</span></div>
+<div class="overview-stat"><strong id="statMode">—</strong><span>Master layout</span></div>
+</div>
+<div class="overview-grid">
+<button type="button" class="overview-tile" data-quick-page="displays"><span class="tile-icon">📺</span><strong>Connected displays</strong><span>Rename, refresh, customize colors, and manage each screen.</span></button>
+<button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="widgets"><span class="tile-icon">▦</span><strong>Dashboard layout</strong><span>Choose cards, their order, size, and individual display targets.</span></button>
+<button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="sports"><span class="tile-icon">🏈</span><strong>Live Sports</strong><span>Manage your NFL and MLB teams and live Game Day settings.</span></button>
+<button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="calendars"><span class="tile-icon">▤</span><strong>Calendar Connect</strong><span>Connect iCloud, Google Calendar, or Microsoft Outlook.</span></button>
+<button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="experience"><span class="tile-icon">✧</span><strong>Smart Experience</strong><span>Control briefings, live backgrounds, and Game Day takeover.</span></button>
+<button type="button" class="overview-tile" data-quick-page="pair"><span class="tile-icon">＋</span><strong>Pair another TV</strong><span>Approve a new wall display using its six-digit code.</span></button>
+</div></section>
+<section class="workspace" id="page-displays" hidden>
+<div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Apple TV, Samsung TV, or browser display individually. Open a device to edit its colors and options.</p></div><button id="refreshDevices">Refresh displays</button></div>
+<section class="card full"><div id="devices"></div></section>
+</section>
+<section class="workspace" id="page-pair" hidden>
+<div class="workspace-head"><div><h2>Pair a display</h2><p>Connect a new TV without changing any of your current dashboard settings.</p></div></div>
+<section class="card full"><h2>Add a new display</h2><p>On your TV, open <strong>dashboard.digitaloxide.online/pair</strong>, then enter the temporary six-digit code below.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><div class="actions"><button class="primary">Approve TV</button></div></form></section>
+</section>
+<section class="workspace" id="page-settings" hidden>
+<div class="workspace-head"><div><h2 id="settingsPageTitle">Widgets &amp; layout</h2><p id="settingsPageDescription">Choose which widgets your dashboards display.</p></div><span class="pill" id="pendingState">No edits</span></div>
+<div class="settings-target"><section class="card full"><div class="row"><h2>Apply changes to</h2><span class="pill" id="revision">Loading settings…</span></div>
 <label for="dashboardTarget">Dashboard destination</label><select id="dashboardTarget" aria-label="Choose which dashboard receives changes"><option value="all">All displays · Shared master</option></select>
-<p class="subtle" id="targetDescription">Changes to the master reach all displays following it.</p>
-<p id="revision">Loading settings…</p>
-<div class="actions"><button id="reloadSettings">Reload selected dashboard</button><button class="primary" id="saveSettings">Save to all displays</button><button id="resetTarget" hidden>Use shared master for this TV</button></div>
-<p class="subtle">Settings propagate automatically without reloading the whole dashboard. Device-only Fit Screen and Clock Mode are managed in Connected displays.</p></section>
-<section class="card full"><div class="row"><h2>Dashboard settings</h2><span class="pill" id="pendingState">No edits</span></div>
-<nav class="section-tabs" id="editTabs"><button data-tab="widgets" class="active">Widgets & layout</button><button data-tab="experience">Smart Experience</button><button data-tab="calendars">Calendars</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
+<p class="subtle target-meta" id="targetDescription">Changes to the master reach all displays following it.</p>
+<div class="actions"><button id="reloadSettings">Reload layout</button><button class="primary" id="saveSettings">Save to all displays</button><button id="resetTarget" hidden>Use shared master for this TV</button></div>
+</section></div>
+<section class="card full settings-editor"><div class="editor-heading"><h2 id="editorTitle">Widget settings</h2><span class="pill" id="settingsContext">Selected destination</span></div>
+<nav class="section-tabs" id="editTabs" hidden><button data-tab="widgets" class="active">Widgets &amp; layout</button><button data-tab="experience">Smart Experience</button><button data-tab="calendars">Calendars</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
 <div id="editor"></div></section>
-</div></section></main><script src="/admin.js"></script></body></html>
+</section>
+</div></div></section></main><script src="/admin.js"></script></body></html>
