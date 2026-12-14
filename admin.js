@@ -544,6 +544,7 @@ function renderProfileStudio(){
  $('profileDuplicate').disabled=!activeProfileId;
  renderProfileWidgets();
  renderTVSlots();
+ $('profileOpenLive').disabled=!activeProfileId||profileChanged;
  $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
  renderProfilePreview();
@@ -554,7 +555,7 @@ function updateProfileDirty(){
  $('profileDirty').textContent=profileChanged?'Unsaved profile changes':activeProfileId?'Saved profile':'New profile';
  $('profileDirty').style.color=profileChanged?'#ffd090':'var(--muted)';
 }
-function markProfileChanged(){profileChanged=true;updateProfileDirty();renderProfilePreview();if(!$('profileTVModal').hidden)renderTVFullscreen()}
+function markProfileChanged(){profileChanged=true;$('profileOpenLive').disabled=true;updateProfileDirty();renderProfilePreview();if(!$('profileTVModal').hidden)renderTVFullscreen()}
 function renderProfileWidgets(){
  const holder=$('profileWidgetEditor');
  if(!profileDraft||!holder)return;
@@ -648,6 +649,15 @@ function closeTVFullscreen(){
  $('profileTVModal').hidden=true;
  document.body.classList.remove('profile-preview-open');
 }
+$('profileOpenLive').onclick=()=>{
+ if(!activeProfileId||profileChanged){
+  message('Save this profile first, then open its live browser preview.');
+  return;
+ }
+ const url='/?previewProfile='+encodeURIComponent(activeProfileId);
+ window.open(url,'_blank','noopener');
+ message('Opened a browser preview of '+(dashboardProfiles.find(p=>p.id===activeProfileId)?.name||'the saved profile')+'.');
+};
 $('profilePreviewFull').onclick=()=>{
  if(!profileDraft)return;
  $('profilePreviewMode').value='tv';
