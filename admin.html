@@ -205,6 +205,8 @@ header small{letter-spacing:.16em;font-size:10px}
 .profile-tv-fullscreen .profile-tv-slot em{font-size:clamp(16px,1.9vw,28px)}
 body.profile-preview-open{overflow:hidden}
 @media(max-width:700px){.profile-tv-modal-top{font-size:10px}.profile-preview-date{display:none}}
+.profile-browser-style{display:flex;align-items:center;gap:10px;color:var(--text);margin:2px 0 10px;font-size:14px}
+.profile-browser-style input{width:auto}
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
@@ -277,6 +279,8 @@ body.profile-preview-open{overflow:hidden}
 </select></div>
 <div id="profileWidgetEditor"></div>
 <div class="profile-apple-tv">
+<label class="profile-browser-style"><input type="checkbox" id="profileBrowserTV"> <strong>Use Apple TV-style layout on browser TVs</strong></label>
+<p class="subtle">When assigned to a paired Samsung TV or other browser display, use this profile's same four cards, rotation and colors. The normal desktop layout is unchanged.</p>
 <div class="row"><h2>Apple TV · Four-card layout</h2><span class="pill">Native tvOS</span></div>
 <p class="subtle">Choose exactly what can appear in each Apple TV card. A card can rotate through multiple widgets independently.</p>
 <div id="profileTVSlots"></div>
