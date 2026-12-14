@@ -613,6 +613,42 @@ app.get('/public/nfl/live',async(req,res)=>{
   const hasCurrentDrive=Array.isArray(currentDrive.plays)&&currentDrive.plays.length>0;
   const situation=nflSituation(summary,competition,currentDrive,hasCurrentDrive?lastPlay:null,coreSituation);
   const field=nflFieldPosition(situation,competition,currentDrive,coreSituation);
+  // ESPN identifies possession by TEAM ID in several scoreboard/summary
+  // responses. Resolve against the two teams in THIS event; never use global
+  // hard-coded IDs or an old drive during a turnover/quarter transition.
+  const competitors=competition.competitors||[];
+  const possessionRaw=coreSituation?.possession??competition.situation?.possession??summary?.situation?.possession;
+  const possessionID=String((typeof possessionRaw==='object'&&possessionRaw)?(possessionRaw.id||possessionRaw.team?.id||''):possessionRaw??'');
+  const possessionMatch=competitors.find(c=>String(c.team?.id||c.id)===possessionID);
+  const possession=possessionMatch?String(possessionMatch.team?.abbreviation||'').toUpperCase():'';
+  const lastScoring=lastPlay&&Number(lastPlay.scoreValue)>0?lastPlay:null;
+  const scoringDescription=String(lastScoring?.type?.text||lastScoring?.text||'').toLowerCase();
+  const scoreType=!lastScoring?'':/touchdown/.test(scoringDescription)?'touchdown':
+   /field goal/.test(scoringDescription)?'field_goal':/safety/.test(scoringDescription)?'safety':
+   /extra point|pat/.test(scoringDescription)?'extra_point':
+   /two.point|2.point/.test(scoringDescription)?'two_point':'';
+  const playTeamID=String(lastScoring?.team?.id||'');
+  const scoreTeam=competitors.find(c=>String(c.team?.id||c.id)===playTeamID)?.team?.abbreviation||'';
+  const driveTeamID=String(currentDrive?.team?.id||'');
+  const driveTeam=competitors.find(c=>String(c.team?.id||c.id)===driveTeamID)?.team?.abbreviation||'';
+  const drivePlays=Array.isArray(currentDrive?.plays)?currentDrive.plays:[];
+  const driveSummary=String(currentDrive?.description||currentDrive?.summary||'').slice(0,120);
+  const drive={
+   team:possession||String(driveTeam||'').toUpperCase(),
+   description:driveSummary,
+   plays:drivePlays.length,
+   result:String(currentDrive?.result||'').slice(0,80)
+  };
+  const periodName=String(competition.status?.type?.name||competition.status?.type?.description||'').toUpperCase();
+  const statusDetail=String(competition.status?.type?.detail||competition.status?.type?.shortDetail||'').slice(0,90);
+  const statusLabel=/HALFTIME/.test(periodName)?'Halftime':
+   /END_PERIOD|END_QUARTER/.test(periodName)?'End of quarter':
+   /OVERTIME/.test(periodName)?'Overtime':
+   /FINAL/.test(periodName)?'Final':statusDetail;
+  // A real 40/25-second NFL play clock is not part of ESPN's ordinary game
+  // summary. Only expose a value when the upstream explicitly supplies one.
+  const playClockRaw=coreSituation?.playClock??competition.situation?.playClock;
+  const playClock=Number.isInteger(Number(playClockRaw))&&playClockRaw!==undefined&&playClockRaw!==null&&Number(playClockRaw)>=0&&Number(playClockRaw)<=40?Number(playClockRaw):null;
   const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
   const state=String(raw.type?.state||'pre');
   const live=state==='in';
@@ -624,7 +660,12 @@ app.get('/public/nfl/live',async(req,res)=>{
    fieldPosition:live?situation.fieldPosition:'',
    situationSource:live?situation.situationSource:'',
    field:live?field:null,
-   possession:live?String(competition.situation?.possession||summary?.situation?.possession||'').slice(0,60):'',
+   possession:live?possession:'',
+   possessionSource:live?(possession?'event situation':'unavailable'):'',
+   playClock:live?playClock:null,
+   drive:live?drive:null,
+   statusLabel,
+   scoring:live&&scoreType&&scoreTeam?{playId:String(lastScoring.id||''),kind:scoreType,team:String(scoreTeam).toUpperCase()}:null,
    lastPlay:live?String(lastPlay.text||situation.lastPlay?.text||'').slice(0,320):'',
    playId:live?String(lastPlay.id||'').slice(0,30):'',
    source:'ESPN game summary'
