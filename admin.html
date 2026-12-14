@@ -207,6 +207,18 @@ body.profile-preview-open{overflow:hidden}
 @media(max-width:700px){.profile-tv-modal-top{font-size:10px}.profile-preview-date{display:none}}
 .profile-browser-style{display:flex;align-items:center;gap:10px;color:var(--text);margin:2px 0 10px;font-size:14px}
 .profile-browser-style input{width:auto}
+
+.profile-save-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;border-top:1px solid #38516b;margin-top:22px;padding:20px 0 7px}
+.profile-save-footer strong{font-size:17px;color:#eff8ff}
+.profile-save-footer .subtle{margin:4px 0 0}
+.profile-save-footer #profileSave{font-size:15px;padding:13px 22px;white-space:nowrap;background:#0876c9;border-color:#29b0f7}
+#profileLivePanel{border:1px solid #345c7b;border-radius:13px;padding:13px;margin-top:12px;background:#07172a}
+#profileLivePanel[hidden],#profileDiagram[hidden],#profileAssignmentSection[hidden]{display:none!important}
+#profileLivePanel .row{margin-bottom:10px}
+#profileLiveFrame{display:block;width:100%;height:min(68vh,680px);border:1px solid #3a5875;border-radius:11px;background:#07111f}
+#profileDiagram{min-width:0}
+.profile-assign{margin-top:20px;border-top:1px solid #36516a}
+@media(max-width:780px){.profile-save-footer{flex-direction:column;align-items:stretch}.profile-save-footer #profileSave{width:100%}}
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
@@ -264,7 +276,7 @@ body.profile-preview-open{overflow:hidden}
 <div><label for="profileName">Profile name</label><input id="profileName" maxlength="60" placeholder="Living Room · Sports" required></div>
 <div><label for="profileDesc">Description (optional)</label><input id="profileDesc" maxlength="240" placeholder="Four large cards for the main TV"></div>
 </div>
-<div class="actions"><button type="button" id="profileCopyCurrent">Start from selected dashboard</button><button type="button" id="profileSave" class="primary">Save profile</button></div>
+<div class="actions"><button type="button" id="profileCopyCurrent">Start from selected dashboard</button></div><p class="subtle">Step 1: Design and preview. You can save the finished profile below the preview.</p>
 </div>
 <div class="profile-studio">
 <section class="card profile-controls">
@@ -301,11 +313,15 @@ body.profile-preview-open{overflow:hidden}
 <p class="subtle">These colors are part of the profile; TV-specific color overrides still take precedence.</p>
 </section>
 <section class="card profile-preview-card">
-<div class="row"><div><h2>Live layout preview</h2><p class="subtle">Sample layout below. Use <strong>Open live browser preview</strong> to see the actual widgets and data in a separate browser tab. The current Open Dashboard link shows your shared master, not this profile.</p></div><label class="profile-preview-label" for="profilePreviewMode">Display <select id="profilePreviewMode"><option value="tv">Apple TV · 1920 × 1080</option><option value="desktop">Web dashboard</option></select></label><button type="button" id="profilePreviewFull">⛶ Full-screen preview</button><button type="button" id="profileOpenLive">↗ Open live browser preview</button></div>
-<p id="profilePreviewStatus" class="subtle" aria-live="polite">Layout preview follows your profile settings.</p>
+<div class="row"><div><h2>Live layout preview</h2><p class="subtle">Sample layout below. Use <strong>Open live browser preview</strong> to see the actual widgets and data in a separate browser tab. The current Open Dashboard link shows your shared master, not this profile.</p></div><label class="profile-preview-label" for="profilePreviewMode">Display <select id="profilePreviewMode"><option value="tv">Apple TV · 1920 × 1080</option><option value="desktop">Web dashboard</option></select></label><button type="button" id="profilePreviewFull">⛶ Full-screen layout</button><button type="button" id="profileLiveInline" class="primary">▶ Preview with live data</button><button type="button" id="profileOpenLive">↗ Open preview in new tab</button></div>
+<p id="profilePreviewStatus" class="subtle" aria-live="polite">Layout preview follows your profile settings.</p><div id="profileLivePanel" hidden><div class="row"><strong>Live browser preview · your current draft</strong><button id="profileCloseLive" type="button">Back to layout diagram</button></div><iframe id="profileLiveFrame" title="Live dashboard draft preview" loading="lazy" referrerpolicy="same-origin"></iframe></div><div id="profileDiagram">
 <div class="profile-screen" id="profileScreen"><div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><small>HOME COMMAND CENTER</small><div class="profile-preview-greeting">Good evening, Andrew</div></div><div class="profile-preview-date">Sunday, December 13</div></div><div class="profile-screen-grid" id="profileScreenGrid"></div></div>
-<p class="subtle">Preview approximates card arrangement and colors; final font sizes depend on your actual Apple TV or browser resolution.</p>
-<div class="profile-assign">
+<p class="subtle">Layout diagram uses sample content; use <strong>Preview with live data</strong> for actual dashboard information before saving. Appearance may differ slightly by screen size.</p></div>
+<div class="profile-save-footer" id="profileSaveFooter">
+ <div><strong>Ready to use this dashboard?</strong><p class="subtle">Step 2: Save the profile. Your draft preview does not change a connected TV.</p></div>
+ <button type="button" id="profileSave" class="primary">Save dashboard profile</button>
+</div>
+<div class="profile-assign" id="profileAssignmentSection" hidden>
 <h2>Assign this profile to displays</h2><p class="subtle">Choose TVs, then assign the saved profile. Each TV updates on its next sync. Assigning replaces that TV’s existing custom layout and removes its device-only color overrides.</p>
 <div id="profileDeviceChoices"></div>
 <div class="actions"><button type="button" id="profileAssign" class="primary">Assign to selected TVs</button><button type="button" id="profileOpenDisplays">Manage displays</button></div>
