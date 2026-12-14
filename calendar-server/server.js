@@ -629,13 +629,16 @@ app.get('/public/nfl/live',async(req,res)=>{
    /two.point|2.point/.test(scoringDescription)?'two_point':'';
   const playTeamID=String(lastScoring?.team?.id||'');
   const scoreTeam=competitors.find(c=>String(c.team?.id||c.id)===playTeamID)?.team?.abbreviation||'';
-  if(field&&possession){
+  if(field){
    field.possession=possession;
+   field.firstDownYards=null;
+   if(possession){
    const distanceMatch=String(situation.downDistance||'').match(/\\b(?:1st|2nd|3rd|4th)\\s*&\\s*(\\d{1,2})\\b/i);
    const distance=distanceMatch?Number(distanceMatch[1]):null;
    const coordinate=Number(field.yards);
    const target=distance!==null?(coordinate+(possession===field.away?distance:-distance)):null;
    field.firstDownYards=target!==null&&target>0&&target<100?target:null;
+   }
   }
   const driveTeamID=String(currentDrive?.team?.id||'');
   const driveTeam=competitors.find(c=>String(c.team?.id||c.id)===driveTeamID)?.team?.abbreviation||'';
