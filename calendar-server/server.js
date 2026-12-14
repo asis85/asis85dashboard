@@ -694,6 +694,26 @@ app.get('/public/nfl',async(req,res)=>{
  let team=String(req.query.team||'SEA').toUpperCase();
  team=teamAliases[team]||team;
  if(!nflCodes.has(team))return res.status(400).json({error:'Unknown NFL team'});
+ // Live games use a lightweight scoreboard-only refresh (~12 seconds) so
+ // multiple Apple TVs do not repeatedly fetch standings and season schedules.
+ const liveCache=nflCache.get('team:'+team);
+ if(liveCache?.data?.game?.status?.state==='live'){
+  if(Date.now()-liveCache.saved<12000)return res.json(liveCache.data);
+  try{
+   const board=await publicJSON(espnRoot+'scoreboard?limit=100',10000);
+   const game=(board.events||[]).find(e=>String(e.id)===String(liveCache.data.game?.id));
+   if(game){
+    const updated=espnMatch(game,team);
+    if(updated&&updated.teams?.some(t=>t.score!==null&&t.score!==undefined)){
+     const next={...liveCache.data,game:updated,isLive:updated.status?.state==='live',updatedAt:Date.now()};
+     putCache(nflCache,'team:'+team,next);
+     return res.json(next);
+    }
+   }
+  }catch(err){console.warn('Quick live NFL refresh unavailable:',err.message)}
+  // Keep the known game visible, but identify the last report as delayed.
+  if(Date.now()-liveCache.saved<60000)return res.json({...liveCache.data,stale:true});
+ }
  const old=fresh(nflCache,'team:'+team,60000);
  if(old)return res.json(old);
  try{
