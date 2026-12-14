@@ -1031,7 +1031,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserStyle','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1086,6 +1086,7 @@ function sanitizeDashboardConfig(input){
   if(key==='tileSizes'){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>50||Object.values(value).some(v=>!['small','medium','large'].includes(v)))throw Error('Invalid tile sizes');
   }
+  if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
   if(key==='tvSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
    if(!Array.isArray(value)||value.length!==4||
