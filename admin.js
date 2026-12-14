@@ -474,6 +474,7 @@ function cloneProfileConfig(source){
  initial.hidden=Array.isArray(initial.hidden)?initial.hidden.filter(x=>names.includes(x)):[];
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
  initial.tvSlots=normalizedTVSlots(initial.tvSlots);
+ initial.tvBrowserStyle=initial.tvBrowserStyle===true;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
  return initial;
 }
@@ -498,6 +499,7 @@ function emptyProfileDraft(){
  base.hidden=base.widgets.filter(n=>!['Clock','Weather','Calendar','Photos'].includes(n));
  base.tileSizes={...base.tileSizes,Clock:'medium',Weather:'medium',Calendar:'large',Photos:'large'};
  base.tvSlots=defaultTVSlots();
+ base.tvBrowserStyle=false;
  base.weatherRotateInterval='20';
  return {name:'',description:'',settings:base,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:0};
 }
@@ -542,6 +544,7 @@ function renderProfileStudio(){
  $('profileDuplicate').disabled=!activeProfileId;
  renderProfileWidgets();
  renderTVSlots();
+ $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
  renderProfilePreview();
  renderProfileDevices();
@@ -594,6 +597,7 @@ $('profileTVSlots').onchange=e=>{
  for(const i of open){const item=$('profileTVSlots').querySelector('[data-profile-slot="'+i+'"]');if(item)item.open=true}
  markProfileChanged();
 };
+$('profileBrowserTV').onchange=e=>{if(!profileDraft)return;profileDraft.settings.tvBrowserStyle=e.target.checked;markProfileChanged()};
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
