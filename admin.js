@@ -7,6 +7,7 @@ let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(locat
 let dashboardTarget='all',selectedUsesMaster=true;
 let activePage='overview';
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
+let draftPreviewTimer=0,draftPreviewSequence=0;
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
@@ -544,7 +545,7 @@ function renderProfileStudio(){
  $('profileDuplicate').disabled=!activeProfileId;
  renderProfileWidgets();
  renderTVSlots();
- $('profileOpenLive').disabled=!activeProfileId||profileChanged;
+ $('profileOpenLive').disabled=false;
  $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
  $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
@@ -553,10 +554,24 @@ function renderProfileStudio(){
  updateProfileDirty();
 }
 function updateProfileDirty(){
- $('profileDirty').textContent=profileChanged?'Unsaved profile changes':activeProfileId?'Saved profile':'New profile';
+ const isSaved=Boolean(activeProfileId&&!profileChanged&&profileDraft?.revision>0);
+ $('profileDirty').textContent=profileChanged?'Unsaved profile changes':isSaved?'Saved profile':'New profile · Not saved';
  $('profileDirty').style.color=profileChanged?'#ffd090':'var(--muted)';
+ $('profileAssignmentSection').hidden=!isSaved;
+ $('profileAssign').disabled=!isSaved;
+ $('profileOpenLive').disabled=!profileDraft;
+ $('profileLiveInline').disabled=!profileDraft;
+ $('profileSave').textContent=isSaved?'Save changes':'Save dashboard profile';
 }
-function markProfileChanged(){profileChanged=true;$('profileOpenLive').disabled=true;updateProfileDirty();renderProfilePreview();if(!$('profileTVModal').hidden)renderTVFullscreen()}
+function markProfileChanged(){
+ profileChanged=true;
+ updateProfileDirty();renderProfilePreview();
+ if(!$('profileTVModal').hidden)renderTVFullscreen();
+ if(!$('profileLivePanel').hidden){
+  clearTimeout(draftPreviewTimer);
+  draftPreviewTimer=setTimeout(()=>refreshLiveDraftPreview(),850);
+ }
+}
 function renderProfileWidgets(){
  const holder=$('profileWidgetEditor');
  if(!profileDraft||!holder)return;
@@ -675,14 +690,49 @@ function closeTVFullscreen(){
  $('profileTVModal').hidden=true;
  document.body.classList.remove('profile-preview-open');
 }
-$('profileOpenLive').onclick=()=>{
- if(!activeProfileId||profileChanged){
-  message('Save this profile first, then open its live browser preview.');
-  return;
+async function createDraftPreview(){
+ if(!profileDraft)throw Error('No dashboard profile is selected');
+ const payload={name:profileDraft.name||'Unsaved dashboard',settings:profileDraft.settings,appearance:profileDraft.appearance};
+ const result=await api('/dashboard-profiles/draft-preview',{method:'POST',body:payload});
+ return '/?previewDraft='+encodeURIComponent(result.previewId);
+}
+async function refreshLiveDraftPreview(){
+ if($('profileLivePanel').hidden||!profileDraft)return;
+ const current=++draftPreviewSequence;
+ try{
+  const url=await createDraftPreview();
+  if(current!==draftPreviewSequence||$('profileLivePanel').hidden)return;
+  $('profileLiveFrame').src=url;
+  $('profilePreviewStatus').textContent='Live data preview · Current draft · Nothing has been saved or assigned';
+ }catch(error){
+  if(current===draftPreviewSequence)message('Live draft preview failed: '+error.message);
  }
- const url='/?previewProfile='+encodeURIComponent(activeProfileId);
- window.open(url,'_blank','noopener');
- message('Opened a browser preview of '+(dashboardProfiles.find(p=>p.id===activeProfileId)?.name||'the saved profile')+'.');
+}
+$('profileLiveInline').onclick=()=>{
+ $('profileDiagram').hidden=true;
+ $('profileLivePanel').hidden=false;
+ refreshLiveDraftPreview();
+};
+$('profileCloseLive').onclick=()=>{
+ clearTimeout(draftPreviewTimer);draftPreviewSequence++;
+ $('profileLivePanel').hidden=true;
+ $('profileDiagram').hidden=false;
+ $('profileLiveFrame').removeAttribute('src');
+ renderProfilePreview();
+};
+$('profileOpenLive').onclick=async()=>{
+ if(!profileDraft)return;
+ // Open synchronously on the user click so Safari won't block the new tab.
+ const popup=window.open('about:blank','_blank');
+ if(!popup){message('Your browser blocked the preview pop-up. Use Preview with live data instead.');return}
+ try{
+  const url=await createDraftPreview();
+  popup.location.replace(url);
+  message('Opened a live browser preview of the current draft. Your connected displays are unchanged.');
+ }catch(error){
+  popup.close();
+  message('Live draft preview failed: '+error.message);
+ }
 };
 $('profilePreviewFull').onclick=()=>{
  if(!profileDraft)return;
@@ -714,7 +764,13 @@ function selectProfile(id){
   name:profile.name,description:profile.description,settings:cloneProfileConfig(profile.settings),
   appearance:{...profile.appearance},revision:profile.revision
  }:emptyProfileDraft();
- profileChanged=false;renderProfileStudio();
+ profileChanged=false;
+ if(!$('profileLivePanel').hidden){
+  clearTimeout(draftPreviewTimer);draftPreviewSequence++;
+  $('profileLivePanel').hidden=true;$('profileDiagram').hidden=false;
+  $('profileLiveFrame').removeAttribute('src');
+ }
+ renderProfileStudio();
 }
 $('profileSelect').onchange=e=>selectProfile(e.target.value);
 $('profileNew').onclick=()=>selectProfile('');
@@ -782,7 +838,7 @@ $('profileSave').onclick=async()=>{
   const data=await api(route,{method:activeProfileId?'PUT':'POST',body:payload});
   activeProfileId=data.profile.id;profileDraft.revision=data.profile.revision;profileChanged=false;
   await loadProfiles();
-  message('Saved '+data.profile.name+'. TVs using this profile will update automatically.');
+  message('Saved '+data.profile.name+'. You can now assign it to a connected display below.');
  }catch(error){message('Unable to save profile: '+error.message)}
  finally{button.disabled=false}
 };
