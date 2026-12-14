@@ -1437,6 +1437,7 @@ app.delete('/dashboard-sync/settings',guard,(req,res)=>{
  if(!device)return res.status(404).json({error:'Select a paired display'});
  device.dashboardRevision=(Number(device.dashboardRevision||device.dashboardSettings?.revision)||0)+1;
  delete device.dashboardSettings;
+ delete device.profileId;
  persist();
  res.json(scopedDashboardDocument(req));
 });
