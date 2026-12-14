@@ -99,7 +99,7 @@ function browserTVSlots(){
 function browserTVRefreshTheme(){
  const active=browserFourCardActive();
  document.body.classList.toggle('browser-apple-tv',active);
- if(!active)return;
+ if(!active){document.body.style.removeProperty('--tv-profile-bg');document.body.style.removeProperty('--tv-profile-fg');return}
  document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor);
  document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor);
 }
@@ -548,7 +548,7 @@ function render(){
   return;
  }
  // Remove four-card mode without leaving behind its grid structure.
- if(grid.classList.contains('browser-four-grid')){grid.classList.remove('browser-four-grid');grid.replaceChildren()}
+ if(grid.classList.contains('browser-four-grid')){grid.classList.remove('browser-four-grid');grid.replaceChildren();browserTVLayoutSignature=''}
  const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden())&&!(tvLayoutMode==='minimal'&&!['Clock','Weather','Photos'].includes(n)));
  const visible=new Set(wanted);
  const tvSpans=tvLayoutMode==='tv'&&tvAutoExpand?calculateTVSpans(wanted):null;
