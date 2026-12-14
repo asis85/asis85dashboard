@@ -5,6 +5,7 @@ const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home En
 const sizes=['small','medium','large'];
 let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(location.search).get('calendar')==='connected'?'calendars':'widgets',dirty=false,devices=[];
 let dashboardTarget='all',selectedUsesMaster=true;
+let activePage='overview';
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
@@ -19,6 +20,12 @@ async function boot(){
   const status=await api('/status');
   if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
   loginView(false);await Promise.all([loadDevices(),loadSettings()]);
+  const initial=location.hash.replace(/^#\\/?/,'');
+  const validSettings=['widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
+  if(['displays','pair','overview'].includes(initial))navigate(initial,null,false);
+  else if(initial.startsWith('settings/')&&validSettings.includes(initial.slice(9)))navigate('settings',initial.slice(9),false);
+  else if(new URLSearchParams(location.search).get('calendar')==='connected')navigate('settings','calendars',false);
+  else navigate('overview',null,false);
   if(activeTab==='calendars')await loadCalendarAdmin();
  }catch(e){loginView(true);message('Server unavailable: '+e.message)}
 }
@@ -40,7 +47,7 @@ function deviceCard(d){
  return '<div class="device" data-id="'+esc(d.id)+'">'+
  '<div class="row"><div><span class="tv-icon" aria-hidden="true">▣ </span><span class="device-name">'+esc(d.name)+'</span> <span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span></div><span class="subtle">'+esc(d.width&&d.height?d.width+' × '+d.height:'Resolution unavailable')+'</span></div>'+
  '<p class="subtle">Last seen: '+esc(age)+(d.dashboardError?' · Dashboard warning: '+esc(d.dashboardError):'')+'</p>'+
- '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
+ '<details class="device-config"><summary>Manage layout, colors &amp; controls</summary><div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
  ['fitScreen','displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Fit screen','Wall mode','Clock only'][i]+'</label>').join('')+
  '</div></div><div class="tv-layout-options"><label>Screen layout</label><select data-tv-layout>'+
  '<option value="standard" '+(chosenMode==='standard'?'selected':'')+'>Standard · Desktop dashboard</option>'+
@@ -59,15 +66,18 @@ function deviceCard(d){
  '<button type="button" data-tv-reset-colors>Restore default colors</button></div>'+
  '<label>Dashboard header buttons</label><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
- '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
+ '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div></details>'+
  '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
 }
 async function loadDevices(){
  try{
   const data=await api('/display/devices');
   devices=data.devices||[];
+  const expanded=new Set([...$('devices').querySelectorAll('.device[data-id]')].filter(el=>el.querySelector('.device-config')?.open).map(el=>el.dataset.id));
   $('devices').innerHTML=devices.length?devices.map(deviceCard).join(''):'<p>No displays paired yet. Pair your first TV using the six-digit code.</p>';
+  for(const id of expanded){const match=[...$('devices').querySelectorAll('.device[data-id]')].find(el=>el.dataset.id===id);if(match)match.querySelector('.device-config').open=true}
   updateDashboardTargets();
+  updateOverview();
  }catch(e){message('Could not load devices: '+e.message)}
 }
 function targetName(){
@@ -181,7 +191,7 @@ async function loadSettings(){
    (dashboardTarget==='all'?' · revision '+revision:''):
    'No shared dashboard has been published yet. Publish the master first.';
   updateTargetMessage();
-  dirty=false;updateDirty();renderEditor();
+  dirty=false;updateDirty();renderEditor();updateOverview();
  }catch(e){message('Could not load shared settings: '+e.message)}
 }
 function updateDirty(){$('pendingState').textContent=dirty?'Unsaved changes':'All changes saved';$('pendingState').style.color=dirty?'#ffd090':'var(--muted)'}
@@ -435,5 +445,76 @@ $('resetTarget').onclick=async()=>{
   await loadDevices();await loadSettings();
  }catch(e){message('Unable to restore master settings: '+e.message)}
 };
+
+const sectionInfo={
+ widgets:['Widgets & layout','Choose which cards appear, their order and how much space each gets.'],
+ experience:['Smart Experience','Configure ambient backgrounds, Game Day, and daily briefings.'],
+ sports:['Live Sports','NFL, MLB, automatic seasons and rotation settings.'],
+ weather:['Weather','Change forecast location, temperature units, and rotation.'],
+ photos:['Photos','Manage the rotating iCloud Shared Album.'],
+ stocks:['Stocks','Choose tickers, charts and rotation timing.'],
+ calendars:['Calendar Connect','Connect and manage iCloud, Google and Outlook calendars.'],
+ voyage:['MyVoyageBoard','Customize the next voyage card shown on your TVs.']
+};
+function updateOverview(){
+ const statDevices=$('statDevices'),statOnline=$('statOnline'),statMode=$('statMode');
+ if(statDevices)statDevices.textContent=String(devices.length);
+ if(statOnline)statOnline.textContent=String(devices.filter(d=>d.online).length);
+ if(statMode)statMode.textContent=initialized?'Active':'Not set';
+ const ctx=$('settingsContext');
+ if(ctx)ctx.textContent=dashboardTarget==='all'?'Shared master':targetName();
+}
+function navigate(page,setting=null,writeHash=true){
+ if(!['overview','displays','pair','settings'].includes(page))page='overview';
+ if(page==='settings'){
+  if(!sectionInfo[setting])setting=sectionInfo[activeTab]?activeTab:'widgets';
+  activeTab=setting;
+  const [title,description]=sectionInfo[setting];
+  $('settingsPageTitle').textContent=title;
+  $('settingsPageDescription').textContent=description;
+  $('editorTitle').textContent=title+' settings';
+  if(config)renderEditor();
+  if(setting==='calendars'&&!calendarState)loadCalendarAdmin();
+ }
+ activePage=page;
+ for(const section of document.querySelectorAll('.workspace'))section.hidden=section.id!=='page-'+page;
+ for(const button of $('adminSidebar').querySelectorAll('[data-page]')){
+  const selected=button.dataset.page===page&&(page!=='settings'||button.dataset.setting===activeTab);
+  button.classList.toggle('active',selected);
+  if(selected)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ }
+ $('adminSidebar').classList.remove('mobile-open');
+ $('mobileNavToggle').setAttribute('aria-expanded','false');
+ updateOverview();
+ if(writeHash){
+  const wanted='#'+(page==='settings'?'settings/'+activeTab:page);
+  if(location.hash!==wanted)history.pushState(null,'',wanted);
+ }
+}
+$('adminSidebar').addEventListener('click',event=>{
+ const button=event.target.closest('[data-page]');if(!button)return;
+ navigate(button.dataset.page,button.dataset.setting||null);
+});
+$('page-overview').addEventListener('click',event=>{
+ const button=event.target.closest('[data-quick-page]');if(!button)return;
+ navigate(button.dataset.quickPage,button.dataset.quickSetting||null);
+});
+$('mobileNavToggle').onclick=()=>{
+ const open=$('adminSidebar').classList.toggle('mobile-open');
+ $('mobileNavToggle').setAttribute('aria-expanded',String(open));
+};
+function routeFromHash(){
+ const section=location.hash.replace(/^#\\/?/,'');
+ if(section.startsWith('settings/'))navigate('settings',section.slice(9),false);
+ else navigate(section,null,false);
+}
+window.addEventListener('popstate',routeFromHash);
+window.addEventListener('hashchange',routeFromHash);
 boot();
-setInterval(()=>{if(!$('appView').hidden&&!$('devices').contains(document.activeElement))loadDevices()},15000);
+setInterval(()=>{
+ if($('appView').hidden)return;
+ // Do not overwrite an open device form during editing.
+ if(activePage==='displays'&&[...$('devices').querySelectorAll('details.device-config')].some(el=>el.open))return;
+ if(!$('devices').contains(document.activeElement))loadDevices();
+},15000);
