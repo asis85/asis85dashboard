@@ -176,6 +176,22 @@ header small{letter-spacing:.16em;font-size:10px}
 .profile-preview-label select{width:auto;max-width:220px;margin-top:6px}
 @media(max-width:1250px){.profile-studio{grid-template-columns:1fr}.profile-controls{max-height:none}}
 @media(max-width:780px){.profile-top{grid-template-columns:1fr}.profile-screen-header{font-size:11px}.profile-sample-tile{border-radius:5px;padding:7%}.profile-sample-tile .sample-icon{font-size:12px}.profile-sample-tile strong,.profile-sample-tile .sample-detail{font-size:8px}}
+
+.profile-apple-tv,.profile-weather{margin:23px 0 0;padding:18px;border:1px solid #315574;background:#091d31;border-radius:14px}
+.profile-apple-tv h2,.profile-weather h2{font-size:16px;margin:0 0 5px}
+.profile-slot{border:1px solid #315371;border-radius:12px;margin:13px 0;padding:12px;background:#0d2b45}
+.profile-slot>summary{cursor:pointer;font-weight:760;color:#e2f2ff;padding:4px 0 10px}
+.profile-slot-labels{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.profile-slot-badge{background:#195071;border:1px solid #2d789f;border-radius:100px;padding:3px 8px;font-size:11px}
+.profile-slot-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin:10px 0}
+.profile-slot-picks label{display:flex;align-items:center;gap:7px;font-size:12px;color:#d4e9fa;margin:5px 0}
+.profile-slot-picks input{width:auto;flex:0 0 auto}
+.profile-slot select{max-width:280px}
+.profile-slot .profile-slot-help{font-size:11px;color:#9db8d2}
+.profile-screen-grid .profile-tv-slot{grid-column:span 2;border:1px solid #ffffff22;border-radius:9px;background:#ffffff10;padding:5%;min-width:0;min-height:0;overflow:hidden}
+.profile-screen-grid .profile-tv-slot strong{font-size:clamp(9px,1.2vw,16px)}
+.profile-screen-grid .profile-tv-slot small{display:block;font-size:clamp(7px,.9vw,13px);opacity:.7}
+.profile-screen-grid .profile-tv-slot em{display:block;font-size:clamp(8px,1vw,14px);font-style:normal;margin-top:7%}
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
@@ -247,6 +263,23 @@ header small{letter-spacing:.16em;font-size:10px}
 <option value="minimal">Minimal · Clock, Weather</option>
 </select></div>
 <div id="profileWidgetEditor"></div>
+<div class="profile-apple-tv">
+<div class="row"><h2>Apple TV · Four-card layout</h2><span class="pill">Native tvOS</span></div>
+<p class="subtle">Choose exactly what can appear in each Apple TV card. A card can rotate through multiple widgets independently.</p>
+<div id="profileTVSlots"></div>
+</div>
+<div class="profile-weather">
+<h2>Apple TV weather rotation</h2>
+<p class="subtle">Today shows current conditions and detailed highs/lows; weekly shows the seven-day forecast. Choose how often the weather card switches views.</p>
+<label for="profileWeatherRotation">Weather forecast view</label>
+<select id="profileWeatherRotation">
+<option value="0">7-day only · No rotation</option>
+<option value="10">Alternate today / 7-day every 10 seconds</option>
+<option value="20">Alternate today / 7-day every 20 seconds</option>
+<option value="30">Alternate today / 7-day every 30 seconds</option>
+<option value="60">Alternate today / 7-day every 60 seconds</option>
+</select>
+</div>
 <div class="tv-color-row"><label>Background color <input type="color" id="profileBg" value="#07111f"></label><label>Text color <input type="color" id="profileText" value="#edf6ff"></label></div>
 <p class="subtle">These colors are part of the profile; TV-specific color overrides still take precedence.</p>
 </section>
