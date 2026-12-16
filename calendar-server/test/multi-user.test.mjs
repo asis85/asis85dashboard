@@ -31,6 +31,9 @@ async function launch(dir,env={}){
    await new Promise(r=>setTimeout(r,30));
    return Response.json({items:[{summary:'Private legacy event',start:{dateTime:new Date().toISOString()}}]});
   }
+  if(String(url).startsWith('https://query1.finance.yahoo.com/v8/finance/chart/')){
+   return Response.json({chart:{result:[{meta:{regularMarketPrice:103,chartPreviousClose:90,currency:'USD',exchangeTimezoneName:'America/New_York',marketState:'CLOSED',regularMarketTime:1765918800},timestamp:[1765809000,1765812600,1765895400,1765899000],indicators:{quote:[{open:[95,99,101,102],close:[99,100,102,103],high:[100,101,103,104],low:[94,98,100,101]}]}}]}});
+  }
   throw Error('Unexpected external request: '+url);
  };`);
  const child=spawn(process.execPath,['--import',mock,new URL('../server.js',import.meta.url).pathname],{env:{...process.env,PORT:String(port),PUBLIC_URL:origin,CALENDAR_DATA_FILE:join(dir,'store.enc'),CALENDAR_ENCRYPTION_KEY:encryptionKey.toString('hex'),CALENDAR_ADMIN_PASSWORD:'',CALENDAR_ADMIN_USERNAME:'asis85',...env},stdio:['ignore','pipe','pipe']});
@@ -64,6 +67,8 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   }));
   server=await launch(dir);let {req}=server;
   const initial=(await req('/status')).data;assert.equal(initial.authenticated,false);assert.equal(initial.registration,'invite-only');
+  const quote=(await req('/public/stocks?symbols=TEST')).data.quotes[0];
+  assert.equal(quote.previous,100);assert.equal(quote.openPrice,101);assert.equal(quote.dayHigh,104);assert.equal(quote.dayLow,100);assert.deepEqual(quote.chart,[102,103]);
   await req('/login',{method:'POST',body:{password},status:401});
   const login=await req('/login',{method:'POST',body:{username:'asis85',password}});
   const admin=login.cookie;assert.match(login.rawCookie,/HttpOnly/i);assert.match(login.rawCookie,/Secure/i);
@@ -95,8 +100,9 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await req('/dashboard-sync/settings?deviceId='+deviceId,{headers:tvHeaders,status:403});
   await req('/dashboard-sync/settings',{method:'PUT',headers:tvHeaders,body:{revision:4,settings:{}},status:401});
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,headers:{'X-Digitaloxide-Account':'admin'},body:{revision:0,settings:{}},status:409});
-  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock']}}});
-  assert.equal(save.data.settings.theme,'light');
+  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock'],stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'fast',stockTickerCharts:false,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true}}});
+  assert.equal(save.data.settings.theme,'light');assert.equal(save.data.settings.stockTickerSpeed,'fast');assert.equal(save.data.settings.stockTickerCharts,false);
+  await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:1,settings:{stockTickerSpeed:'nonsense'}},status:400});
   assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
   // A wall display's token keeps it in its original tenant despite another user's cookie.
   assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders,cookie:user})).data.settings.name,'Andrew TV');

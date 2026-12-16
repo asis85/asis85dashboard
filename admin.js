@@ -389,7 +389,7 @@ function renderEditor(){
   p.innerHTML='<p>Shared stock watchlist and rotation settings.</p>'+rowField('stockSymbols','Stock ticker symbols (comma separated)',config.stockSymbols)+
   pickField('stockDisplayCount','Visible at once',String(config.stockDisplayCount||'2'),[['1','One'],['2','Two']])+
   pickField('stockRotateInterval','Rotate every',String(config.stockRotateInterval||'20'),[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
-  '<label class="check"><input type="checkbox" data-bool="showStockCharts" '+(config.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label>';
+  '<label class="check"><input type="checkbox" data-bool="showStockCharts" '+(config.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label>'+'<h3>Bottom stock ticker</h3>'+pickField('stockTickerStyle','Ticker style',config.stockTickerStyle||'detailed',[['detailed','Detailed'],['compact','Compact']])+pickField('stockTickerMovement','Movement',config.stockTickerMovement||'scroll',[['scroll','Continuous scrolling'],['rotate','Timed rotation']])+pickField('stockTickerSpeed','Scroll speed',config.stockTickerSpeed||'medium',[['slow','Slow'],['medium','Medium'],['fast','Fast']])+[['stockTickerNames','Company names'],['stockTickerCharts','Mini charts'],['stockTickerOpen','Opening price'],['stockTickerRange','Daily high and low']].map(([k,label])=>'<label class="check"><input type="checkbox" data-bool="'+k+'" '+(config[k]!==false?'checked':'')+'> '+label+'</label>').join('');
  }else if(activeTab==='sports'){
   const nflTeams=Object.entries({"ARI":"Arizona Cardinals","ATL":"Atlanta Falcons","BAL":"Baltimore Ravens","BUF":"Buffalo Bills","CAR":"Carolina Panthers","CHI":"Chicago Bears","CIN":"Cincinnati Bengals","CLE":"Cleveland Browns","DAL":"Dallas Cowboys","DEN":"Denver Broncos","DET":"Detroit Lions","GB":"Green Bay Packers","HOU":"Houston Texans","IND":"Indianapolis Colts","JAX":"Jacksonville Jaguars","KC":"Kansas City Chiefs","LV":"Las Vegas Raiders","LAC":"Los Angeles Chargers","LAR":"Los Angeles Rams","MIA":"Miami Dolphins","MIN":"Minnesota Vikings","NE":"New England Patriots","NO":"New Orleans Saints","NYG":"New York Giants","NYJ":"New York Jets","PHI":"Philadelphia Eagles","PIT":"Pittsburgh Steelers","SEA":"Seattle Seahawks","SF":"San Francisco 49ers","TB":"Tampa Bay Buccaneers","TEN":"Tennessee Titans","WAS":"Washington Commanders"});
   const mlbTeams=Object.entries({"ARI":"Arizona Diamondbacks","ATL":"Atlanta Braves","BAL":"Baltimore Orioles","BOS":"Boston Red Sox","CHC":"Chicago Cubs","CHW":"Chicago White Sox","CIN":"Cincinnati Reds","CLE":"Cleveland Guardians","COL":"Colorado Rockies","DET":"Detroit Tigers","HOU":"Houston Astros","KC":"Kansas City Royals","LAA":"Los Angeles Angels","LAD":"Los Angeles Dodgers","MIA":"Miami Marlins","MIL":"Milwaukee Brewers","MIN":"Minnesota Twins","NYM":"New York Mets","NYY":"New York Yankees","ATH":"Athletics","PHI":"Philadelphia Phillies","PIT":"Pittsburgh Pirates","SD":"San Diego Padres","SF":"San Francisco Giants","SEA":"Seattle Mariners","STL":"St. Louis Cardinals","TB":"Tampa Bay Rays","TEX":"Texas Rangers","TOR":"Toronto Blue Jays","WSH":"Washington Nationals"});
@@ -528,6 +528,10 @@ function cloneProfileConfig(source){
  initial.bottomStripMode=['stocks','facts','both'].includes(initial.bottomStripMode)?initial.bottomStripMode:'stocks';
  const stripSeconds=Number(initial.bottomStripSeconds);
  initial.bottomStripSeconds=Number.isInteger(stripSeconds)&&stripSeconds>=10&&stripSeconds<=3600?stripSeconds:30;
+ initial.stockTickerStyle=initial.stockTickerStyle==='compact'?'compact':'detailed';
+ initial.stockTickerMovement=initial.stockTickerMovement==='rotate'?'rotate':'scroll';
+ initial.stockTickerSpeed=['slow','medium','fast'].includes(initial.stockTickerSpeed)?initial.stockTickerSpeed:'medium';
+ for(const key of ['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'])initial[key]=initial[key]!==false;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
  return initial;
 }
@@ -609,6 +613,12 @@ function renderProfileStudio(){
  $('profileBottomStripEnabled').checked=profileDraft.settings.bottomStripEnabled===true;
  $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
  setProfileSelect('profileBottomStripSeconds',profileDraft.settings.bottomStripSeconds||30);
+ $('profileTickerSymbols').value=profileDraft.settings.stockSymbols??'AAPL,MSFT,NVDA';
+ $('profileTickerStyle').value=profileDraft.settings.stockTickerStyle;
+ $('profileTickerMovement').value=profileDraft.settings.stockTickerMovement;
+ $('profileTickerSpeed').value=profileDraft.settings.stockTickerSpeed;
+ setProfileSelect('profileTickerRotation',profileDraft.settings.stockRotateInterval??'20');
+ for(const [id,key] of [['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']])$(id).checked=profileDraft.settings[key]!==false;
  updateProfileLayoutControls();
  renderProfilePreview();
  renderProfileDevices();
@@ -625,6 +635,10 @@ function updateProfileLayoutControls(){
  $('profileClassicWidgets').hidden=four;
  $('profileStripSection').hidden=!four;
  $('profileStripOptions').hidden=!profileDraft.settings.bottomStripEnabled;
+ $('profileTickerOptions').hidden=!four||!profileDraft.settings.bottomStripEnabled||profileDraft.settings.bottomStripMode==='facts';
+ $('profileTickerDetails').hidden=profileDraft.settings.stockTickerStyle==='compact';
+ $('profileTickerRotationRow').hidden=profileDraft.settings.stockTickerMovement!=='rotate';
+ $('profileTickerSpeed').disabled=profileDraft.settings.stockTickerMovement==='rotate';
  $('profileCardEditorTitle').textContent=four?'Choose a card to edit':'Native Apple TV cards';
 }
 function updateProfileDirty(){
@@ -713,6 +727,10 @@ for(const [id,field] of [['profileBottomStripEnabled','bottomStripEnabled'],['pr
   markProfileChanged();
  };
 }
+for(const [id,key] of [['profileTickerStyle','stockTickerStyle'],['profileTickerMovement','stockTickerMovement'],['profileTickerSpeed','stockTickerSpeed'],['profileTickerRotation','stockRotateInterval'],['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']]){
+ $(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;markProfileChanged()};
+}
+$('profileTickerSymbols').oninput=e=>{if(!profileDraft)return;profileDraft.settings.stockSymbols=e.target.value;markProfileChanged()};
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
@@ -737,7 +755,7 @@ function renderProfileScreen(screen,grid,interactive=false){
    return '<'+tag+' class="profile-tv-slot'+(interactive&&i===profileSelectedSlot?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="'+i+'" aria-label="Edit '+profilePositions[i]+'"':'')+'>'+
     '<span class="profile-card-label">'+esc(widget||profilePositions[i])+'</span><strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
     '<span class="profile-card-detail">'+esc(details)+'</span></'+tag+'>';
-  }).join('')+(strip?'<div class="profile-sample-bottom"><strong>'+esc(settings.bottomStripMode==='both'?'Stocks + facts':settings.bottomStripMode==='facts'?'Random facts':'Stocks')+'</strong><span>'+esc(settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':'AAPL · MSFT · NVDA')+'</span></div>':'');
+  }).join('')+(strip?'<div class="profile-sample-bottom"><strong>'+esc(settings.bottomStripMode==='both'?'Stocks + facts':settings.bottomStripMode==='facts'?'Random facts':'Stocks')+'</strong><span>'+esc(settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></div>':'');
   grid.style.gridTemplateRows=strip?'repeat(2,minmax(0,1fr)) minmax(0,.36fr)':'repeat(2,minmax(0,1fr))';
   return;
  }

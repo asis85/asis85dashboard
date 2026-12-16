@@ -596,15 +596,16 @@ app.get('/public/stocks',async(req,res)=>{
    const url='https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?'+new URLSearchParams({range:'5d',interval:'5m',includePrePost:'false'}).toString();
    const payload=await publicJSON(url);
    const entry=payload?.chart?.result?.[0],meta=entry?.meta;
-   const price=Number(meta?.regularMarketPrice),previous=Number(meta?.chartPreviousClose??meta?.previousClose);
+   const price=Number(meta?.regularMarketPrice);
+   const positive=v=>v!=null&&Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
    if(!Number.isFinite(price)||price<=0)throw Error('Price unavailable');
    // Use the last observed regular trading session when markets are closed.
    // A 5-minute series is required; 1d candles cannot draw intraday trends.
    const timestamps=entry.timestamp||[];
    const quoteBars=entry.indicators?.quote?.[0]||{};
    const closes=quoteBars.close||[];
-   const opens=quoteBars.open||[];
-   let dayKey='',openingPrice=null,openingDay='';
+   const opens=quoteBars.open||[],highs=quoteBars.high||[],lows=quoteBars.low||[];
+   let dayKey='',openingPrice=null,openingDay='',dayHigh=null,dayLow=null,previousSessionClose=null;
    let firstRegularBarMinute=Infinity;
    const points=[];
    const timezone=typeof meta?.exchangeTimezoneName==='string'?meta.exchangeTimezoneName:'America/New_York';
@@ -614,7 +615,10 @@ app.get('/public/stocks',async(req,res)=>{
     let dateKey;
     try{dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(timestamp*1000))}
     catch{dateKey=new Date(timestamp*1000).toISOString().slice(0,10)}
-    if(dateKey!==dayKey){dayKey=dateKey;points.length=0;openingPrice=null;openingDay='';firstRegularBarMinute=Infinity}
+    if(dateKey!==dayKey){
+     if(points.length)previousSessionClose=points[points.length-1];
+     dayKey=dateKey;points.length=0;openingPrice=null;openingDay='';dayHigh=null;dayLow=null;firstRegularBarMinute=Infinity;
+    }
     // Use the opening price of the first regular-session 5-minute candle,
     // never yesterday's closing price or a premarket trade.
     let regularMinute=null;
@@ -626,6 +630,9 @@ app.get('/public/stocks',async(req,res)=>{
     if(regularMinute!==null&&regularMinute>=570&&regularMinute<960&&Number.isFinite(open)&&open>0&&regularMinute<firstRegularBarMinute){
      firstRegularBarMinute=regularMinute;openingPrice=open;openingDay=dateKey;
     }
+    const high=positive(highs[i]),low=positive(lows[i]);
+    if(high!==null)dayHigh=dayHigh===null?high:Math.max(dayHigh,high);
+    if(low!==null)dayLow=dayLow===null?low:Math.min(dayLow,low);
     points.push(close);
    }
    const stride=Math.max(1,Math.ceil(points.length/36));
@@ -640,7 +647,11 @@ app.get('/public/stocks',async(req,res)=>{
      else if(nowSeconds>regular.end||nowSeconds<regular.start)state='CLOSED';
     }
    }
-   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous:Number.isFinite(previous)&&previous>0?previous:null,openPrice:openingPrice,openingDay,currency:String(meta?.currency||'USD').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
+   // chartPreviousClose on a five-day request can refer to the day before
+   // the entire range, not yesterday. Prefer an explicit regular close or
+   // the last candle of the immediately preceding observed session.
+   const previous=positive(meta?.regularMarketPreviousClose)??previousSessionClose;
+   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous,openPrice:openingPrice,openingDay,dayHigh:positive(meta?.regularMarketDayHigh)??dayHigh,dayLow:positive(meta?.regularMarketDayLow)??dayLow,currency:String(meta?.currency||'').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
    putCache(marketCache,symbol,quote);return quote;
   }catch(error){
    const stored=marketCache.get(symbol)?.data;
@@ -1209,7 +1220,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1268,6 +1279,10 @@ function sanitizeDashboardConfig(input){
   if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
   if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');
   if(key==='bottomStripSeconds'&&(!Number.isInteger(value)||value<10||value>3600))throw Error('Invalid bottom strip rotation interval');
+  if(key==='stockTickerStyle'&&!['detailed','compact'].includes(value))throw Error('Invalid stock ticker style');
+  if(key==='stockTickerMovement'&&!['scroll','rotate'].includes(value))throw Error('Invalid stock ticker movement');
+  if(key==='stockTickerSpeed'&&!['slow','medium','fast'].includes(value))throw Error('Invalid stock ticker speed');
+  if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
   if(key==='tvSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
    if(!Array.isArray(value)||value.length!==4||

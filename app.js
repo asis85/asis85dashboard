@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const dedicatedDisplay=Boolean(localStorage.getItem('dx-device-token')||localStorage.getItem('dx-display-key'));
@@ -67,7 +67,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds',
+ 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
@@ -84,31 +84,96 @@ let tvButtonVisibility={night:true,full:true,settings:true};
 let browserTVColors={backgroundColor:null,textColor:null};
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
-let bottomFacts=[],bottomFactCursor=0,bottomQuoteCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
+let bottomFacts=[],bottomFactCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
+let tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=0,tickerMeasureFrame=0;
 function bottomStripPresent(){return browserFourCardActive()&&s.bottomStripEnabled===true}
+function tickerNumber(value){return value!=null&&Number.isFinite(Number(value))?Number(value):null}
+function tickerMoney(value,currency){
+ const n=tickerNumber(value);if(n===null)return '—';
+ const amount=Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+ return (n<0?'−':'')+(currency==='USD'?'$':currency?currency+' ':'')+amount;
+}
+function tickerMarketLabel(state){
+ return ({REGULAR:'Market open',PRE:'Pre-market',PREPRE:'Pre-market',POST:'After hours',POSTPOST:'After hours',CLOSED:'Market closed'})[String(state||'').toUpperCase()]||'Status unavailable';
+}
+function tickerCard(q){
+ const detailed=s.stockTickerStyle!=='compact',price=tickerNumber(q.price),prev=tickerNumber(q.previous);
+ const change=price!==null&&prev!==null&&prev>0?price-prev:null;
+ const pct=change===null?null:change/prev*100,trend=change===null||change===0?'neutral':change>0?'up':'down';
+ const movement=change===null?'Change unavailable':(change>0?'▲ +':change<0?'▼ −':'— ')+tickerMoney(Math.abs(change),q.currency)+' ('+(pct>0?'+':'')+pct.toFixed(2)+'%)';
+ const stats=[];
+ if(detailed&&s.stockTickerOpen!==false)stats.push(['Open',q.openPrice]);
+ if(detailed&&s.stockTickerRange!==false)stats.push(['High',q.dayHigh],['Low',q.dayLow]);
+ const quoteTime=tickerNumber(q.marketTime);
+ const quoteDate=quoteTime!==null&&quoteTime>0?new Date(quoteTime*1000):null;
+ const timestamp=quoteDate?(quoteDate.toDateString()!==new Date().toDateString()?quoteDate.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' ':'')+quoteDate.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'';
+ const status=q.stale?'Saved quote':price===null?'Unavailable':tickerMarketLabel(q.state);
+ return '<article class="ticker-card'+(detailed?'':' compact')+'">'+
+  '<div class="ticker-name"><b>'+esc(q.symbol||'—')+'</b>'+(s.stockTickerNames!==false&&q.name&&q.name!==q.symbol?'<span>'+esc(q.name)+'</span>':'')+'</div>'+
+  '<div class="ticker-main"><div class="ticker-price-line"><b>'+esc(tickerMoney(price,q.currency))+'</b><span class="ticker-change stock-'+trend+'">'+esc(movement)+'</span></div>'+
+  (detailed&&s.stockTickerCharts!==false?stockSparkline(q.chart,trend,q.symbol,q.chartDay):'')+'</div>'+
+  (stats.length?'<div class="ticker-stats">'+stats.map(([label,v])=>'<span>'+label+' <b>'+esc(tickerMoney(v,q.currency))+'</b></span>').join('')+'</div>':'')+
+  '<div class="ticker-quote-status">'+esc(status)+(timestamp?' · '+esc(timestamp):'')+'</div></article>';
+}
+function tickerReducedMotion(){return s.experienceReducedMotion===true||Boolean(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)}
+function tickerIsPaged(){return s.stockTickerMovement==='rotate'||tickerReducedMotion()}
+function tickerPageCount(viewport){
+ const width=viewport?.clientWidth||window.innerWidth||320;
+ const detailed=s.stockTickerStyle!=='compact';
+ const cardWidth=detailed?Math.max(218,Math.min(320,window.innerWidth*.17)):Math.max(155,Math.min(230,window.innerWidth*.12));
+ return Math.max(1,Math.floor(width/cardWidth));
+}
+function measureTicker(){
+ cancelAnimationFrame(tickerMeasureFrame);
+ tickerMeasureFrame=requestAnimationFrame(()=>{
+  const viewport=$('browserBottomStrip')?.querySelector('.ticker-viewport'),track=viewport?.querySelector('.ticker-track'),group=track?.querySelector('.ticker-group');
+  if(!group||!track||!viewport)return;
+  if(tickerIsPaged()){
+   const count=tickerPageCount(viewport);if(count!==tickerPageSize){tickerPageSize=count;tickerSignature='';renderBrowserBottomStrip()}
+   return;
+  }
+  track.classList.remove('ticker-moving','ticker-static');track.querySelector('.ticker-copy')?.remove();
+  const width=group.scrollWidth;
+  if(width<=viewport.clientWidth+1){track.classList.add('ticker-static');return}
+  const copy=group.cloneNode(true);copy.classList.add('ticker-copy');copy.setAttribute('aria-hidden','true');track.append(copy);
+  const speed=({slow:32,medium:55,fast:84})[s.stockTickerSpeed]||55;
+  track.style.animationDuration=Math.max(8,width/speed)+'s';
+  track.classList.add('ticker-moving');
+ });
+}
 function renderBrowserBottomStrip(){
  const active=bottomStripPresent();document.body.classList.toggle('browser-has-fifth-strip',active);
  let node=$('browserBottomStrip');
- if(!active){if(node)node.remove();return}
- if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';$('grid').insertAdjacentElement('afterend',node)}
+ if(!active){if(node)node.remove();tickerSignature='';return}
+ if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';$('grid').insertAdjacentElement('afterend',node);tickerSignature=''}
  const quotes=marketData?.quotes||[];
  const mode=['stocks','facts','both'].includes(s.bottomStripMode)?s.bottomStripMode:'stocks';
  const showFact=mode==='facts'||(mode==='both'&&bottomStripFace%2===1);
- const label=document.createElement('strong'),content=document.createElement('span'),source=document.createElement('small');
- if(showFact){
-  const fact=bottomFacts.length?bottomFacts[bottomFactCursor%bottomFacts.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
-  label.textContent='DID YOU KNOW?';content.textContent=fact.text;source.textContent=fact.source||'Fun fact';
- }else{
-  const q=quotes[bottomQuoteCursor%Math.max(1,quotes.length)];
-  label.textContent='STOCKS';
-  content.textContent=q?.symbol&&Number.isFinite(Number(q.price))?q.symbol+'  $'+Number(q.price).toFixed(2):'Loading market prices…';
-  source.textContent=q?.previous&&q?.price!=null?((q.price-q.previous)/q.previous*100).toFixed(2)+'% vs previous close':'';
+ if(!showFact){
+  const paged=tickerIsPaged();
+  const visible=paged?quotes.slice(tickerPageStart,tickerPageStart+tickerPageSize):quotes;
+  const signature=JSON.stringify([mode,quotes,marketError,s.stockTickerStyle,s.stockTickerMovement,s.stockTickerSpeed,s.stockTickerCharts,s.stockTickerOpen,s.stockTickerRange,s.stockTickerNames,paged,paged?tickerPageStart:0,paged?tickerPageSize:0]);
+  if(node.classList.contains('has-stock-ticker')&&signature===tickerSignature)return;
+  tickerSignature=signature;node.classList.add('has-stock-ticker');
+  const states=[...new Set(quotes.filter(q=>q.price!=null&&!q.stale).map(q=>tickerMarketLabel(q.state)))];
+  const label=states.length===1?states[0]:states.length>1?'Mixed market status':quotes.length?'Quotes unavailable':'Waiting for quotes';
+  const status=marketError||quotes.some(q=>q.stale||q.price==null)?'Some quotes unavailable · saved prices may be shown':'Quotes may be delayed';
+  node.innerHTML='<div class="ticker-heading"><b>MARKET WATCH</b><span>'+esc(label)+'</span><small>'+esc(status)+'</small></div>'+
+   '<div class="ticker-viewport">'+(visible.length?'<div class="ticker-track'+(paged?' ticker-static':'')+'"><div class="ticker-group">'+visible.map(tickerCard).join('')+'</div></div>':'<p class="ticker-empty">'+esc(marketError||'Loading market prices…')+'</p>')+'</div>';
+  measureTicker();return;
  }
- if(showFact&&source.textContent==='FactFacts'){
+ tickerSignature='';node.classList.remove('has-stock-ticker');
+ const fact=bottomFacts.length?bottomFacts[bottomFactCursor%bottomFacts.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
+ const label=document.createElement('strong'),content=document.createElement('span'),source=document.createElement('small');
+ label.textContent='DID YOU KNOW?';content.textContent=fact.text;source.textContent=fact.source||'Fun fact';
+ if(source.textContent==='FactFacts'){
   source.textContent='';const link=document.createElement('a');link.href='https://factfacts.com/';link.target='_blank';link.rel='noopener noreferrer';link.textContent='FactFacts.com';source.append(link);
  }
  node.replaceChildren(label,content,source);
 }
+window.addEventListener('resize',measureTicker);
+const tickerMotionPreference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+if(tickerMotionPreference?.addEventListener)tickerMotionPreference.addEventListener('change',()=>{tickerSignature='';renderBrowserBottomStrip()});
 async function refreshBottomStripFacts(){
  try{const r=await fetch('/api/calendar/public/facts',{cache:'no-store'});if(!r.ok)return;
   const j=await r.json();if(Array.isArray(j.facts)&&j.facts.length)bottomFacts=j.facts.filter(x=>typeof x.text==='string'&&x.text.length<240);renderBrowserBottomStrip();
@@ -117,8 +182,13 @@ async function refreshBottomStripFacts(){
 function rotateBrowserBottomStrip(){
  if(!bottomStripPresent()||document.hidden)return;
  const ms=Math.max(10,Number(s.bottomStripSeconds)||30)*1000;
- if(Date.now()-bottomStripLast<ms)return;
- bottomStripLast=Date.now();bottomStripFace++;bottomQuoteCursor++;bottomFactCursor++;renderBrowserBottomStrip();
+ const now=Date.now();
+ const mode=s.bottomStripMode||'stocks';
+ if(mode!=='stocks'&&now-bottomStripLast>=ms){bottomStripLast=now;bottomStripFace++;bottomFactCursor++;renderBrowserBottomStrip()}
+ if(tickerIsPaged()&&now-tickerPageLast>=Math.max(10,Number(s.stockRotateInterval)||20)*1000){
+  tickerPageLast=now;const count=marketData?.quotes?.length||0;
+  if(count>tickerPageSize){tickerPageStart=tickerPageStart+tickerPageSize>=count?0:Math.min(tickerPageStart+tickerPageSize,count-tickerPageSize);renderBrowserBottomStrip();}
+ }
 }
 
 const previewParams=new URLSearchParams(location.search);
@@ -278,7 +348,7 @@ function applySharedSettings(config,version,updatedAt){
   render();
   if(previous.weatherRotateInterval!==s.weatherRotateInterval){weatherSlide=0;weatherSlideChangedAt=Date.now();changeWeatherSlide(0)}
   if(previous.photoAlbum!==s.photoAlbum){photoData=null;refreshPhotos()}
-  if(previous.stockSymbols!==s.stockSymbols){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
+  if(previous.stockSymbols!==s.stockSymbols){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;tickerPageStart=0;renderBrowserBottomStrip();refreshStocks()}
   if(previous.stockDisplayCount!==s.stockDisplayCount||previous.stockRotateInterval!==s.stockRotateInterval){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}
   if(previous.nflTeam!==s.nflTeam){nflData=null;refreshNFL()}
   if(previous.mlbTeam!==s.mlbTeam){mlbData=null;refreshMLB()}
@@ -1045,15 +1115,19 @@ function replaceWidgetOnly(name,relayout=true){
  if(content){const next=widget(name);if(content.innerHTML!==next)content.innerHTML=next}
  if(relayout)scheduleGridLayout();
 }
+let stockRequestSequence=0;
 async function refreshStocks(){
+ const seq=++stockRequestSequence;
  const symbols=String(s.stockSymbols||'').toUpperCase().split(',').map(x=>x.trim()).filter(Boolean).slice(0,8);
- if(!symbols.length){marketData=null;marketError='Add stock tickers in Settings → Stocks.';replaceWidgetOnly('Stocks');return}
+ if(!symbols.length){marketData=null;marketError='Add stock tickers in Settings → Stocks.';replaceWidgetOnly('Stocks');renderBrowserBottomStrip();return}
  try{
   const r=await fetch('/api/calendar/public/stocks?symbols='+encodeURIComponent(symbols.join(',')),{cache:'no-store'});
   const data=await r.json();
   if(!r.ok)throw Error(data.error||'Stock quote provider unavailable');
+  if(seq!==stockRequestSequence)return;
   marketData=data;marketError='';marketLastUpdate=Date.now();
- }catch(e){marketError='Stock data unavailable: '+e.message}
+  if(tickerPageStart>=data.quotes?.length)tickerPageStart=0;
+ }catch(e){if(seq!==stockRequestSequence)return;marketError='Stock data unavailable: '+e.message}
  replaceWidgetOnly('Stocks');renderBrowserBottomStrip();
 }
 // If ESPN blocks requests from the hosting server, its scoreboard and
@@ -1730,7 +1804,7 @@ $('panel').onchange=async e=>{
 const t=e.target,k=t.dataset.key;
 if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='weatherRotateInterval'){weatherSlide=0;weatherSlideChangedAt=Date.now()}render();if(k.startsWith('experience'))refreshSmartExperience();if(k==='nflTeam'){nflData=null;refreshNFL()}
 if(k==='mlbTeam'){mlbData=null;refreshMLB()}
-if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsAutoSeason'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();updateSportsVisibility()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
+if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsAutoSeason'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();updateSportsVisibility()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;tickerPageStart=0;renderBrowserBottomStrip();refreshStocks()}
 if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.sizeWidget){if(syncRole==='display')return;setTileSize(t.dataset.sizeWidget,t.value)}

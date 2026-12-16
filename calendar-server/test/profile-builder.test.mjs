@@ -37,6 +37,11 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   window.eval(script);
   await eventually(()=>$('page-profiles').hidden===false&&$('profileScreenGrid').children.length===5);
   assert.equal($('profileLayoutMode').value,'tv');
+  assert.equal($('profileTickerStyle').value,'detailed');
+  assert.equal($('profileTickerMovement').value,'scroll');
+  change($('profileTickerSpeed'),'fast');
+  $('profileTickerCharts').click();
+  input($('profileTickerSymbols'),'NCLH,AAPL');
   assert.equal($('profileClassicWidgets').hidden,true);
   assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock','Weather','Calendar','Photos']);
   assert.equal($('profileScreenGrid').querySelector('.profile-sample-bottom strong').textContent,'Stocks');
@@ -61,6 +66,9 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(saved[0].settings.tvBrowserStyle,true);
   assert.deepEqual(saved[0].settings.tvSlots[2],{id:2,widgets:['Calendar','Sports'],seconds:60});
   assert.equal(saved[0].settings.bottomStripMode,'both');
+  assert.equal(saved[0].settings.stockTickerSpeed,'fast');
+  assert.equal(saved[0].settings.stockTickerCharts,false);
+  assert.equal(saved[0].settings.stockSymbols,'NCLH,AAPL');
   // Opening an existing profile does not silently change its layout or rotation.
   change($('profileSelect'),'existing');
   assert.equal($('profileLayoutMode').value,'desktop');

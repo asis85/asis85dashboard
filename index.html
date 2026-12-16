@@ -785,6 +785,46 @@ body.browser-apple-tv .browser-bottom-strip small{
  body.browser-apple-tv .browser-bottom-strip>span{flex:1 1 100%;text-align:left}
  body.browser-apple-tv .browser-bottom-strip small{flex:1 1 100%;text-align:left}
 }
+/* Detailed market ticker uses the existing fifth-strip height. The track is
+   replaced only on quote/settings changes, never on dashboard clock ticks. */
+body.browser-apple-tv .browser-bottom-strip.has-stock-ticker{
+ display:flex;flex-wrap:nowrap;align-items:stretch;gap:clamp(8px,1vw,18px);
+ height:clamp(72px,9.5vh,94px);padding:5px clamp(7px,.8vw,14px);
+}
+.ticker-heading{flex:0 0 clamp(85px,9vw,158px);display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid #ffffff25;padding-right:7px;min-width:0}
+.ticker-heading>b{color:var(--accent,#38bdf8);font-size:clamp(9px,.9vw,15px);letter-spacing:.08em;line-height:1.1}
+.ticker-heading>span{font-size:clamp(9px,.73vw,12px);line-height:1.15}
+body.browser-apple-tv .browser-bottom-strip .ticker-heading>small{font-size:clamp(8px,.62vw,10px);line-height:1.15;max-width:100%;color:inherit;opacity:.65;text-align:left}
+.ticker-viewport{flex:1;min-width:0;overflow:hidden;height:100%;position:relative}
+.ticker-track{display:flex;width:max-content;height:100%;will-change:transform}
+.ticker-group{display:flex;align-items:stretch;flex:0 0 auto;height:100%;width:max-content}
+.ticker-card{flex:0 0 clamp(218px,17vw,320px);width:clamp(218px,17vw,320px);min-width:0;height:100%;border-right:1px solid #ffffff20;padding:0 clamp(8px,1vw,16px);display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden}
+.ticker-card.compact{flex-basis:clamp(155px,12vw,230px);width:clamp(155px,12vw,230px)}
+.ticker-track.ticker-static{width:100%;will-change:auto}
+.ticker-track.ticker-static .ticker-group{width:100%;min-width:0;flex:1}
+.ticker-track.ticker-static .ticker-card{flex:1 1 0;width:auto}
+.ticker-name{display:flex;align-items:baseline;gap:6px;white-space:nowrap;line-height:1.05}
+.ticker-name b{font-size:clamp(12px,1vw,18px);flex:none}
+.ticker-name span{font-size:clamp(9px,.7vw,12px);opacity:.75;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ticker-main{display:flex;align-items:center;gap:8px;min-height:0}
+.ticker-price-line{display:flex;align-items:baseline;gap:7px;min-width:0;white-space:nowrap}
+.ticker-price-line>b{font-variant-numeric:tabular-nums;font-size:clamp(15px,1.45vw,24px);line-height:1.1}
+.ticker-change.stock-up{color:#3bd69b}.ticker-change.stock-down{color:#f08080}
+.ticker-change{font-size:clamp(9px,.72vw,13px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.ticker-card .stock-sparkline{height:clamp(14px,2vh,25px);margin:0;flex:1 1 36px;min-width:24px;max-width:78px}
+.ticker-stats{display:flex;gap:clamp(5px,.6vw,12px);font-size:clamp(9px,.68vw,12px);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.1}
+.ticker-stats span{opacity:.8}.ticker-stats b{opacity:1}
+.ticker-quote-status{font-size:clamp(8px,.61vw,10px);opacity:.65;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticker-moving{animation:ticker-crawl linear infinite}
+@keyframes ticker-crawl{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ticker-empty{margin:0;padding:10px;color:inherit;font-size:14px}
+@media(max-width:650px){
+ body.browser-apple-tv .browser-bottom-strip.has-stock-ticker{height:86px;min-height:0;flex-wrap:nowrap;padding:5px 7px}
+ .ticker-heading{flex-basis:70px}.ticker-heading>small{display:none}
+ .ticker-card{padding:0 8px}
+ .ticker-price-line{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){.ticker-moving{animation:none}}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>
 <script>

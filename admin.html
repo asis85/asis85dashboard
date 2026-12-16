@@ -311,6 +311,17 @@ body.profile-preview-open{overflow:hidden}
 <div><label for="profileBottomStripMode">Content</label><select id="profileBottomStripMode"><option value="stocks">Stocks</option><option value="facts">Random facts</option><option value="both">Stocks + facts</option></select></div>
 <div><label for="profileBottomStripSeconds">Rotate every</label><select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
 </div>
+<details class="profile-extra" id="profileTickerOptions"><summary>Stock ticker settings</summary>
+<label for="profileTickerSymbols">Stock symbols (up to 8)</label><input id="profileTickerSymbols" placeholder="AAPL, MSFT, NVDA">
+<div class="profile-bottom-options">
+<div><label for="profileTickerStyle">Style</label><select id="profileTickerStyle"><option value="detailed">Detailed</option><option value="compact">Compact</option></select></div>
+<div><label for="profileTickerMovement">Movement</label><select id="profileTickerMovement"><option value="scroll">Continuous scrolling</option><option value="rotate">Timed rotation</option></select></div>
+<div><label for="profileTickerSpeed">Scroll speed</label><select id="profileTickerSpeed"><option value="slow">Slow</option><option value="medium">Medium</option><option value="fast">Fast</option></select></div>
+<div id="profileTickerRotationRow"><label for="profileTickerRotation">Stock rotation</label><select id="profileTickerRotation"><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></div>
+</div>
+<label class="check"><input id="profileTickerNames" type="checkbox"> Company names</label>
+<div id="profileTickerDetails"><label class="check"><input id="profileTickerCharts" type="checkbox"> Mini intraday charts</label><label class="check"><input id="profileTickerOpen" type="checkbox"> Opening price</label><label class="check"><input id="profileTickerRange" type="checkbox"> Daily high and low</label></div>
+</details>
 <p class="subtle">Browser displays only. Apple TV uses the four main cards.</p>
 </div>
 <details class="profile-extra"><summary>Appearance &amp; weather</summary>
@@ -359,4 +370,4 @@ body.profile-preview-open{overflow:hidden}
  <div class="profile-screen-grid" id="profileFullGrid"></div>
  </div>
 </div>
-</main><script src="/admin.js?v=profilebuilder2"></script></body></html>
+</main><script src="/admin.js?v=stockticker3"></script></body></html>
