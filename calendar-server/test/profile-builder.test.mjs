@@ -15,7 +15,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  const errors=[],console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error.message));
  const dom=new JSDOM(html,{url:'https://dashboard.test/admin#profiles',runScripts:'outside-only',virtualConsole:console});
  const {window}=dom,doc=window.document,$=id=>doc.getElementById(id);
- const profiles=[structuredClone(profile)],saved=[];
+ const profiles=[structuredClone(profile)],saved=[],drafts=[];
  window.confirm=()=>true;
  window.fetch=async(url,options={})=>{
   const route=url.replace('/api/calendar','');
@@ -23,7 +23,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   if(route==='/status')data={authenticated:true,user:{id:'admin',username:'asis85',role:'system-admin'}};
   else if(route==='/display/devices')data={devices:[]};
   else if(route==='/dashboard-sync/settings')data={initialized:true,revision:2,settings:structuredClone(settings)};
-  else if(route==='/dashboard-profiles/draft-preview')data={previewId:'draft-1'};
+  else if(route==='/dashboard-profiles/draft-preview'){drafts.push(JSON.parse(options.body));data={previewId:'draft-1'}}
   else if(route==='/dashboard-profiles'&&options.method==='POST'){
    const body=JSON.parse(options.body);saved.push(body);
    const newProfile={...body,id:'new',revision:1};profiles.push(newProfile);data={profile:newProfile};
@@ -43,7 +43,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileTickerCharts').click();
   input($('profileTickerSymbols'),'NCLH,AAPL');
   assert.equal($('profileClassicWidgets').hidden,true);
-  assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock','Weather','Calendar','Photos']);
+  assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock',"Today's Weather",'Calendar','Photos']);
   assert.equal($('profileScreenGrid').querySelector('.profile-sample-bottom strong').textContent,'Stocks');
   assert.match($('profileScreen').querySelector('.profile-preview-greeting').textContent,/Andrew/);
   $('profileScreenGrid').querySelector('[data-preview-slot="2"]').click();
@@ -53,8 +53,11 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   change($('profileTVSlots').querySelector('[data-tv-rotate]'),'60');
   // Browser-only weather options can occupy independently selected slots.
   $('profileScreenGrid').querySelector('[data-preview-slot="1"]').click();
-  $('profileTVSlots').querySelector('[data-tv-widget="Weather"]').click();
-  [...$('profileTVSlots').querySelectorAll('[data-tv-widget]')].find(e=>e.dataset.tvWidget==="Today's Weather").click();
+  assert.equal($('profileTVSlots').querySelector('[data-tv-widget="Weather"]'),null);
+  assert.equal($('profileLegacyWeather').hidden,true);
+  const weekly=$('profileTVSlots').querySelector('[data-tv-widget="7-Day Forecast"]');
+  weekly.click();
+  assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/^Today's Weather$/);
   $('profileTVSlots').querySelector('[data-tv-widget="7-Day Forecast"]').click();
   assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/Today's Weather → 7-Day Forecast/);
   change($('profileBottomStripMode'),'both');
@@ -62,10 +65,31 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileStripOptions').hidden,true);
   assert.equal($('profileScreenGrid').children.length,4);
   $('profileBottomStripEnabled').click();
-  $('profilePreviewFull').click();
-  assert.equal($('profileFullGrid').children.length,5);
-  assert.equal($('profileFullGrid').querySelector('.profile-sample-bottom strong').textContent,'Stocks + facts');
-  $('profileClosePreview').click();
+  // The modal uses a fixed-size actual dashboard iframe, not another diagram.
+  Object.defineProperty($('profilePreviewAvailable'),'clientWidth',{value:960,configurable:true});
+  Object.defineProperty($('profilePreviewAvailable'),'clientHeight',{value:540,configurable:true});
+  $('profilePreviewFull').focus();$('profilePreviewFull').click();
+  assert.equal($('profileTVModal').hidden,false);
+  await eventually(()=>$('profileLiveFrame').getAttribute('src')==='/?previewDraft=draft-1&fitPreview=1');
+  assert.equal(drafts[0].settings.bottomStripMode,'both');
+  assert.equal($('profileLiveFrame').style.width,'1920px');
+  assert.equal($('profileLiveFrame').style.height,'1080px');
+  assert.equal($('profileLiveFrame').style.transform,'scale(0.5)');
+  assert.equal($('profilePreviewStage').style.width,'960px');
+  assert.equal($('profilePreviewStage').style.height,'540px');
+  change($('profilePreviewResolution'),'3840x2160');
+  assert.equal($('profileLiveFrame').style.width,'3840px');
+  assert.equal($('profileLiveFrame').style.transform,'scale(0.25)');
+  change($('profilePreviewResolution'),'custom');
+  change($('profilePreviewWidth'),'1600');
+  change($('profilePreviewHeight'),'900');
+  assert.equal($('profileLiveFrame').style.width,'1600px');
+  assert.equal($('profileLiveFrame').style.transform,'scale(0.6)');
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal($('profileTVModal').hidden,true);
+  assert.equal($('profileLiveFrame').hasAttribute('src'),false);
+  assert.equal(doc.activeElement,$('profilePreviewFull'));
+  assert.equal(saved.length,0);
   input($('profileName'),'Living Room');
   $('profileSave').click();
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
@@ -81,6 +105,8 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   change($('profileSelect'),'existing');
   assert.equal($('profileLayoutMode').value,'desktop');
   assert.equal($('profileClassicWidgets').hidden,false);
+  assert.equal($('profileLegacyWeather').hidden,false);
+  assert.ok($('profileTVSlots').querySelector('[data-tv-widget="Weather"]'));
   assert.equal($('profileStripSection').hidden,true);
   assert.equal($('profileTVSlots').querySelector('[data-tv-rotate]').value,'75');
   assert.equal($('profileBottomStripSeconds').value,'45');
@@ -89,10 +115,10 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileScreenGrid').children.length,4);
   assert.equal($('profileTVSlots').querySelector('[data-tv-rotate]').value,'75');
   change($('profilePreset'),'balanced');
-  assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock','Weather','Calendar','Photos']);
-  $('profileLiveInline').click();
-  await eventually(()=>$('profileLiveFrame').getAttribute('src')==='/?previewDraft=draft-1');
-  $('profileCloseLive').click();
+  assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock',"Today's Weather",'Calendar','Photos']);
+  $('profilePreviewFull').click();
+  await eventually(()=>$('profileLiveFrame').getAttribute('src')==='/?previewDraft=draft-1&fitPreview=1');
+  $('profileClosePreview').click();
   assert.equal($('profileDiagram').hidden,false);
   assert.deepEqual(errors,[]);
  }finally{window.close()}
