@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
-const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -71,6 +71,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
+ 'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services','events',
@@ -616,6 +617,8 @@ function updateSportsVisibility(){
  if(card)replaceWidgetOnly('Sports',false);
 }
 // Digitaloxide Smart Experience. The overlays are independent of dashboard tiles.
+let morningEndsAt=0,morningDuration=0,reminderEndsAt=0,reminderDuration=0,reminderTimer=0;
+let reminderMemory=new Map();
 let morningTimer=0,gameTakeoverClosed='',activeGameKey='',experienceMinute=-1;
 const experienceStartedAt=Date.now();
 function applyLivingBackground(){
@@ -630,6 +633,13 @@ function applyLivingBackground(){
  document.body.classList.toggle('experience-reduced',Boolean(s.experienceReducedMotion));
  document.body.dataset.sky=s.experienceBackground?sky:'';
 }
+function handsFreeDisplay(){return s.displayMode||browserFourCardActive()||syncRole==='display'||dedicatedDisplay}
+function experienceProgress(id){return '<div class="experience-progress"><div class="experience-progress-track"><i id="'+id+'Bar"></i></div><small id="'+id+'Text"></small></div>'}
+function updateExperienceProgress(id,ends,duration){
+ const bar=$(id+'Bar'),txt=$(id+'Text');if(!bar||!txt||!duration)return;
+ const remaining=Math.max(0,ends-Date.now());bar.style.width=(100*remaining/duration)+'%';
+ txt.textContent='Returning to dashboard in '+Math.ceil(remaining/1000)+'s';
+}
 function morningBriefingHTML(){
  const today=localDayKey(new Date()),events=upcomingCalendarEvents().filter(e=>eventDayKey(e)===today).slice(0,3);
  const high=weather?.daily?.temperature_2m_max?.[0],rain=weather?.daily?.precipitation_probability_max?.[0];
@@ -643,27 +653,95 @@ function morningBriefingHTML(){
  '<section><span>📅</span><strong>Your day</strong><p>'+(events.length?events.map(e=>esc(e.title)).join(' · '):'No events scheduled today')+'</p></section>'+
  (sports.length?'<section><span>🏆</span><strong>Sports</strong><p>'+sports.map(([league,d])=>esc(league+' · '+d.teamName)).join(' · ')+'</p></section>':'')+
  (voyage.name&&Number.isFinite(days)&&days>=0?'<section><span>🚢</span><strong>Next voyage</strong><p>'+esc(voyage.name)+' · '+days+' days away</p></section>':'')+
- '</div><button class="experience-close" id="morningDismiss">Continue to dashboard</button></div>';
+ '</div>'+experienceProgress('morningProgress')+(handsFreeDisplay()?'':'<button class="experience-close" id="morningDismiss">Continue to dashboard</button>')+'</div>';
 }
 function hideMorningBriefing(){
- clearTimeout(morningTimer);morningTimer=0;
+ clearTimeout(morningTimer);morningTimer=0;morningEndsAt=0;
  if($('morningOverlay'))$('morningOverlay').hidden=true;
 }
 function maybeShowMorningBriefing(){
- if(isProfilePreview)return;
+ if(isProfilePreview||!syncIdentityKnown||$('eventReminderOverlay')?.hidden===false||$('gameTakeover')?.hidden===false)return;
  if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||layoutEditing||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
  const hour=new Date().getHours();if(hour<5||hour>=11)return;
- const key='dx-morning-'+localDayKey(new Date());
+ const key='dx-morning-'+reminderHash(pairedDeviceToken||syncKey||syncAccountId||'local')+'-'+localDayKey(new Date());
  if(localStorage.getItem(key)==='1')return;
  const overlay=$('morningOverlay');if(!overlay)return;
  overlay.innerHTML=morningBriefingHTML();overlay.hidden=false;
  localStorage.setItem(key,'1');
  clearTimeout(morningTimer);
- morningTimer=setTimeout(hideMorningBriefing,Math.max(30,Math.min(60,Number(s.experienceMorningSeconds)||45))*1000);
+ morningDuration=Math.max(30,Math.min(60,Number(s.experienceMorningSeconds)||45))*1000;morningEndsAt=Date.now()+morningDuration;
+ updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);
+ morningTimer=setTimeout(hideMorningBriefing,morningDuration);
+}
+// Store only hashed occurrence identifiers, scoped to this display/account.
+function reminderHash(value){let h=2166136261;for(const c of String(value)){h=Math.imul(h^c.charCodeAt(0),16777619)}return (h>>>0).toString(36)}
+function reminderScope(){return 'dx-reminders-v1-'+reminderHash(pairedDeviceToken||syncKey||syncAccountId||'local')}
+function reminderHistory(now){
+ const scope=reminderScope();let stored={};
+ try{stored=JSON.parse(localStorage.getItem(scope)||'{}')||{}}catch{}
+ const history={...stored,...(reminderMemory.get(scope)||{})};
+ for(const key of Object.keys(history))if(!Number.isFinite(history[key])||history[key]<=now)delete history[key];
+ return history;
+}
+function rememberReminder(history,keys,expires){
+ for(const key of keys)history[key]=expires;
+ const scope=reminderScope();reminderMemory.set(scope,history);
+ try{localStorage.setItem(scope,JSON.stringify(history))}catch{}
+}
+function dueEventReminder(events,now,history){
+ const lead=[5,10,15,30,60].includes(Number(s.eventReminderLead))?Number(s.eventReminderLead):30;
+ const today=localDayKey(new Date(now));
+ const candidates=[];
+ for(const e of events){
+  const allDay=isDisplayAllDay(e),start=new Date(e.date).getTime();
+  if(!Number.isFinite(start))continue;
+  const key=reminderHash(e.title.trim().toLowerCase()+'|'+(allDay?eventDayKey(e):start));
+  const first=key+'-lead',repeat=key+'-repeat';
+  if(allDay){
+   if(!s.eventReminderAllDay||eventDayKey(e)!==today)continue;
+   const at=new Date(today+'T08:00:00').getTime();
+   if(now>=at&&now<at+3600000&&!history[first])candidates.push({e,allDay,keys:[first],expires:at+86400000,at});
+   continue;
+  }
+  const delta=start-now;
+  if(delta<=0||delta>lead*60000)continue;
+  if(s.eventReminderRepeat&&lead>5&&delta<=300000){
+   if(!history[repeat])candidates.push({e,allDay,keys:[first,repeat],expires:start+86400000,at:start});
+  }else if(!history[first])candidates.push({e,allDay,keys:[first],expires:start+86400000,at:start});
+ }
+ return candidates.sort((a,b)=>a.at-b.at)[0];
+}
+function eventReminderHTML(item,now){
+ const minutes=Math.max(1,Math.ceil((item.at-now)/60000));
+ const when=item.allDay?'All day today':new Date(item.at).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+ return '<div class="experience-dialog event-reminder-dialog"><div class="experience-eyebrow">DIGITALOXIDE · CALENDAR REMINDER</div><p class="event-reminder-kicker">'+(item.allDay?'TODAY':'STARTING IN '+minutes+' MIN'+(minutes===1?'UTE':'UTES'))+'</p><h2>'+esc(item.e.title)+'</h2><p>'+esc(when)+'</p>'+experienceProgress('reminderProgress')+(handsFreeDisplay()?'':'<button class="experience-close" id="reminderDismiss">Dismiss</button>')+'</div>';
+}
+function playReminderSound(){
+ try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;const ctx=new Audio();
+  if(ctx.state!=='running'){ctx.close().catch(()=>{});return}
+  const tone=ctx.createOscillator(),gain=ctx.createGain();tone.frequency.value=660;gain.gain.setValueAtTime(.12,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.45);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.45);tone.onended=()=>ctx.close().catch(()=>{});
+ }catch{}
+}
+function hideEventReminder(){
+ clearTimeout(reminderTimer);reminderTimer=0;reminderEndsAt=0;
+ const overlay=$('eventReminderOverlay');if(overlay){overlay.hidden=true;overlay.innerHTML=''}
+}
+function maybeShowEventReminder(){
+ if(reminderEndsAt&&(Date.now()>=reminderEndsAt||!s.eventReminderEnabled||layoutEditing||$('dlg')?.open||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false))hideEventReminder();
+ if(isProfilePreview||!syncIdentityKnown||!s.eventReminderEnabled||layoutEditing||$('dlg')?.open||document.hidden||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false||$('morningOverlay')?.hidden===false||$('gameTakeover')?.hidden===false)return;
+ const overlay=$('eventReminderOverlay');if(!overlay||!overlay.hidden)return;
+ const now=Date.now(),history=reminderHistory(now),item=dueEventReminder(upcomingCalendarEvents(),now,history);if(!item)return;
+ rememberReminder(history,item.keys,item.expires);
+ overlay.classList.toggle('event-reminder-banner',s.eventReminderStyle==='banner');
+ overlay.innerHTML=eventReminderHTML(item,now);overlay.hidden=false;
+ reminderDuration=([10,15,30,60].includes(Number(s.eventReminderSeconds))?Number(s.eventReminderSeconds):15)*1000;
+ reminderEndsAt=now+reminderDuration;updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);
+ reminderTimer=setTimeout(hideEventReminder,reminderDuration);
+ if(s.eventReminderSound)playReminderSound();
 }
 function refreshGameTakeover(){
  const overlay=$('gameTakeover');if(!overlay)return;
- if(!s.experienceGameDay||layoutEditing||$('dlg')?.open||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false){overlay.hidden=true;return}
+ if(!s.experienceGameDay||layoutEditing||$('dlg')?.open||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false||$('eventReminderOverlay')?.hidden===false){overlay.hidden=true;return}
  const leagues=[['nfl',nflData],['mlb',mlbData]];
  const item=leagues.find(([league,d])=>(league==='nfl'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game?.status?.state==='live');
  if(!item){overlay.hidden=true;activeGameKey='';return}
@@ -682,6 +760,7 @@ function refreshGameTakeover(){
 function refreshSmartExperience(){
  applyLivingBackground();
  if(!s.experienceMorning)hideMorningBriefing();
+ if(!s.eventReminderEnabled)hideEventReminder();
  refreshGameTakeover();
 }
 function tvCardColumns(name){
@@ -930,7 +1009,7 @@ function rotateCompactCards(){
 }
 function browserCardHTML(name){
  const content=widget(name);
- return ['Calendar','Photos','MyVoyageBoard'].includes(name)?content:'<div class="tv-content-fit">'+content+'</div>';
+ return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)?content:'<div class="tv-content-fit">'+content+'</div>';
 }
 function fitBrowserCards(){
  if(!browserFourCardActive())return;
@@ -972,8 +1051,35 @@ function compactWeatherHTML(name){
  '<div class="weather-insights">'+[['☔','Rain chance',number(d.precipitation_probability_max?.[0],'%')],['🌅','Sunrise',time(d.sunrise?.[0])],['🌇','Sunset',time(d.sunset?.[0])]].map(([icon,label,value])=>'<div><span>'+icon+'</span><small>'+label+'</small><strong>'+esc(value)+'</strong></div>').join('')+'</div></div>'+alert;
 }
 
+function clockInfoHTML(){
+ const today=localDayKey(new Date()),now=Date.now();
+ const dayLabel=day=>day===today?'Today':shortDayLabel(day);
+ const boxes=[s.clockInfoLeft,s.clockInfoRight].filter(k=>['event','voyage','occasion'].includes(k));
+ return [...new Set(boxes)].map(k=>{
+  let label,title,detail='';
+  if(k==='event'){
+   label='NEXT EVENT';
+   const events=upcomingCalendarEvents().filter(e=>isDisplayAllDay(e)||new Date(e.date).getTime()>now);
+   const event=events.find(e=>!isDisplayAllDay(e)&&eventDayKey(e)===today)||events[0];
+   title=event?.title||'No upcoming events';
+   if(event)detail=dayLabel(eventDayKey(event))+' · '+(isDisplayAllDay(event)?'All day':new Date(event.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}));
+  }else if(k==='voyage'){
+   label='NEXT VOYAGE';
+   const dateOf=v=>/^\d{4}-\d{2}-\d{2}$/.test(v.startDate)?v.startDate:localDayKey(new Date(v.startDate));
+   const voyage=displayVoyages().filter(v=>v.name&&v.startDate&&Number.isFinite(new Date(v.startDate).getTime())&&dateOf(v)>=today).sort((a,b)=>dateOf(a).localeCompare(dateOf(b)))[0];
+   title=voyage?(Math.round((new Date(dateOf(voyage)+'T12:00:00')-new Date(today+'T12:00:00'))/86400000)||'Departure')+(dateOf(voyage)===today?' day':' days away'):'No voyage planned';
+   if(voyage)detail=voyage.name;
+  }else{
+   label='NEXT BIRTHDAY / HOLIDAY';const occasion=upcomingOccasions()[0];
+   title=occasion?.title||'No upcoming occasions';if(occasion)detail=dayLabel(occasion.date);
+  }
+  return '<div class="clock-info-box"><small>'+label+'</small><strong title="'+esc(title)+'">'+esc(title)+'</strong><span title="'+esc(detail)+'">'+esc(detail)+'</span></div>';
+ }).join('');
+}
+function clockCardHTML(){const info=clockInfoHTML();return '<div class="clock-card-face'+(info?' has-info':'')+'"><div class="clock-main"><div class="big" id="time"></div><p id="date" class="muted"></p></div><div id="clockInfo" class="clock-info-grid"'+(info?'':' hidden')+'>'+info+'</div>'+(!handsFreeDisplay()?'<p class="optional-nav clock-mode-link"><a href="clock.html">Clock mode</a></p>':'')+'</div>'}
+function updateClockInfo(){const box=$('clockInfo');if(!box)return;const html=clockInfoHTML();if(box.innerHTML!==html)box.innerHTML=html;box.hidden=!html;box.parentElement.classList.toggle('has-info',Boolean(html))}
 function widget(n){
-if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p class="optional-nav"><a href="clock.html">Clock mode</a></p>';
+if(n==='Clock')return clockCardHTML();
 if(n==='Weather'||weatherChoices.includes(n))return weather?(browserFourCardActive()||weatherChoices.includes(n)?compactWeatherHTML(n):weatherHTML()):'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
 if(n==='Calendar'){
  if(browserFourCardActive())return pagedCalendarHTML();
@@ -1168,7 +1274,7 @@ function federalHolidays(year){
  ];
  return records.map(([title,date])=>({title,date:localDayKey(date),type:'holiday'}));
 }
-function birthdayHolidaysHTML(){
+function upcomingOccasions(){
  const today=localDayKey(new Date());
  const cutoff=localDayKey(new Date(Date.now()+65*86400000));
  const occasions=[];
@@ -1189,6 +1295,10 @@ function birthdayHolidaysHTML(){
   const key=e.date+':'+e.title.toLowerCase();
   if(unique.has(key))return false;unique.add(key);return true;
  }).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,7);
+ return selected;
+}
+function birthdayHolidaysHTML(){
+ const today=localDayKey(new Date()),selected=upcomingOccasions();
  if(!selected.length)return '<p>No upcoming birthdays or holidays.</p><p class="status">Add a Birthday calendar in Settings → Calendars to see birthdays here.</p>';
  return selected.map(e=>{
   const days=Math.round((new Date(e.date+'T12:00:00')-new Date(today+'T12:00:00'))/86400000);
@@ -1723,7 +1833,7 @@ function moveWidget(from,to){
  save();panel();render();
 }
 
-function tick(){const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-Date.now();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){
@@ -2206,5 +2316,7 @@ setInterval(()=>{
 },1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 $('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss'){hideMorningBriefing();refreshGameTakeover()}});
 $('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;$('gameTakeover').hidden=true}});
+$('eventReminderOverlay').addEventListener('click',e=>{if(e.target.id==='reminderDismiss')hideEventReminder()});
+setInterval(maybeShowEventReminder,1000);
 setInterval(()=>{maybeShowMorningBriefing();if(s.experienceGameDay)refreshGameTakeover()},10000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

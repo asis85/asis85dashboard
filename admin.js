@@ -363,6 +363,11 @@ async function handleCalendarAdmin(button){
  }
  await loadCalendarAdmin(true);
 }
+const clockInfoOptions=[['none','None (clock only)'],['event','Next event'],['voyage','Voyage countdown'],['occasion','Next birthday or holiday']];
+const reminderLeadOptions=['5','10','15','30','60'].map(v=>[v,v+' minutes']);
+const reminderDurationOptions=['10','15','30','60'].map(v=>[v,v+' seconds']);
+const reminderStyleOptions=[['full','Full-screen popup'],['banner','Compact banner']];
+const profileExperienceFields=[['profileClockLeft','clockInfoLeft'],['profileClockRight','clockInfoRight'],['profileMorning','experienceMorning'],['profileMorningSeconds','experienceMorningSeconds'],['profileReminderEnabled','eventReminderEnabled'],['profileReminderLead','eventReminderLead'],['profileReminderSeconds','eventReminderSeconds'],['profileReminderStyle','eventReminderStyle'],['profileReminderSound','eventReminderSound'],['profileReminderAllDay','eventReminderAllDay'],['profileReminderRepeat','eventReminderRepeat']];
 function renderEditor(){
  if(!config)return;
  $('editTabs').querySelectorAll('button').forEach(el=>el.classList.toggle('active',el.dataset.tab===activeTab));
@@ -374,17 +379,25 @@ function renderEditor(){
    rowField('name','Display greeting name',config.name||'').replace('<input ','<input maxlength="60" ')+
    pickField('theme','Dashboard theme',String(config.theme||'dark'),[['dark','Dark'],['light','Light'],['auto','Follow viewer device']])+
    pickField('format','Clock format',String(config.format||'12'),[['12','12-hour'],['24','24-hour']])+
+   pickField('clockInfoLeft','Clock information box 1',config.clockInfoLeft||'none',clockInfoOptions)+
+   pickField('clockInfoRight','Clock information box 2',config.clockInfoRight||'none',clockInfoOptions)+
    '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
  }else if(activeTab==='widgets'){
   p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
   config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
  }else if(activeTab==='experience'){
-  p.innerHTML='<p>All three Smart Experience features are optional and share settings across paired TVs. Your existing widget layout and photo rotation are preserved.</p>'+
+  p.innerHTML='<p>Smart Experience features are optional and can be configured for each destination. Your existing widget layout and photo rotation are preserved.</p>'+
   '<label class="check"><input type="checkbox" data-bool="experienceBackground" '+(config.experienceBackground?'checked':'')+'> Living backgrounds · time and weather-aware colors</label>'+
   '<label class="check"><input type="checkbox" data-bool="experienceMorning" '+(config.experienceMorning?'checked':'')+'> Good Morning briefing · once per day, between 5 and 11 AM</label>'+
   pickField('experienceMorningSeconds','Morning briefing duration',String(config.experienceMorningSeconds||'45'),[['30','30 seconds'],['45','45 seconds'],['60','1 minute']])+
   '<label class="check"><input type="checkbox" data-bool="experienceGameDay" '+(config.experienceGameDay?'checked':'')+'> Game Day takeover · expand live NFL/MLB scoreboard</label>'+
   '<label class="check"><input type="checkbox" data-bool="experienceReducedMotion" '+(config.experienceReducedMotion?'checked':'')+'> Reduce animations and motion</label>'+
+  '<h3>Calendar reminders</h3>'+
+  '<label class="check"><input type="checkbox" data-bool="eventReminderEnabled" '+(config.eventReminderEnabled?'checked':'')+'> Enable calendar reminders</label>'+
+  pickField('eventReminderLead','Remind before an event',config.eventReminderLead||'30',reminderLeadOptions)+
+  pickField('eventReminderSeconds','Display for',config.eventReminderSeconds||'15',reminderDurationOptions)+
+  pickField('eventReminderStyle','Reminder appearance',config.eventReminderStyle||'full',reminderStyleOptions)+
+  [['eventReminderSound','Play a chime (when browser permits)'],['eventReminderAllDay','Include all-day events at 8 AM'],['eventReminderRepeat','Repeat 5 minutes before timed events']].map(([k,label])=>'<label class="check"><input type="checkbox" data-bool="'+k+'" '+(config[k]?'checked':'')+'> '+label+'</label>').join('')+
   '<p class="subtle">Game Day requires your selected NFL or MLB team to have a live game. The briefing appears once per day on each screen and dismisses automatically. These effects can be disabled at any time.</p>';
  }else if(activeTab==='stocks'){
   p.innerHTML='<p>Shared stock watchlist and rotation settings.</p>'+rowField('stockSymbols','Stock ticker symbols (comma separated)',config.stockSymbols)+
@@ -535,6 +548,10 @@ function cloneProfileConfig(source){
  initial.stockTickerSpeed=['slow','medium','fast'].includes(initial.stockTickerSpeed)?initial.stockTickerSpeed:'medium';
  for(const key of ['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'])initial[key]=initial[key]!==false;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
+ for(const key of ['clockInfoLeft','clockInfoRight'])initial[key]=clockInfoOptions.some(([v])=>v===initial[key])?initial[key]:'none';
+ for(const [key,choices,fallback] of [['eventReminderLead',reminderLeadOptions,'30'],['eventReminderSeconds',reminderDurationOptions,'15'],['eventReminderStyle',reminderStyleOptions,'full']])initial[key]=choices.some(([v])=>v===initial[key])?initial[key]:fallback;
+ for(const key of ['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat','experienceMorning'])initial[key]=initial[key]===true;
+ initial.experienceMorningSeconds=['30','45','60'].includes(String(initial.experienceMorningSeconds))?String(initial.experienceMorningSeconds):'45';
  return initial;
 }
 function splitLegacyWeather(slots,interval){
@@ -640,6 +657,7 @@ function renderProfileStudio(){
  $('profileTickerSpeed').value=profileDraft.settings.stockTickerSpeed;
  setProfileSelect('profileTickerRotation',profileDraft.settings.stockRotateInterval??'20');
  for(const [id,key] of [['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']])$(id).checked=profileDraft.settings[key]!==false;
+ for(const [id,key] of profileExperienceFields){const el=$(id);if(el.type==='checkbox')el.checked=profileDraft.settings[key]===true;else el.value=profileDraft.settings[key]}
  updateProfileLayoutControls();
  renderProfilePreview();
  renderProfileDevices();
@@ -653,6 +671,8 @@ function setProfileSelect(id,value){
 }
 function updateProfileLayoutControls(){
  const four=profileDraft.settings.tvBrowserStyle===true;
+ $('profileReminderControls').hidden=!profileDraft.settings.eventReminderEnabled;
+ $('profileReminderRepeat').disabled=Number(profileDraft.settings.eventReminderLead)<=5;
  $('profileClassicWidgets').hidden=four;
  $('profileStripSection').hidden=!four;
  $('profileStripOptions').hidden=!profileDraft.settings.bottomStripEnabled;
@@ -752,6 +772,7 @@ for(const [id,key] of [['profileTickerStyle','stockTickerStyle'],['profileTicker
  $(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;markProfileChanged()};
 }
 $('profileTickerSymbols').oninput=e=>{if(!profileDraft)return;profileDraft.settings.stockSymbols=e.target.value;markProfileChanged()};
+for(const [id,key] of profileExperienceFields)$(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;markProfileChanged()};
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;

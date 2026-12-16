@@ -65,3 +65,11 @@ Game Day uses existing unofficial public ESPN feeds, which may be delayed or una
 - **No Game Day takeover:** A selected NFL or MLB team must be **live**, and the live score must be reachable from the data source.
 - **The overlay shouldn't show:** Switch the feature off in Admin → Smart Experience. The change reaches paired screens automatically.
 - **Animations are distracting:** Turn on **Reduce animations**.
+
+## Clock information and hands-free reminders
+
+In Admin → Dashboard Profiles, open **Clock card** to choose either or both information boxes: next calendar event, voyage countdown, or next birthday/holiday. Leave both as None for a centered clock only. The boxes use the account's existing calendar and voyage connections.
+
+In **Briefing & calendar reminders**, enable reminders for the profile and select the lead time (5–60 minutes), display duration (10–60 seconds), and full-screen or banner appearance. Reminders are off until enabled; the default configuration is 30 minutes before the event for 15 seconds, with no sound or all-day events. An optional second alert fires five minutes before a timed event. If enabled, all-day events are eligible from 8–9 AM in the display's local time. Each occurrence is remembered on the display so refreshing does not replay it. Reminders use calendar data already loaded by that screen; newly added events must sync before they can be shown. They aren't shown in draft previews, night clock mode, or during an active live-game takeover or morning briefing. Sound depends on the browser's audio autoplay policy.
+
+The morning briefing on paired/hands-free browser displays now has a countdown and returns automatically. Interactive browsers can still dismiss it early. Native Apple TV behavior and its existing card selections are unchanged. Save the profile and assign it to the desired display; redeploy both dashboard and calendar services to make the new settings available.
