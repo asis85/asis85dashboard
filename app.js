@@ -5,9 +5,10 @@ const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home En
 const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
-const dedicatedDisplay=Boolean(localStorage.getItem('dx-device-token')||localStorage.getItem('dx-display-key'));
-let s;try{s={...defaults,...JSON.parse(localStorage.getItem(dedicatedDisplay?'dxhome':'dxhome-local')||'{}')}}catch{s={...defaults}}
-if(!dedicatedDisplay){localStorage.removeItem('dxhome');try{sessionStorage.removeItem('dx-calendar-lastgood')}catch{}}
+const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
+const dedicatedDisplay=!previewRequested&&Boolean(localStorage.getItem('dx-device-token')||localStorage.getItem('dx-display-key'));
+let s;try{s=previewRequested?{...defaults}:{...defaults,...JSON.parse(localStorage.getItem(dedicatedDisplay?'dxhome':'dxhome-local')||'{}')}}catch{s={...defaults}}
+if(!previewRequested&&!dedicatedDisplay){localStorage.removeItem('dxhome');try{sessionStorage.removeItem('dx-calendar-lastgood')}catch{}}
 // Preserve existing widget ordering when new widgets are introduced.
 // Upgrade prior NFL widget position, size and visibility without losing layout.
 function migrateSportsLayout(config){
@@ -79,8 +80,8 @@ const sharedFields=[
 let syncAccountId=null,syncIdentityKnown=false;
 let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0,syncConfigTag='';
 let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
-let syncKey=localStorage.getItem('dx-display-key')||'';
-let pairedDeviceToken=localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
+let syncKey=previewRequested?'':localStorage.getItem('dx-display-key')||'';
+let pairedDeviceToken=previewRequested?'':localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
 let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
 let tvLayoutMode='standard',tvCompact=false,tvAutoExpand=false,tvKeepAwake=false,wakeLockSentinel=null;
 let tvButtonVisibility={night:true,full:true,settings:true};
@@ -220,17 +221,18 @@ async function loadProfileBrowserPreview(){
    if(!profile)throw Error('This dashboard profile no longer exists');
   }
   s={...s,...profile.settings,tvBrowserStyle:profile.settings.tvBrowserStyle===true,tvSlots:profile.settings.tvSlots||[],tvBrowserSlots:profile.settings.tvBrowserSlots};
-  migrateSportsLayout(s);s.fitScreen=false;s.displayMode=true;
+  migrateSportsLayout(s);s.fitScreen=previewParams.get('fitPreview')==='1';s.displayMode=true;
+  if(s.tvBrowserStyle)tvButtonVisibility={night:false,full:false,settings:false};
   browserTVColors={
    backgroundColor:profile.appearance?.backgroundColor||'#07111F',
    textColor:profile.appearance?.textColor||'#EDF6FF'
   };
   browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];
   browserTVLayoutSignature='';
-  profilePreviewReady=true;profilePreviewError='';
+  profilePreviewReady=true;profilePreviewError='';calendarStatus.authenticated=true;
   document.title=profile.name+' · Digitaloxide Browser Preview';
   render();updateSharedSyncBadge();
-  refreshWeather();refreshPhotos();refreshNFL();refreshMLB();refreshStocks();
+  refreshWeather();refreshPhotos();refreshNFL();refreshMLB();refreshStocks();refreshCalendars();
  }catch(error){
   profilePreviewError=error.message;
   const grid=$('grid');
@@ -648,6 +650,7 @@ function hideMorningBriefing(){
  if($('morningOverlay'))$('morningOverlay').hidden=true;
 }
 function maybeShowMorningBriefing(){
+ if(isProfilePreview)return;
  if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||layoutEditing||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
  const hour=new Date().getHours();if(hour<5||hour>=11)return;
  const key='dx-morning-'+localDayKey(new Date());
@@ -702,6 +705,7 @@ function calculateTVSpans(namesOnScreen){
  return widths;
 }
 function render(){
+ if(isProfilePreview&&!profilePreviewReady)return;
  applyTVButtonVisibility();
  browserTVRefreshTheme();
  applyTVLayout();
@@ -1467,6 +1471,7 @@ const sportsRelayLast={nfl:0,mlb:0};
 const sportsRelayState={nfl:'',mlb:''};
 let sportsRelayBusy={nfl:false,mlb:false};
 async function publishSportsRelay(league,force=false){
+ if(isProfilePreview)return;
  const feed=league==='nfl'?nflData:mlbData;
  if(!feed||!feed.game?.id||sportsRelayBusy[league])return;
  // A browser can have a valid calendar-admin cookie even before Dashboard Sync
@@ -2123,6 +2128,23 @@ async function refreshEcoFlow(force=false){
  render();
 }
 async function refreshCalendars(force=false){
+ // Preview data is read with the signed-in account cookie only, not a
+ // previously paired device token. Use the same read-only data as TVs.
+ if(isProfilePreview){
+  if(!profilePreviewReady)return;
+  try{
+   const doc=await syncRequest('calendar');
+   calendarEvents=Array.isArray(doc.events)?doc.events:[];
+   calendarError=Object.keys(doc.errors||{}).length?'Calendar sync unavailable for: '+Object.keys(doc.errors).join(', '):'';
+   calendarStale=Boolean(doc.stale);
+  }catch(e){calendarStale=true;calendarError='Calendar sync unavailable: '+e.message}
+  try{
+   const result=await syncRequest('energy');
+   ecoStatus={connected:result.connected,selected:result.selected,devices:result.devices||[],fields:result.fields||{}};
+   ecoData=result.readings||null;ecoError=result.error||'';
+  }catch(e){ecoError=e.message}
+  render();return;
+ }
  try{
   if(syncRole==='display'){
    const doc=await syncRequest('calendar');
@@ -2166,7 +2188,7 @@ window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDev
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,30*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,30*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&(browserFourCardActive()?weather?.current:weather?.hourly?.time?.length)&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);
