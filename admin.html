@@ -297,6 +297,15 @@ body.profile-preview-open{overflow:hidden}
 <div class="row"><h2>Apple TV · Four-card layout</h2><span class="pill">Native tvOS</span></div>
 <p class="subtle">Choose exactly what can appear in each Apple TV card. A card can rotate through multiple widgets independently.</p>
 <div id="profileTVSlots"></div>
+<div class="profile-weather">
+ <h2>Browser TV · Fifth bottom strip</h2>
+ <p class="subtle">Optional compact full-width card below the four main cards. Ideal for stocks and facts. Website/browser only; native Apple TV unchanged.</p>
+ <label class="check"><input id="profileBottomStripEnabled" type="checkbox"> Show fifth bottom strip</label>
+ <label for="profileBottomStripMode">Content</label>
+ <select id="profileBottomStripMode"><option value="stocks">Stocks</option><option value="facts">Random facts</option><option value="both">Alternate stocks and facts</option></select>
+ <label for="profileBottomStripSeconds">Rotate every</label>
+ <select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select>
+</div>
 </div>
 <div class="profile-weather">
 <h2>Apple TV weather rotation</h2>
