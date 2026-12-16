@@ -219,6 +219,18 @@ body.profile-preview-open{overflow:hidden}
 #profileDiagram{min-width:0}
 .profile-assign{margin-top:20px;border-top:1px solid #36516a}
 @media(max-width:780px){.profile-save-footer{flex-direction:column;align-items:stretch}.profile-save-footer #profileSave{width:100%}}
+
+.profile-screen-grid .profile-sample-bottom{
+ grid-column:1/-1;grid-row:3;
+ border-radius:9px;border:1px solid #ffffff28;
+ background:#ffffff12;color:inherit;display:flex;align-items:center;
+ justify-content:center;text-align:center;
+ padding:9px;font-weight:700;font-size:clamp(8px,1vw,14px);
+ overflow:hidden;
+}
+.profile-screen-grid.has-bottom-strip{
+ grid-template-rows:repeat(2,minmax(0,1fr)) minmax(0,.32fr);
+}
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
