@@ -1220,7 +1220,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1283,11 +1283,12 @@ function sanitizeDashboardConfig(input){
   if(key==='stockTickerMovement'&&!['scroll','rotate'].includes(value))throw Error('Invalid stock ticker movement');
   if(key==='stockTickerSpeed'&&!['slow','medium','fast'].includes(value))throw Error('Invalid stock ticker speed');
   if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
-  if(key==='tvSlots'){
+  if(key==='tvSlots'||key==='tvBrowserSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
+   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast')}
    if(!Array.isArray(value)||value.length!==4||
       value.some((slot,i)=>!slot||typeof slot!=='object'||Array.isArray(slot)||
-       slot.id!==i||!Array.isArray(slot.widgets)||slot.widgets.length>11||
+       slot.id!==i||!Array.isArray(slot.widgets)||slot.widgets.length>allowed.size||
        slot.widgets.some(w=>!allowed.has(w))||new Set(slot.widgets).size!==slot.widgets.length||
        !Number.isInteger(slot.seconds)||slot.seconds<0||slot.seconds>3600))
      throw Error('Invalid Apple TV card layout');

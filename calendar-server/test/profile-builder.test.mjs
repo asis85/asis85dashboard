@@ -51,6 +51,12 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   const sports=$('profileTVSlots').querySelector('[data-tv-widget="Sports"]');sports.click();
   assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/Calendar → Sports/);
   change($('profileTVSlots').querySelector('[data-tv-rotate]'),'60');
+  // Browser-only weather options can occupy independently selected slots.
+  $('profileScreenGrid').querySelector('[data-preview-slot="1"]').click();
+  $('profileTVSlots').querySelector('[data-tv-widget="Weather"]').click();
+  [...$('profileTVSlots').querySelectorAll('[data-tv-widget]')].find(e=>e.dataset.tvWidget==="Today's Weather").click();
+  $('profileTVSlots').querySelector('[data-tv-widget="7-Day Forecast"]').click();
+  assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/Today's Weather → 7-Day Forecast/);
   change($('profileBottomStripMode'),'both');
   $('profileBottomStripEnabled').click();
   assert.equal($('profileStripOptions').hidden,true);
@@ -65,6 +71,8 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
   assert.equal(saved[0].settings.tvBrowserStyle,true);
   assert.deepEqual(saved[0].settings.tvSlots[2],{id:2,widgets:['Calendar','Sports'],seconds:60});
+  assert.deepEqual(saved[0].settings.tvBrowserSlots[1].widgets,["Today's Weather",'7-Day Forecast']);
+  assert.deepEqual(saved[0].settings.tvSlots[1].widgets,['Weather']);
   assert.equal(saved[0].settings.bottomStripMode,'both');
   assert.equal(saved[0].settings.stockTickerSpeed,'fast');
   assert.equal(saved[0].settings.stockTickerCharts,false);

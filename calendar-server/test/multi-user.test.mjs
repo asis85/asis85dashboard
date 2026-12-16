@@ -100,7 +100,8 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await req('/dashboard-sync/settings?deviceId='+deviceId,{headers:tvHeaders,status:403});
   await req('/dashboard-sync/settings',{method:'PUT',headers:tvHeaders,body:{revision:4,settings:{}},status:401});
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,headers:{'X-Digitaloxide-Account':'admin'},body:{revision:0,settings:{}},status:409});
-  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock'],stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'fast',stockTickerCharts:false,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true}}});
+  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock'],tvSlots:[{id:0,widgets:['Weather'],seconds:30},{id:1,widgets:[],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:[],seconds:0}],tvBrowserSlots:[{id:0,widgets:["Today's Weather",'7-Day Forecast'],seconds:30},{id:1,widgets:[],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:[],seconds:0}],stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'fast',stockTickerCharts:false,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true}}});
+  assert.deepEqual(save.data.settings.tvBrowserSlots[0].widgets,["Today's Weather",'7-Day Forecast']);assert.deepEqual(save.data.settings.tvSlots[0].widgets,['Weather']);
   assert.equal(save.data.settings.theme,'light');assert.equal(save.data.settings.stockTickerSpeed,'fast');assert.equal(save.data.settings.stockTickerCharts,false);
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:1,settings:{stockTickerSpeed:'nonsense'}},status:400});
   assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
