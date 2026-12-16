@@ -106,6 +106,9 @@ function renderBrowserBottomStrip(){
   content.textContent=q?.symbol&&Number.isFinite(Number(q.price))?q.symbol+'  $'+Number(q.price).toFixed(2):'Loading market prices…';
   source.textContent=q?.previous&&q?.price!=null?((q.price-q.previous)/q.previous*100).toFixed(2)+'% vs previous close':'';
  }
+ if(showFact&&source.textContent==='FactFacts'){
+  source.textContent='';const link=document.createElement('a');link.href='https://factfacts.com/';link.target='_blank';link.rel='noopener noreferrer';link.textContent='FactFacts.com';source.append(link);
+ }
  node.replaceChildren(label,content,source);
 }
 async function refreshBottomStripFacts(){
