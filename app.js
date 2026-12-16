@@ -70,7 +70,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserStyle',
+ 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
@@ -86,6 +86,40 @@ let tvButtonVisibility={night:true,full:true,settings:true};
 let browserTVColors={backgroundColor:'#07111F',textColor:'#EDF6FF'};
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
+let bottomFacts=[],bottomFactCursor=0,bottomQuoteCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
+function bottomStripPresent(){return browserFourCardActive()&&s.bottomStripEnabled===true}
+function renderBrowserBottomStrip(){
+ const active=bottomStripPresent();document.body.classList.toggle('browser-has-fifth-strip',active);
+ let node=$('browserBottomStrip');
+ if(!active){if(node)node.remove();return}
+ if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';$('grid').insertAdjacentElement('afterend',node)}
+ const quotes=marketData?.quotes||[];
+ const mode=['stocks','facts','both'].includes(s.bottomStripMode)?s.bottomStripMode:'stocks';
+ const showFact=mode==='facts'||(mode==='both'&&bottomStripFace%2===1);
+ const label=document.createElement('strong'),content=document.createElement('span'),source=document.createElement('small');
+ if(showFact){
+  const fact=bottomFacts.length?bottomFacts[bottomFactCursor%bottomFacts.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
+  label.textContent='DID YOU KNOW?';content.textContent=fact.text;source.textContent=fact.source||'Fun fact';
+ }else{
+  const q=quotes[bottomQuoteCursor%Math.max(1,quotes.length)];
+  label.textContent='STOCKS';
+  content.textContent=q?.symbol&&Number.isFinite(Number(q.price))?q.symbol+'  $'+Number(q.price).toFixed(2):'Loading market prices…';
+  source.textContent=q?.previous&&q?.price!=null?((q.price-q.previous)/q.previous*100).toFixed(2)+'% vs previous close':'';
+ }
+ node.replaceChildren(label,content,source);
+}
+async function refreshBottomStripFacts(){
+ try{const r=await fetch('/api/calendar/public/facts',{cache:'no-store'});if(!r.ok)return;
+  const j=await r.json();if(Array.isArray(j.facts)&&j.facts.length)bottomFacts=j.facts.filter(x=>typeof x.text==='string'&&x.text.length<240);renderBrowserBottomStrip();
+ }catch{}
+}
+function rotateBrowserBottomStrip(){
+ if(!bottomStripPresent()||document.hidden)return;
+ const ms=Math.max(10,Number(s.bottomStripSeconds)||30)*1000;
+ if(Date.now()-bottomStripLast<ms)return;
+ bottomStripLast=Date.now();bottomStripFace++;bottomQuoteCursor++;bottomFactCursor++;renderBrowserBottomStrip();
+}
+
 const previewParams=new URLSearchParams(location.search);
 const draftPreviewId=previewParams.get('previewDraft')||'';
 const profilePreviewId=previewParams.get('previewProfile')||'';
@@ -591,9 +625,11 @@ function render(){
  const grid=$('grid');
  if(browserFourCardActive()){
   renderBrowserFourCards(grid);
+  renderBrowserBottomStrip();
   tick();updatePhotoSlide();
   return;
  }
+ renderBrowserBottomStrip();
  // Remove four-card mode without leaving behind its grid structure.
  if(grid.classList.contains('browser-four-grid')){grid.classList.remove('browser-four-grid');grid.replaceChildren();browserTVLayoutSignature=''}
  const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden())&&!(tvLayoutMode==='minimal'&&!['Clock','Weather','Photos'].includes(n)));
@@ -1001,7 +1037,7 @@ async function refreshStocks(){
   if(!r.ok)throw Error(data.error||'Stock quote provider unavailable');
   marketData=data;marketError='';marketLastUpdate=Date.now();
  }catch(e){marketError='Stock data unavailable: '+e.message}
- replaceWidgetOnly('Stocks');
+ replaceWidgetOnly('Stocks');renderBrowserBottomStrip();
 }
 // If ESPN blocks requests from the hosting server, its scoreboard and
 // team schedule generally permit browser CORS requests. Keep both routes.
@@ -1938,7 +1974,7 @@ async function refreshCalendars(force=false){
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateBrowserBottomStrip,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,30*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&weather?.hourly?.time?.length&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);
