@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
 
@@ -23,20 +24,106 @@ const microsoft={id:'',secret:'',authorize:'https://login.microsoftonline.com/co
 const providers={google,microsoft};
 const xml=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',removeNSPrefix:true,parseTagValue:false,trimValues:true,isArray:(tag)=>['response','propstat'].includes(tag)});
 const pending=new Map(),attempts=new Map();
-let state={accounts:{},settings:{}};
+let database={accounts:{},settings:{}};
 function decrypt(raw){const b=Buffer.from(raw,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8'))}
 function encrypt(x){const iv=crypto.randomBytes(12),e=crypto.createCipheriv('aes-256-gcm',key,iv);const encrypted=Buffer.concat([e.update(JSON.stringify(x),'utf8'),e.final()]);return Buffer.concat([iv,e.getAuthTag(),encrypted]).toString('base64')}
-if(fs.existsSync(storeFile)){try{state=decrypt(fs.readFileSync(storeFile,'utf8'))}catch(e){console.error('Unable to decrypt saved calendars:',e.message);process.exit(1)}}
-state.accounts||={};state.settings||={};state.settings.sessionSecret||=process.env.CALENDAR_SESSION_SECRET||crypto.randomBytes(32).toString('hex');
-for(const p of Object.keys(providers)){providers[p].id=state.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=state.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
-const ready=()=>Boolean(base.startsWith('https://')&&(state.settings.passwordHash||process.env.CALENDAR_ADMIN_PASSWORD?.length>=16));
-function persist(){cache.time=0;const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(state),{mode:0o600});fs.renameSync(tmp,storeFile)}
-const hash=x=>crypto.createHmac('sha256',state.settings.sessionSecret).update(x).digest('hex');
+if(fs.existsSync(storeFile)){try{database=decrypt(fs.readFileSync(storeFile,'utf8'))}catch(e){console.error('Unable to decrypt saved calendars:',e.message);process.exit(1)}}
+// The encrypted volume remains the single source of truth. Move legacy data
+// into the initial administrator once, retaining device hashes and OAuth tokens.
+const own=(obj,k)=>Object.prototype.hasOwnProperty.call(obj,k);
+function passwordHash(password){
+ const salt=crypto.randomBytes(16).toString('hex');
+ return salt+':'+crypto.scryptSync(password,salt,64).toString('hex');
+}
+function newTenant(){return {accounts:Object.create(null),displayDevices:Object.create(null),dashboardProfiles:Object.create(null)}}
+database.settings||={};
+let migrated=false;
+if(!database.users){
+ const legacy=database.settings.passwordHash||(process.env.CALENDAR_ADMIN_PASSWORD?.length>=16?passwordHash(process.env.CALENDAR_ADMIN_PASSWORD):null);
+ const tenant=newTenant();
+ for(const field of ['accounts','displayDevices','dashboardProfiles','dashboardSync','ecoflow']){
+  if(own(database,field)){tenant[field]=database[field];delete database[field]}
+ }
+ database.users={};database.sessions={};database.invites={};
+ database.bootstrapTenant=tenant;
+ if(legacy){
+  if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(process.env.CALENDAR_ADMIN_USERNAME?.trim().toLowerCase()||'asis85'))throw Error('Invalid CALENDAR_ADMIN_USERNAME');
+  database.users.admin={id:'admin',username:process.env.CALENDAR_ADMIN_USERNAME?.trim().toLowerCase()||'asis85',role:'system-admin',passwordHash:legacy,tenant};
+  delete database.bootstrapTenant;
+ }
+ delete database.settings.passwordHash;
+ migrated=true;
+}
+database.sessions||={};database.invites||={};
+for(const tenant of [...Object.values(database.users).map(u=>u.tenant),database.bootstrapTenant].filter(Boolean)){
+ for(const field of ['accounts','displayDevices','dashboardProfiles'])tenant[field]=Object.assign(Object.create(null),tenant[field]||{});
+}
+const context=new AsyncLocalStorage();
+const anonymous=newTenant();
+const state=new Proxy({},{
+ get(_target,k){return (context.getStore()?.tenant||anonymous)[k]},
+ set(_target,k,v){(context.getStore()?.tenant||anonymous)[k]=v;return true},
+ deleteProperty(_target,k){return delete (context.getStore()?.tenant||anonymous)[k]}
+});
+const runtime=new WeakMap();
+function tenantRuntime(){
+ const tenant=context.getStore()?.tenant||anonymous;
+ if(!runtime.has(tenant))runtime.set(tenant,{cache:{time:0,events:[]},ecoCache:{time:0,selected:'',payload:null},previews:new Map()});
+ return runtime.get(tenant);
+}
+function scopedCache(name){return new Proxy({},{
+ get(_t,k){return tenantRuntime()[name][k]},
+ set(_t,k,v){tenantRuntime()[name][k]=v;return true}
+})}
+const cache=scopedCache('cache'),ecoCache=scopedCache('ecoCache');
+for(const p of Object.keys(providers)){providers[p].id=database.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=database.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
+const ready=()=>Boolean(base.startsWith('https://')&&Object.keys(database.users).length);
+function persist(){cache.time=0;cache.events=[];cache.errors={};const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(database),{mode:0o600});fs.renameSync(tmp,storeFile)}
+const digest=x=>crypto.createHash('sha256').update(x).digest('hex');
 const equal=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(x=>x.length===2));
-function checkPassword(pwd){if(typeof pwd!=='string'||pwd.length>256)return false;const v=state.settings.passwordHash;if(v){const [salt,hash]=v.split(':');return equal(crypto.scryptSync(pwd,salt,64).toString('hex'),hash)}return equal(pwd,process.env.CALENDAR_ADMIN_PASSWORD||'')}
-function logged(req){if(!ready())return false;const v=cookies(req).dxcalendar||'',p=v.split('.');return p.length===3&&equal(p[2],hash(p[0]+'.'+p[1]))&&Number(p[1])>Date.now()&&p[0].length===32}
-function guard(req,res,next){if(!ready())return res.status(503).json({error:'Complete first-time calendar setup'});if(!logged(req))return res.status(401).json({error:'Unlock Calendar Connect'});next()}
+const normalizeUsername=x=>typeof x==='string'?x.trim().toLowerCase():'';
+const validUsername=x=>/^[a-z0-9][a-z0-9._-]{2,39}$/.test(x);
+const validPassword=x=>typeof x==='string'&&x.length>=16&&x.length<=256;
+const publicUser=u=>({id:u.id,username:u.username,role:u.role});
+function sessionUser(req){
+ const raw=cookies(req).dxcalendar||'';
+ if(!/^[a-f0-9]{64}$/.test(raw))return null;
+ const session=database.sessions[digest(raw)];
+ return session&&session.expires>Date.now()?database.users[session.userId]||null:null;
+}
+function checkPassword(user,pwd){
+ if(typeof pwd!=='string'||pwd.length>256)return false;
+ const [salt,expected]=user.passwordHash.split(':');
+ return equal(crypto.scryptSync(pwd,salt,64).toString('hex'),expected);
+}
+function displayOwner(req){
+ const token=String(req.get('X-Digitaloxide-Device-Token')||'');
+ const key=String(req.get('X-Digitaloxide-Display-Key')||'');
+ if(!/^[a-f0-9]{64}$/i.test(token)&&!(/^[a-f0-9]{64}$/i.test(key)))return null;
+ const tokenHash=digest(token),keyHash=digest(key);
+ return Object.values(database.users).find(u=>/^[a-f0-9]{64}$/i.test(token)?
+  Object.values(u.tenant.displayDevices||{}).some(d=>d.tokenHash===tokenHash):
+  u.tenant.dashboardSync?.displayKeyHash===keyHash)||null;
+}
+app.use((req,res,next)=>{
+ const user=sessionUser(req);
+ // Explicit device credentials take precedence on display-only endpoints,
+ // even if a browser also happens to have a different user's session cookie.
+ const displayRoute=req.path==='/display/heartbeat'||req.path==='/public/sports/relay'||
+  (req.method==='GET'&&req.path.startsWith('/dashboard-sync/'));
+ const hasDisplayCredentials=!!(req.get('X-Digitaloxide-Device-Token')||req.get('X-Digitaloxide-Display-Key'));
+ const display=displayRoute&&hasDisplayCredentials;
+ const owner=display?displayOwner(req):user;
+ req.account=display?null:user;
+ req.owner=owner;
+ if(!display&&req.get('X-Digitaloxide-Account')&&req.path!=='/status'&&req.path!=='/logout'&&req.get('X-Digitaloxide-Account')!==user?.id)return res.status(409).json({error:'Account changed. Reload before continuing.'});
+ context.run({tenant:owner?.tenant||newTenant()},next);
+});
+function logged(req){return ready()&&!!req.account}
+function guard(req,res,next){if(!ready())return res.status(503).json({error:'Complete first-time setup'});if(!logged(req))return res.status(401).json({error:'Sign in to Digitaloxide Home'});if(req.get('X-Digitaloxide-Account')&&req.get('X-Digitaloxide-Account')!==req.account.id)return res.status(409).json({error:'Account changed. Reload before continuing.'});next()}
+function systemGuard(req,res,next){guard(req,res,()=>req.account.role==='system-admin'?next():res.status(403).json({error:'System administrator required'}))}
+if(migrated)persist();
 app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');if(['POST','PUT','PATCH','DELETE'].includes(req.method)&&req.headers.origin!==base){
  // Some Samsung TV browsers omit Origin on same-origin XHR requests.
  // Only the device-token-authenticated heartbeat may use this exception.
@@ -45,15 +132,74 @@ app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-
 }next()});
 const setupCode=ready()?null:crypto.randomBytes(18).toString('base64url');
 if(setupCode)console.log('\nDIGITALOXIDE CALENDAR FIRST SETUP CODE: '+setupCode+'\nEnter this code in Dashboard > Settings > Calendars; do not share it.\n');
-function rate(req){const ip=req.ip||'unknown',a=attempts.get(ip)||{count:0,until:0};return {blocked:a.until>Date.now(),a,ip}}
+function rate(req){const ip=req.ip||'unknown',now=Date.now();for(const [key,v] of attempts)if(v.until<now&&v.start+15*60000<now)attempts.delete(key);const a=attempts.get(ip)||{count:0,until:0,start:now};if(a.until<now&&a.start+15*60000<now){a.count=0;a.start=now}return {blocked:a.until>now,a,ip}}
 function bad(v){v.a.count++;if(v.a.count>=5){v.a.until=Date.now()+15*60000;v.a.count=0}attempts.set(v.ip,v.a)}
+function issueSession(req,res,user){
+ const old=cookies(req).dxcalendar||'';
+ if(/^[a-f0-9]{64}$/.test(old))delete database.sessions[digest(old)];
+ for(const [id,session] of Object.entries(database.sessions))if(session.expires<=Date.now())delete database.sessions[id];
+ const raw=crypto.randomBytes(32).toString('hex'),maxAge=30*86400000;
+ database.sessions[digest(raw)]={userId:user.id,expires:Date.now()+maxAge};persist();
+ return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
+}
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready()}));
-app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
-app.post('/setup',(req,res)=>{if(ready()||!setupCode)return res.status(409).json({error:'Already configured'});const r=rate(req);if(r.blocked)return res.status(429).json({error:'Try later'});if(!equal(req.body?.setupCode||'',setupCode)){bad(r);return res.status(401).json({error:'Incorrect setup code'})}const p=req.body?.password;if(typeof p!=='string'||p.length<16||p.length>256)return res.status(400).json({error:'Choose a password at least 16 characters long'});const salt=crypto.randomBytes(16).toString('hex');state.settings.passwordHash=salt+':'+crypto.scryptSync(p,salt,64).toString('hex');persist();attempts.clear();res.json({ok:true});console.log('Calendar setup completed. First-time code invalidated.')});
-app.post('/login',(req,res)=>{if(!ready())return res.status(503).json({error:'Complete first-time setup'});const r=rate(req);if(r.blocked)return res.status(429).json({error:'Too many attempts'});if(!checkPassword(req.body?.password||'')){bad(r);return res.status(401).json({error:'Incorrect calendar password'})}attempts.delete(r.ip);const id=crypto.randomBytes(16).toString('hex'),expiry=String(Date.now()+30*86400000),body=id+'.'+expiry;res.cookie('dxcalendar',body+'.'+hash(body),{httpOnly:true,secure:true,sameSite:'lax',maxAge:30*86400000,path:'/api/calendar'}).json({authenticated:true})});
-app.post('/logout',guard,(req,res)=>res.clearCookie('dxcalendar',{path:'/api/calendar',secure:true,sameSite:'lax'}).json({ok:true}));
+app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
+app.post('/setup',(req,res)=>{
+ if(!base.startsWith('https://'))return res.status(503).json({error:'Configure a public HTTPS origin first'});
+ if(ready()||!setupCode)return res.status(409).json({error:'Already configured'});
+ const r=rate(req);if(r.blocked)return res.status(429).json({error:'Try later'});
+ if(!equal(req.body?.setupCode||'',setupCode)){bad(r);return res.status(401).json({error:'Incorrect setup code'})}
+ const username=normalizeUsername(req.body?.username),password=req.body?.password;
+ if(!validUsername(username)||!validPassword(password))return res.status(400).json({error:'Choose a 3–40 character username and a password of 16–256 characters'});
+ const user={id:'admin',username,role:'system-admin',passwordHash:passwordHash(password),tenant:database.bootstrapTenant||newTenant()};
+ database.users.admin=user;delete database.bootstrapTenant;attempts.delete(r.ip);
+ return issueSession(req,res,user);
+});
+app.post('/login',(req,res)=>{
+ if(!ready())return res.status(503).json({error:'Complete first-time setup'});
+ const r=rate(req);if(r.blocked)return res.status(429).json({error:'Too many attempts'});
+ const username=normalizeUsername(req.body?.username);
+ const user=Object.values(database.users).find(u=>u.username===username);
+ if(!user||!checkPassword(user,req.body?.password)){bad(r);return res.status(401).json({error:'Incorrect username or password'})}
+ attempts.delete(r.ip);return issueSession(req,res,user);
+});
+app.post('/logout',(req,res)=>{
+ const raw=cookies(req).dxcalendar||'';
+ if(/^[a-f0-9]{64}$/.test(raw)){delete database.sessions[digest(raw)];persist()}
+ res.clearCookie('dxcalendar',{path:'/api/calendar',httpOnly:true,secure:true,sameSite:'lax'}).json({ok:true});
+});
+app.get('/users',systemGuard,(_req,res)=>res.json({users:Object.values(database.users).map(publicUser)}));
+app.post('/invites',systemGuard,(req,res)=>{
+ const role=req.body?.role==='system-admin'?'system-admin':'user';
+ for(const [id,invite] of Object.entries(database.invites))if(invite.expires<=Date.now())delete database.invites[id];
+ if(Object.keys(database.invites).length>=100)return res.status(409).json({error:'Too many outstanding invitations'});
+ const code=crypto.randomBytes(32).toString('hex'),expires=Date.now()+7*86400000;
+ database.invites[digest(code)]={role,expires};persist();
+ res.status(201).json({code,expires,role});
+});
+app.post('/register',(req,res)=>{
+ if(!ready())return res.status(503).json({error:'Administrator setup required'});
+ const r=rate(req);if(r.blocked)return res.status(429).json({error:'Try later'});
+ const code=String(req.body?.invite||''),id=digest(code),invite=database.invites[id];
+ if(!/^[a-f0-9]{64}$/.test(code)||!invite||invite.expires<=Date.now()){bad(r);return res.status(401).json({error:'Invalid or expired invitation'})}
+ const username=normalizeUsername(req.body?.username),password=req.body?.password;
+ if(!validUsername(username)||!validPassword(password))return res.status(400).json({error:'Choose a 3–40 character username and a password of 16–256 characters'});
+ if(Object.values(database.users).some(u=>u.username===username))return res.status(409).json({error:'Username is already in use'});
+ const user={id:crypto.randomBytes(16).toString('hex'),username,role:invite.role,passwordHash:passwordHash(password),tenant:newTenant()};
+ database.users[user.id]=user;delete database.invites[id];attempts.delete(r.ip);
+ return issueSession(req,res,user);
+});
+app.patch('/account',guard,(req,res)=>{
+ const username=normalizeUsername(req.body?.username);
+ if(!validUsername(username))return res.status(400).json({error:'Choose a 3–40 character username'});
+ const r=rate(req);if(r.blocked)return res.status(429).json({error:'Try later'});
+ if(!checkPassword(req.account,req.body?.password)){bad(r);return res.status(401).json({error:'Incorrect current password'})}
+ attempts.delete(r.ip);
+ if(Object.values(database.users).some(u=>u.id!==req.account.id&&u.username===username))return res.status(409).json({error:'Username is already in use'});
+ req.account.username=username;persist();res.json({user:publicUser(req.account)});
+});
 app.get('/provider-config',guard,(_req,res)=>res.json(Object.fromEntries(Object.keys(providers).map(p=>[p,{id:providers[p].id,hasSecret:!!providers[p].secret}]))));
-app.post('/provider-config/:provider',guard,(req,res)=>{const p=req.params.provider,c=providers[p];if(!c)return res.status(404).json({error:'Unknown provider'});const id=String(req.body?.id||'').trim(),secret=String(req.body?.secret||'');if(id.length<5||id.length>500||secret.length>1000||(!secret&&!c.secret))return res.status(400).json({error:'Enter valid client ID and client secret'});c.id=id;if(secret)c.secret=secret;state.settings[p]={id:c.id,secret:c.secret};persist();res.json({ok:true})});
+app.post('/provider-config/:provider',systemGuard,(req,res)=>{const p=req.params.provider,c=own(providers,p)?providers[p]:null;if(!c)return res.status(404).json({error:'Unknown provider'});const id=String(req.body?.id||'').trim(),secret=String(req.body?.secret||'');if(id.length<5||id.length>500||secret.length>1000||(!secret&&!c.secret))return res.status(400).json({error:'Enter valid client ID and client secret'});c.id=id;if(secret)c.secret=secret;database.settings[p]={id:c.id,secret:c.secret};persist();res.json({ok:true})});
 const callback=p=>base+'/api/calendar/'+p+'/callback';
 function oauthURL(p,req){const c=providers[p];if(!c?.id||!c?.secret)throw Error('Provider not configured');const nonce=crypto.randomBytes(24).toString('hex');pending.set(nonce,{p,expiry:Date.now()+600000,session:cookies(req).dxcalendar,returnTo:req.query.returnTo==='admin'?'admin':'dashboard'});const u=new URL(c.authorize);for(const [k,v] of Object.entries({client_id:c.id,redirect_uri:callback(p),response_type:'code',scope:c.scopes,state:nonce}))u.searchParams.set(k,v);if(p==='google'){u.searchParams.set('access_type','offline');u.searchParams.set('prompt','consent')}return u.toString()}
 for(const p of Object.keys(providers)){
@@ -107,7 +253,7 @@ app.get('/calendars',guard,async(_req,res)=>{try{const result={};for(const p of 
 app.post('/calendars/:provider/selection',guard,(req,res)=>{const p=req.params.provider,a=state.accounts[p];if(!a)return res.status(404).json({error:'Provider not connected'});const chosen=req.body?.selected;if(!Array.isArray(chosen)||chosen.length>100||chosen.some(id=>typeof id!=='string'||!a.calendars.some(c=>c.id===id)))return res.status(400).json({error:'Invalid calendars'});a.selected=chosen;persist();res.json({ok:true})});
 app.post('/icloud/connect',guard,async(req,res)=>{const username=String(req.body?.username||'').trim(),password=String(req.body?.password||'');if(!/^\S+@\S+\.\S+$/.test(username)||password.length<8||password.length>200)return res.status(400).json({error:'Enter Apple Account email and an app-specific password'});const old=state.accounts.icloud;state.accounts.icloud={username,password,selected:[],calendars:[]};try{const calendars=await icloudCalendars();state.accounts.icloud.calendars=calendars;state.accounts.icloud.selected=calendars.map(c=>c.id);state.accounts.icloud.updated=Date.now();persist();res.json({ok:true,calendars:calendars.length})}catch(e){if(old)state.accounts.icloud=old;else delete state.accounts.icloud;console.error('iCloud connect:',e.message);res.status(502).json({error:'iCloud authorization or calendar discovery failed. Check your app-specific password.'})}});
 app.post('/disconnect/:provider',guard,(req,res)=>{if(!['google','microsoft','icloud'].includes(req.params.provider))return res.status(400).json({error:'Unsupported provider'});delete state.accounts[req.params.provider];persist();res.json({ok:true})});
-const cache={time:0,events:[]};
+
 app.get('/events',guard,async(req,res)=>{
  if(!req.query.refresh&&Date.now()-cache.time<120000)return res.json({events:cache.events,errors:cache.errors||{},refreshedAt:cache.time});
  const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();
@@ -128,7 +274,7 @@ app.get('/events',guard,async(req,res)=>{
 
 /* EcoFlow official Open API. Read-only: no device control endpoints are exposed. */
 const ecoHost='https://api.ecoflow.com';
-const ecoCache={time:0,selected:'',payload:null};
+
 function ecoConfig(){return state.ecoflow||null}
 async function ecoRequest(endpoint,params={},cfg=ecoConfig()){
  if(!cfg?.accessKey||!cfg?.secretKey)throw Error('EcoFlow is not connected');
@@ -172,7 +318,7 @@ app.post('/energy/ecoflow/connect',guard,async(req,res)=>{
   const candidate={accessKey,secretKey,selected:'',fields:{},connectedAt:Date.now()};
   candidate.devices=await ecoDevices(candidate);
   candidate.selected=candidate.devices[0]?.sn||'';
-  state.ecoflow=candidate;ecoCache.time=0;persist();
+  state.ecoflow=candidate;ecoCache.time=0;ecoCache.payload=null;persist();
   res.json({ok:true,devices:candidate.devices,selected:candidate.selected});
  }catch(e){console.error('EcoFlow connect failed:',e.message);res.status(502).json({error:'EcoFlow connection failed: '+e.message})}
 });
@@ -183,7 +329,7 @@ app.post('/energy/ecoflow/configure',guard,(req,res)=>{
  if(typeof fields!=='object'||Array.isArray(fields))return res.status(400).json({error:'Invalid sensor mapping'});
  const filtered={};
  for(const m of ecoMetricNames){const v=fields[m];if(v!==undefined&&v!==''&&(typeof v!=='string'||v.length>200))return res.status(400).json({error:'Invalid sensor mapping'});if(typeof v==='string'&&v)filtered[m]=v}
- cfg.selected=selected;cfg.fields=filtered;ecoCache.time=0;persist();res.json({ok:true});
+ cfg.selected=selected;cfg.fields=filtered;ecoCache.time=0;ecoCache.payload=null;persist();res.json({ok:true});
 });
 app.get('/energy/ecoflow/readings',guard,async(req,res)=>{
  const cfg=ecoConfig();if(!cfg)return res.status(404).json({error:'EcoFlow is not connected'});
@@ -1044,7 +1190,7 @@ app.post('/public/sports/relay',(req,res)=>{
    stale:d.stale===true
   };
  }
- const key=league+':'+team;
+ const key=req.owner.id+':'+league+':'+team;
  sportsRelay.set(key,{feed,detail,time:Date.now()});
  if(sportsRelay.size>100)sportsRelay.delete(sportsRelay.keys().next().value);
  res.json({ok:true});
@@ -1053,7 +1199,7 @@ app.get('/public/sports/relay',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair this display to receive Sports'});
  const league=String(req.query.league||'').toLowerCase(),team=relayCode(req.query.team);
  if(!['nfl','mlb'].includes(league)||!team)return res.status(400).json({error:'Unsupported team or league'});
- const found=sportsRelay.get(league+':'+team);
+ const found=sportsRelay.get(req.owner.id+':'+league+':'+team);
  if(!found||Date.now()-found.time>10*60000)return res.status(404).json({error:'No recent paired browser game data'});
  return res.json({...found,updatedAt:found.time,stale:Date.now()-found.time>90000});
 });
@@ -1131,6 +1277,8 @@ function sanitizeDashboardConfig(input){
        !Number.isInteger(slot.seconds)||slot.seconds<0||slot.seconds>3600))
      throw Error('Invalid Apple TV card layout');
   }
+  if(key==='name'&&(typeof value!=='string'||value.length>60))throw Error('Greeting name must be at most 60 characters');
+  if(key==='theme'&&!['dark','light','auto'].includes(value))throw Error('Invalid dashboard theme');
   if(key==='place'&&(typeof value!=='object'||!value||Array.isArray(value)))throw Error('Invalid location');
   if(key==='events'&&(!Array.isArray(value)||value.length>1000))throw Error('Invalid events');
   clean[key]=value;
@@ -1144,8 +1292,7 @@ function sanitizeDashboardConfig(input){
 // and administrator-only control. No wall display receives admin credentials.
 const pairingRequests=new Map(),displayHeartbeats=new Map(),pairRate=new Map();
 const pairTTL=5*60*1000;
-state.displayDevices||={};
-state.dashboardProfiles||={};
+
 function profileAppearance(raw){
  const value=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
  const valid=color=>typeof color==='string'&&/^#[0-9a-fA-F]{6}$/.test(color);
@@ -1173,8 +1320,9 @@ function publicDashboardProfile(profile){
 // assigned effective configuration through the existing sync endpoints.
 // Short-lived, read-only live previews of unsaved profile drafts.
 // Drafts are held in memory only and never assigned to a TV or persisted.
-const dashboardDraftPreviews=new Map();
+
 app.post('/dashboard-profiles/draft-preview',guard,(req,res)=>{
+ const dashboardDraftPreviews=tenantRuntime().previews;
  let settings;
  try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
  catch(error){return res.status(400).json({error:error.message})}
@@ -1189,6 +1337,7 @@ app.post('/dashboard-profiles/draft-preview',guard,(req,res)=>{
 app.get('/dashboard-profiles/draft-preview/:id',guard,(req,res)=>{
  const id=String(req.params.id||'');
  if(!/^[a-f0-9]{32}$/.test(id))return res.status(400).json({error:'Invalid preview reference'});
+ const dashboardDraftPreviews=tenantRuntime().previews;
  const draft=dashboardDraftPreviews.get(id);
  if(!draft||draft.expiresAt<Date.now()){
   dashboardDraftPreviews.delete(id);
@@ -1266,7 +1415,7 @@ app.post('/display/devices/:id/dashboard-source',guard,(req,res)=>{
 
 function deviceFromRequest(req){
  const token=String(req.get('X-Digitaloxide-Device-Token')||'');
- if(!/^[a-f0-9]{64}$/.test(token))return null;
+ if(!req.owner||!(/^[a-f0-9]{64}$/.test(token)))return null;
  const hashValue=crypto.createHash('sha256').update(token).digest('hex');
  for(const device of Object.values(state.displayDevices)){
   if(device.tokenHash&&equal(device.tokenHash,hashValue))return device;
@@ -1325,7 +1474,7 @@ app.get('/display/pair/status/:id',(req,res)=>{
 });
 app.get('/display/pair/pending',guard,(_req,res)=>{
  cleanupPairing();
- res.json({requests:[...pairingRequests.values()].filter(p=>!p.approved).map(p=>({id:p.id,code:p.code,expiresAt:p.expiresAt}))});
+ res.json({requests:[]});
 });
 app.post('/display/pair/approve',guard,(req,res)=>{
  cleanupPairing();
@@ -1421,14 +1570,14 @@ function scopedDashboardDocument(req){
   syncTag:'profile:'+profile.id+':'+profile.revision
  };
  return {...master,revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
-  syncTag:'master:'+(Number(master.revision)||0)};
+  syncTag:'master:'+(req.owner?.id||'none')+':'+(Number(master.revision)||0)};
 }
 app.get('/dashboard-sync/status',(req,res)=>{
  const role=dashboardRole(req),document=scopedDashboardDocument(req),device=deviceFromRequest(req);
  if(document.error)return res.status(document.error).json({error:document.message});
- res.json({role,initialized:document.initialized,revision:document.revision,
+ res.json({role,accountId:req.owner?.id||null,initialized:document.initialized,revision:document.revision,
   updatedAt:document.updatedAt,source:document.source,syncTag:document.syncTag,
-  deviceId:device?.id||null,deviceControls:device?.controls||null,
+  deviceId:device?.id||null,deviceControls:device?deviceEffectiveControls(device):null,
   hasDisplayKey:role==='admin'&&!!state.dashboardSync?.displayKeyHash});
 });
 // Read-only data for paired wall displays. Calendar passwords and EcoFlow

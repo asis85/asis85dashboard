@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const sizes=['small','medium','large'];
+let account=null,authMode='login';
 let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(location.search).get('calendar')==='connected'?'calendars':'widgets',dirty=false,devices=[];
 let dashboardTarget='all',selectedUsesMaster=true;
 let activePage='overview';
@@ -11,37 +12,76 @@ let draftPreviewTimer=0,draftPreviewSequence=0;
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
- const response=await fetch('/api/calendar'+route,{method:options.method||'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
+ const response=await fetch('/api/calendar'+route,{method:options.method||'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json',...(account?{'X-Digitaloxide-Account':account.id}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
  const result=await response.json().catch(()=>({}));
  if(!response.ok){const err=new Error(result.error||'Server request failed: '+response.status);err.status=response.status;throw err}
  return result;
 }
 function loginView(show){$('loginView').hidden=!show;$('appView').hidden=show;$('logout').hidden=show}
+function setAuthMode(mode){
+ authMode=mode;
+ $('loginTitle').textContent=mode==='register'?'Create your account':mode==='setup'?'Set up Digitaloxide Home':'Sign in to Digitaloxide Home';
+ $('loginHint').textContent=mode==='register'?'Enter an invitation from a system administrator. Choose a username and a password of at least 16 characters.':mode==='setup'?'Find the first-time setup code in the calendar service logs. Choose a username and a password of at least 16 characters.':'Existing administrators: use username asis85 and your existing password.';
+ $('inviteField').hidden=mode!=='register';$('invite').required=mode==='register';
+ $('setupField').hidden=mode!=='setup';$('setupCode').required=mode==='setup';
+ $('toggleRegister').hidden=mode==='setup';$('toggleRegister').textContent=mode==='register'?'Back to sign in':'Create account with invite';
+ $('password').autocomplete=mode==='login'?'current-password':'new-password';
+ $('loginSubmit').textContent=mode==='login'?'Sign in':'Create account';
+}
+function showAccount(user){
+ account=user;
+ $('accountBadge').textContent='● '+user.username+' · '+(user.role==='system-admin'?'System admin':'User');
+ $('accountUsername').value=user.username;
+ $('usersNav').hidden=user.role!=='system-admin';
+}
+function notifyAccountChange(){
+ try{localStorage.setItem('dx-account-change',String(Date.now()));sessionStorage.removeItem('dx-calendar-lastgood')}catch{}
+}
 async function boot(){
  try{
   const status=await api('/status');
-  if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
+  if(!status.authenticated){account=null;loginView(true);setAuthMode(status.needsSetup?'setup':'login');message('Sign in to manage your dashboards.');return}
+  showAccount(status.user);
   loginView(false);await Promise.all([loadDevices(),loadSettings(),loadProfiles()]);
   const initial=location.hash.replace(/^#\/?/,'');
   const validSettings=['general','widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
-  if(['displays','pair','overview','profiles'].includes(initial))navigate(initial,null,false);
+  if(['displays','pair','overview','profiles','account','users'].includes(initial))navigate(initial,null,false);
   else if(initial.startsWith('settings/')&&validSettings.includes(initial.slice(9)))navigate('settings',initial.slice(9),false);
   else if(new URLSearchParams(location.search).get('calendar')==='connected')navigate('settings','calendars',false);
   else navigate('overview',null,false);
   if(activeTab==='calendars')await loadCalendarAdmin();
  }catch(e){loginView(true);message('Server unavailable: '+e.message)}
 }
+$('toggleRegister').onclick=()=>setAuthMode(authMode==='register'?'login':'register');
 $('loginForm').onsubmit=async event=>{
- event.preventDefault();
+ event.preventDefault();$('loginSubmit').disabled=true;
  try{
-  await api('/login',{method:'POST',body:{password:$('password').value}});
-  $('password').value='';message('Signed in.');await boot();
- }catch(e){message('Sign in failed: '+e.message)}
+  await api('/'+authMode,{method:'POST',body:{username:$('username').value,password:$('password').value,invite:$('invite').value,setupCode:$('setupCode').value}});
+  notifyAccountChange();location.reload();
+ }catch(e){message('Unable to continue: '+e.message)}
+ finally{$('loginSubmit').disabled=false;$('password').value=''}
 };
 $('logout').onclick=async()=>{
- try{await api('/logout',{method:'POST',body:{}})}catch{}
- loginView(true);config=null;message('Signed out.');
+ try{await api('/logout',{method:'POST',body:{}});notifyAccountChange();location.replace('/admin')}
+ catch(e){message('Sign out failed: '+e.message)}
 };
+$('accountForm').onsubmit=async e=>{
+ e.preventDefault();
+ try{const result=await api('/account',{method:'PATCH',body:{username:$('accountUsername').value,password:$('accountPassword').value}});showAccount(result.user);message('Username saved.')}
+ catch(e){message('Unable to update username: '+e.message)}
+ finally{$('accountPassword').value=''}
+};
+async function loadUsers(){
+ try{const data=await api('/users');$('userList').innerHTML=data.users.map(u=>'<div class="row"><strong>'+esc(u.username)+'</strong><span class="pill">'+(u.role==='system-admin'?'System administrator':'Standard user')+'</span></div>').join('')}
+ catch(e){message('Unable to load users: '+e.message)}
+}
+$('inviteForm').onsubmit=async e=>{
+ e.preventDefault();
+ try{const result=await api('/invites',{method:'POST',body:{role:$('inviteRole').value}});$('inviteCode').value=result.code;$('inviteResult').hidden=false;message('Invitation created. Share it privately.')}
+ catch(e){message('Unable to invite user: '+e.message)}
+};
+$('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inviteCode').value);message('Invitation copied.')}catch{$('inviteCode').select();message('Copy the selected invitation code.')}};
+window.addEventListener('storage',e=>{if(e.key==='dx-account-change')location.reload()});
 function cleanName(input){return String(input||'').slice(0,60)}
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
@@ -221,7 +261,7 @@ function rowField(name,label,value,type='text'){
 function pickField(name,label,value,options){
  return '<label>'+esc(label)+'</label><select data-field="'+esc(name)+'">'+options.map(([v,title])=>'<option value="'+esc(v)+'" '+(String(value)===v?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>';
 }
-// Existing Calendar Connect accounts are global, read-only to paired displays.
+// Calendar Connect accounts belong to the signed-in user and their displays.
 // Calendar administration is independent of the selected dashboard destination.
 async function loadCalendarAdmin(force=false){
  if(calendarBusy)return;
@@ -265,8 +305,8 @@ function calendarProviderHTML(provider,label,subtitle){
  }else if(isOAuth){
   html+='<div class="actions"><a class="buttonlike calendar-provider-link" href="'+(available?'/api/calendar/'+provider+'/start?returnTo=admin':'#')+'" '+(!available?'data-calendar-unconfigured="'+provider+'"':'')+'>'+
    (provider==='google'?'Connect Google Calendar':'Connect Microsoft Outlook')+'</a></div>';
-  if(!available)html+='<p class="subtle">This provider needs its OAuth app registration details below before connection.</p>';
-  html+='<details class="calendar-details"><summary>Advanced setup · '+esc(label)+'</summary>'+
+  if(!available)html+='<p class="subtle">A system administrator must configure this provider before connection.</p>';
+  if(account?.role==='system-admin')html+='<details class="calendar-details"><summary>Advanced setup · '+esc(label)+'</summary>'+
    '<p class="subtle">Only an administrator needs to provide the OAuth client credentials. Previously saved secrets are never displayed.</p>'+
    '<label>Application client ID</label><input data-calendar-client="'+provider+'" value="'+esc(app.id||'')+'" autocomplete="off">'+
    '<label>Application client secret</label><input data-calendar-secret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(app.hasSecret?'Saved — leave blank to keep':'Required for setup')+'">'+
@@ -328,7 +368,7 @@ function renderEditor(){
   p.innerHTML=calendarAdminHTML();
  }else if(activeTab==='general'){
   p.innerHTML='<p>Personalize this dashboard destination. These settings change the greeting and the dashboard appearance after you save.</p>'+
-   rowField('name','Display greeting name',config.name||'')+
+   rowField('name','Display greeting name',config.name||'').replace('<input ','<input maxlength="60" ')+
    pickField('theme','Dashboard theme',String(config.theme||'dark'),[['dark','Dark'],['light','Light'],['auto','Follow viewer device']])+
    pickField('format','Clock format',String(config.format||'12'),[['12','12-hour'],['24','24-hour']])+
    '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
@@ -428,7 +468,7 @@ $('editor').onclick=async e=>{
   return;
  }
  const unavailable=e.target.closest('[data-calendar-unconfigured]');
- if(unavailable){e.preventDefault();message('Configure this provider using Advanced setup before signing in.');return}
+ if(unavailable){e.preventDefault();message('A system administrator must configure this provider before signing in.');return}
  if(e.target.id==='adminGeoLookup'){searchWeatherLocations();return}
  const button=e.target.closest('[data-move]');if(!button)return;
  const widget=button.closest('[data-widget]')?.dataset.widget;
@@ -910,7 +950,8 @@ function updateOverview(){
  if(ctx)ctx.textContent=dashboardTarget==='all'?'Shared master':targetName();
 }
 function navigate(page,setting=null,writeHash=true){
- if(!['overview','displays','pair','settings','profiles'].includes(page))page='overview';
+ if(!['overview','displays','pair','settings','profiles','account','users'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
+ if(page==='users')loadUsers();
  if(page==='settings'){
   if(!sectionInfo[setting])setting=sectionInfo[activeTab]?activeTab:'widgets';
   activeTab=setting;
