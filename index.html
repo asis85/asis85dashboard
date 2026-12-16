@@ -737,6 +737,54 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card img{
     min-height:200px!important;height:auto!important;
   }
 }
+
+/* Fifth strip sits underneath the four cards; height scales with screen size. */
+body.browser-apple-tv.browser-has-fifth-strip #grid.browser-four-grid{
+  flex:1 1 0!important;
+  min-height:0;
+}
+body.browser-apple-tv .browser-bottom-strip{
+  display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;
+  gap:clamp(8px,1.5vw,24px);
+  width:100%;min-width:0;height:clamp(54px,9.5vh,94px);
+  margin-top:clamp(7px,1.1vh,14px);
+  padding:clamp(8px,1.3vh,17px) clamp(13px,1.6vw,26px);
+  border-radius:clamp(12px,1.2vw,19px);
+  border:1px solid #ffffff2b;
+  background:linear-gradient(145deg,#ffffff17,#ffffff08);
+  color:var(--tv-profile-fg,#edf6ff);
+  box-sizing:border-box;
+  overflow:hidden;
+}
+body.browser-apple-tv .browser-bottom-strip strong{
+  flex:0 0 auto;color:var(--accent,#38bdf8);
+  font-size:clamp(11px,.96vw,17px);letter-spacing:.08em;
+}
+body.browser-apple-tv .browser-bottom-strip>span{
+  flex:1;min-width:0;
+  font-size:clamp(14px,1.6vw,28px);
+  font-weight:650;line-height:1.2;text-align:center;
+  overflow:hidden;text-overflow:ellipsis;
+}
+body.browser-apple-tv .browser-bottom-strip small{
+  flex:0 0 auto;max-width:23%;color:var(--muted,#9cb2ca);
+  text-align:right;font-size:clamp(11px,.9vw,15px);
+}
+@media(max-width:980px){
+ body.browser-apple-tv .browser-bottom-strip{
+  flex:0 0 auto;height:auto;min-height:75px;flex-wrap:wrap;
+ }
+ body.browser-apple-tv .browser-bottom-strip>span{
+  flex:1 1 55%;font-size:clamp(15px,2.2vw,22px);
+ }
+ body.browser-apple-tv .browser-bottom-strip small{max-width:none}
+}
+@media(max-width:650px){
+ body.browser-apple-tv .browser-bottom-strip{gap:7px;padding:13px;align-items:flex-start}
+ body.browser-apple-tv .browser-bottom-strip strong{flex:1 1 100%}
+ body.browser-apple-tv .browser-bottom-strip>span{flex:1 1 100%;text-align:left}
+ body.browser-apple-tv .browser-bottom-strip small{flex:1 1 100%;text-align:left}
+}
 </style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="display-heartbeat.js"></script>
 <script>
