@@ -1219,6 +1219,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
+ 'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
@@ -1275,6 +1276,11 @@ function sanitizeDashboardConfig(input){
   if(key==='tileSizes'){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>50||Object.values(value).some(v=>!['small','medium','large'].includes(v)))throw Error('Invalid tile sizes');
   }
+  if(['clockInfoLeft','clockInfoRight'].includes(key)&&!['none','event','voyage','occasion'].includes(value))throw Error('Invalid clock information option');
+  if(key==='eventReminderLead'&&!['5','10','15','30','60'].includes(value))throw Error('Invalid reminder lead time');
+  if(key==='eventReminderSeconds'&&!['10','15','30','60'].includes(value))throw Error('Invalid reminder duration');
+  if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
+  if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
   if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
   if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
   if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');

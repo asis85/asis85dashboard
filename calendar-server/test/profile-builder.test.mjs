@@ -40,6 +40,8 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileTickerStyle').value,'detailed');
   assert.equal($('profileTickerMovement').value,'scroll');
   change($('profileTickerSpeed'),'fast');
+  change($('profileClockLeft'),'event');change($('profileClockRight'),'voyage');
+  $('profileReminderEnabled').click();change($('profileReminderLead'),'15');
   $('profileTickerCharts').click();
   input($('profileTickerSymbols'),'NCLH,AAPL');
   assert.equal($('profileClassicWidgets').hidden,true);
@@ -94,6 +96,8 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileSave').click();
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
   assert.equal(saved[0].settings.tvBrowserStyle,true);
+  assert.equal(saved[0].settings.clockInfoLeft,'event');assert.equal(saved[0].settings.clockInfoRight,'voyage');
+  assert.equal(saved[0].settings.eventReminderEnabled,true);assert.equal(saved[0].settings.eventReminderLead,'15');
   assert.deepEqual(saved[0].settings.tvSlots[2],{id:2,widgets:['Calendar','Sports'],seconds:60});
   assert.deepEqual(saved[0].settings.tvBrowserSlots[1].widgets,["Today's Weather",'7-Day Forecast']);
   assert.deepEqual(saved[0].settings.tvSlots[1].widgets,['Weather']);
