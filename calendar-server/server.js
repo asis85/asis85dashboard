@@ -408,6 +408,38 @@ async function publicJSON(url,timeout=13000){
 }
 const fresh=(cache,key,maxAge)=>{const hit=cache.get(key);return hit&&Date.now()-hit.saved<maxAge?hit.data:null};
 function putCache(cache,key,data){cache.set(key,{saved:Date.now(),data});if(cache.size>70)cache.delete(cache.keys().next().value)}
+// Cached shared trivia: bounded provider calls, no arbitrary URLs or script content.
+const factCache={facts:[],updatedAt:0,inflight:null};
+async function loadPublicFacts(){
+ if(factCache.facts.length&&Date.now()-factCache.updatedAt<30*60000)return factCache.facts;
+ if(factCache.inflight)return factCache.inflight;
+ factCache.inflight=(async()=>{
+  const facts=[];
+  const responses=await Promise.allSettled([
+   fetch('https://factfacts.com/api.php?count=8',{signal:AbortSignal.timeout(8000)}),
+   fetch('https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',{signal:AbortSignal.timeout(8000)})
+  ]);
+  for(let i=0;i<responses.length;i++){
+   if(responses[i].status!=='fulfilled'||!responses[i].value.ok)continue;
+   try{
+    const body=await responses[i].value.json();
+    const entries=i===0?(Array.isArray(body.facts)?body.facts:[body.fact]):[body];
+    for(const item of entries){
+     const factText=String(item?.text||'').trim().replace(/\s+/g,' ');
+     if(factText.length>=25&&factText.length<=230&&!/[<>]/.test(factText))
+      facts.push({text:factText,source:i===0?'FactFacts':'Useless Facts'});
+    }
+   }catch{}
+  }
+  if(facts.length){factCache.facts=[...new Map(facts.map(f=>[f.text.toLowerCase(),f])).values()];factCache.updatedAt=Date.now()}
+  return factCache.facts;
+ })().finally(()=>{factCache.inflight=null});
+ return factCache.inflight;
+}
+app.get('/public/facts',async(_req,res)=>{
+ const facts=await loadPublicFacts();
+ res.json({facts,updatedAt:factCache.updatedAt});
+});
 app.get('/public/stocks',async(req,res)=>{
  const raw=String(req.query.symbols||'').toUpperCase().split(',').map(v=>v.trim()).filter(Boolean);
  const symbols=[...new Set(raw)].slice(0,8);
@@ -1031,7 +1063,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserStyle','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1087,6 +1119,9 @@ function sanitizeDashboardConfig(input){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>50||Object.values(value).some(v=>!['small','medium','large'].includes(v)))throw Error('Invalid tile sizes');
   }
   if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
+  if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
+  if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');
+  if(key==='bottomStripSeconds'&&(!Number.isInteger(value)||value<10||value>3600))throw Error('Invalid bottom strip rotation interval');
   if(key==='tvSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
    if(!Array.isArray(value)||value.length!==4||

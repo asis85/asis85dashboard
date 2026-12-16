@@ -23,7 +23,7 @@ async function boot(){
   if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
   loginView(false);await Promise.all([loadDevices(),loadSettings(),loadProfiles()]);
   const initial=location.hash.replace(/^#\/?/,'');
-  const validSettings=['widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
+  const validSettings=['general','widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
   if(['displays','pair','overview','profiles'].includes(initial))navigate(initial,null,false);
   else if(initial.startsWith('settings/')&&validSettings.includes(initial.slice(9)))navigate('settings',initial.slice(9),false);
   else if(new URLSearchParams(location.search).get('calendar')==='connected')navigate('settings','calendars',false);
@@ -326,6 +326,12 @@ function renderEditor(){
  const p=$('editor');
  if(activeTab==='calendars'){
   p.innerHTML=calendarAdminHTML();
+ }else if(activeTab==='general'){
+  p.innerHTML='<p>Personalize this dashboard destination. These settings change the greeting and the dashboard appearance after you save.</p>'+
+   rowField('name','Display greeting name',config.name||'')+
+   pickField('theme','Dashboard theme',String(config.theme||'dark'),[['dark','Dark'],['light','Light'],['auto','Follow viewer device']])+
+   pickField('format','Clock format',String(config.format||'12'),[['12','12-hour'],['24','24-hour']])+
+   '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
  }else if(activeTab==='widgets'){
   p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
   config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
@@ -476,6 +482,9 @@ function cloneProfileConfig(source){
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
  initial.tvSlots=normalizedTVSlots(initial.tvSlots);
  initial.tvBrowserStyle=initial.tvBrowserStyle===true;
+ initial.bottomStripEnabled=initial.bottomStripEnabled===true;
+ initial.bottomStripMode=['stocks','facts','both'].includes(initial.bottomStripMode)?initial.bottomStripMode:'stocks';
+ initial.bottomStripSeconds=[15,30,60,120,300].includes(Number(initial.bottomStripSeconds))?Number(initial.bottomStripSeconds):30;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
  return initial;
 }
@@ -501,6 +510,9 @@ function emptyProfileDraft(){
  base.tileSizes={...base.tileSizes,Clock:'medium',Weather:'medium',Calendar:'large',Photos:'large'};
  base.tvSlots=defaultTVSlots();
  base.tvBrowserStyle=false;
+ base.bottomStripEnabled=false;
+ base.bottomStripMode='stocks';
+ base.bottomStripSeconds=30;
  base.weatherRotateInterval='20';
  return {name:'',description:'',settings:base,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:0};
 }
@@ -549,6 +561,9 @@ function renderProfileStudio(){
  $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
  $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
+ $('profileBottomStripEnabled').checked=profileDraft.settings.bottomStripEnabled===true;
+ $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
+ $('profileBottomStripSeconds').value=String(profileDraft.settings.bottomStripSeconds||30);
  renderProfilePreview();
  renderProfileDevices();
  updateProfileDirty();
@@ -620,6 +635,13 @@ $('profileBrowserTV').onchange=e=>{
  $('profilePreviewMode').value=e.target.checked?'tv':'desktop';
  markProfileChanged();
 };
+for(const [id,field] of [['profileBottomStripEnabled','bottomStripEnabled'],['profileBottomStripMode','bottomStripMode'],['profileBottomStripSeconds','bottomStripSeconds']]){
+ $(id).onchange=e=>{
+  if(!profileDraft)return;
+  profileDraft.settings[field]=field==='bottomStripEnabled'?e.target.checked:field==='bottomStripSeconds'?Number(e.target.value):e.target.value;
+  markProfileChanged();
+ };
+}
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
@@ -644,11 +666,13 @@ function renderProfilePreview(){
    const [icon,title,detail]=profileSample(widget);
    return '<div class="profile-tv-slot"><strong>CARD '+(i+1)+'</strong><small>'+esc(slot.widgets.join(' · ')||'No widgets')+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
   });
-  grid.innerHTML=labels.join('');
-  grid.style.gridTemplateRows='repeat(2,minmax(0,1fr))';
+  grid.innerHTML=labels.join('')+(settings.bottomStripEnabled?'<div class="profile-sample-bottom">BOTTOM STRIP · '+esc(settings.bottomStripMode==='both'?'Stocks + Facts':settings.bottomStripMode==='facts'?'Random Facts':'Stocks')+'</div>':'');
+  grid.classList.toggle('has-bottom-strip',Boolean(settings.bottomStripEnabled));
+  grid.style.gridTemplateRows=settings.bottomStripEnabled?'repeat(2,minmax(0,1fr)) minmax(0,.32fr)':'repeat(2,minmax(0,1fr))';
   return;
  }
  const visible=settings.widgets.filter(w=>!settings.hidden.includes(w));
+ grid.classList.remove('has-bottom-strip');
  grid.innerHTML=visible.length?visible.map(widget=>{
   const [icon,title,detail]=profileSample(widget);
   const size=settings.tileSizes[widget]==='large'?'wide':settings.tileSizes[widget]==='small'?'small':'medium';
@@ -683,8 +707,8 @@ function renderTVFullscreen(){
   const label=slot.widgets.length>1?'Rotates: '+slot.widgets.join(' → '):widget;
   return '<div class="profile-tv-slot"><strong>'+esc(widget==='Empty card'?'CARD '+(i+1):widget.toUpperCase())+'</strong>'+
    '<small>'+esc(label)+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
- }).join('');
- grid.style.gridTemplateRows='repeat(2,minmax(0,1fr))';
+ }).join('')+(profileDraft.settings.bottomStripEnabled?'<div class="profile-sample-bottom">BOTTOM STRIP · '+esc(profileDraft.settings.bottomStripMode==='both'?'Stocks + Facts':profileDraft.settings.bottomStripMode==='facts'?'Random Facts':'Stocks')+'</div>':'');
+ grid.style.gridTemplateRows=profileDraft.settings.bottomStripEnabled?'repeat(2,minmax(0,1fr)) minmax(0,.32fr)':'repeat(2,minmax(0,1fr))';
 }
 function closeTVFullscreen(){
  $('profileTVModal').hidden=true;
@@ -867,6 +891,7 @@ $('profileAssign').onclick=async()=>{
 $('profileOpenDisplays').onclick=()=>navigate('displays');
 
 const sectionInfo={
+ general:['General','Set the greeting name, dashboard theme and clock display.'],
  widgets:['Widgets & layout','Choose which cards appear, their order and how much space each gets.'],
  experience:['Smart Experience','Configure ambient backgrounds, Game Day, and daily briefings.'],
  sports:['Live Sports','NFL, MLB, automatic seasons and rotation settings.'],
