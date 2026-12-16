@@ -19,3 +19,6 @@ Add a separate authenticated read-only endpoint (e.g. /api/dashboard-feed.php) t
 
 ## Limitations
 Basic ICS import skips recurring events and treats non-UTC dates as local; no live iCloud/Google/Outlook connection is included. No live Apple Music, Apple TV, EcoFlow, Immich, Mealie or server monitoring backend is included. Widget ordering uses arrows, not drag/resize. No cloud sync or photo slideshow yet. Manual energy estimates omit losses and assume steady net load. Settings backups include imported event titles and manual voyage information; keep private. Original weather page loads third-party radar only on request. No actual private account credentials or production API were tested.
+## Multi-user accounts
+
+See [Account migration and invitation setup](MULTI_USER_SETUP.md) before upgrading an existing installation.

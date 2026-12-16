@@ -2,7 +2,11 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const defaults={name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
-let s;try{s={...defaults,...JSON.parse(localStorage.getItem('dxhome')||'{}')}}catch{s={...defaults}}
+// Only dedicated displays retain the legacy offline dashboard cache. Account
+// dashboards load from the server and never persist personal data in shared browser storage.
+const dedicatedDisplay=Boolean(localStorage.getItem('dx-device-token')||localStorage.getItem('dx-display-key'));
+let s;try{s={...defaults,...JSON.parse(localStorage.getItem(dedicatedDisplay?'dxhome':'dxhome-local')||'{}')}}catch{s={...defaults}}
+if(!dedicatedDisplay){localStorage.removeItem('dxhome');try{sessionStorage.removeItem('dx-calendar-lastgood')}catch{}}
 // Preserve existing widget ordering when new widgets are introduced.
 // Upgrade prior NFL widget position, size and visibility without losing layout.
 function migrateSportsLayout(config){
@@ -25,14 +29,7 @@ let weatherSlide=0,weatherSlideChangedAt=Date.now();
 let layoutEditing=false,layoutDrag=null,layoutResize=null;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let calendarLastSuccessful=0,calendarStale=false;
-try{
- const saved=JSON.parse(sessionStorage.getItem('dx-calendar-lastgood')||'null');
- if(saved&&Array.isArray(saved.events)&&Number.isFinite(saved.time)&&Date.now()-saved.time<48*3600000){
-  calendarEvents=saved.events;
-  calendarLastSuccessful=saved.time;
-  calendarStale=true;
- }
-}catch{}
+
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 let marketData=null,marketError='',nflData=null,nflError='',nflTeams=[];
@@ -76,6 +73,7 @@ const sharedFields=[
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
+let syncAccountId=null,syncIdentityKnown=false;
 let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0,syncConfigTag='';
 let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
 let syncKey=localStorage.getItem('dx-display-key')||'';
@@ -83,7 +81,7 @@ let pairedDeviceToken=localStorage.getItem('dx-device-token')||'',pairData=null,
 let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
 let tvLayoutMode='standard',tvCompact=false,tvAutoExpand=false,tvKeepAwake=false,wakeLockSentinel=null;
 let tvButtonVisibility={night:true,full:true,settings:true};
-let browserTVColors={backgroundColor:'#07111F',textColor:'#EDF6FF'};
+let browserTVColors={backgroundColor:null,textColor:null};
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomQuoteCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
@@ -182,8 +180,9 @@ function browserTVRefreshTheme(){
  const active=browserFourCardActive();
  document.body.classList.toggle('browser-apple-tv',active);
  if(!active){document.body.style.removeProperty('--tv-profile-bg');document.body.style.removeProperty('--tv-profile-fg');return}
- document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor);
- document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor);
+ const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
+ document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor||(light?'#F4F7FB':'#07111F'));
+ document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor||(light?'#172435':'#EDF6FF'));
 }
 function browserTVChooseCards(){
  const slots=browserTVSlots(),used=new Set();
@@ -224,9 +223,13 @@ function sharedSnapshot(){
 function reportSyncStatus(message){
  const output=$('saved');if(output)output.textContent=message;
 }
+function cacheDashboardLocally(){
+ if(pairedDeviceToken||syncKey)localStorage.setItem('dxhome',JSON.stringify(s));
+ else if(syncIdentityKnown&&syncRole==='none')localStorage.setItem('dxhome-local',JSON.stringify(s));
+}
 function save(){
  if(isProfilePreview)return; // No writes to localStorage or the server from a preview.
- localStorage.setItem('dxhome',JSON.stringify(s));
+ cacheDashboardLocally();
  if(!syncApplying&&syncRole==='admin'&&syncInitialized){
   syncDirty=true;
   clearTimeout(syncTimer);
@@ -237,6 +240,7 @@ function save(){
 }
 async function syncRequest(route,options={}){
  const headers={'Content-Type':'application/json'};
+ if(syncAccountId&&syncRole==='admin')headers['X-Digitaloxide-Account']=syncAccountId;
  if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
  if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
  const response=await fetch('/api/calendar/dashboard-sync/'+route,{
@@ -254,7 +258,11 @@ function applySharedSettings(config,version,updatedAt){
  const previousTV=JSON.stringify(s.tvSlots||[])+'|'+String(s.tvBrowserStyle||false);
  syncApplying=true;
  try{
-  for(const field of sharedFields)if(Object.hasOwn(config,field))s[field]=config[field];
+  for(const field of sharedFields){
+   if(Object.hasOwn(config,field))s[field]=config[field];
+   else if(Object.hasOwn(defaults,field))s[field]=defaults[field];
+   else delete s[field];
+  }
   migrateSportsLayout(s);
   if(previousTV!==JSON.stringify(s.tvSlots||[])+'|'+String(s.tvBrowserStyle||false)){
    browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];browserTVLayoutSignature='';
@@ -262,7 +270,7 @@ function applySharedSettings(config,version,updatedAt){
   // Device-only preferences retain their own setting across updates.
   const order=Array.isArray(s.widgets)?s.widgets.filter(n=>names.includes(n)):[];
   s.widgets=[...new Set([...order,...names.filter(n=>!order.includes(n))])];
-  localStorage.setItem('dxhome',JSON.stringify(s));
+  cacheDashboardLocally();
   syncVersion=version;syncUpdatedAt=updatedAt;
   syncInitialized=true;syncError='';
  }finally{syncApplying=false}
@@ -285,7 +293,13 @@ async function refreshSharedSync(){
  syncBusy=true;
  try{
   const status=await syncRequest('status');
+  if(syncIdentityKnown&&(syncAccountId!==status.accountId||syncRole!==status.role)){
+   if(pairedDeviceToken||syncKey){localStorage.removeItem('dxhome')}
+   location.reload();return;
+  }
+  const firstIdentity=!syncIdentityKnown;syncIdentityKnown=true;syncAccountId=status.accountId||null;
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
+  if(firstIdentity&&syncRole==='admin'){const localLayout={fitScreen:s.fitScreen,displayMode:s.displayMode};s={...defaults,...localLayout};render();refreshCalendars();}
   if(syncRole==='display'&&layoutEditing){layoutEditing=false;render()}
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
   if(status.deviceControls)applyRemoteControls(status.deviceControls);
@@ -296,7 +310,7 @@ async function refreshSharedSync(){
    syncConfigTag=doc.syncTag||('master:'+doc.revision);
   }
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
-  if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in as administrator to publish your dashboard.';
+  if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in to your account to publish your dashboard.';
   else if(!syncConflict)syncError='';
  }catch(e){syncError='Server sync unavailable; using last saved settings: '+e.message}
  finally{
@@ -316,7 +330,7 @@ async function writeSharedSettings(force=false){
  }catch(e){
   syncConflict=e.status===409;
   syncError=syncConflict?'Another administrator changed the layout. Use Load server layout or Replace server layout in Dashboard Sync.':('Unable to save shared layout: '+e.message);
-  if(e.status===401){syncRole='none';syncDirty=false;syncError='Administrator session expired. Sign in via Settings → Calendars to continue syncing.'}
+  if(e.status===401){syncRole='none';syncDirty=false;syncError='Administrator session expired. Sign in through the account portal to continue syncing.'}
   else if(!syncConflict&&e.status!==400)syncDirty=true;
   reportSyncStatus(syncError);
  }finally{
@@ -344,7 +358,7 @@ async function joinDisplay(){
  syncKey=entered;
  try{
   const status=await syncRequest('status');
-  if(status.role!=='display'&&status.role!=='admin')throw Error('Invalid display key');
+  if(status.role!=='display')throw Error('Invalid display key');
   localStorage.setItem('dx-display-key',entered);
   syncRole=status.role;
   syncVersion=0;syncConfigTag='';syncDirty=false;
@@ -404,13 +418,13 @@ function applyRemoteControls(controls){
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
  tvAutoExpand=typeof controls.autoExpand==='boolean'?controls.autoExpand:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
- browserTVColors={backgroundColor:/^#[a-f\d]{6}$/i.test(controls.backgroundColor||'')?controls.backgroundColor:'#07111F',textColor:/^#[a-f\d]{6}$/i.test(controls.textColor||'')?controls.textColor:'#EDF6FF'};
+ browserTVColors={backgroundColor:/^#[a-f\d]{6}$/i.test(controls.backgroundColor||'')?controls.backgroundColor:null,textColor:/^#[a-f\d]{6}$/i.test(controls.textColor||'')?controls.textColor:null};
  tvButtonVisibility={night:controls.showNightButton!==false,full:controls.showFullscreenButton!==false,settings:controls.showSettingsButton!==false};
  applyTVButtonVisibility();
  applyTVLayout();browserTVRefreshTheme();syncTVWakeLock();
  // These are device-local preferences driven only by its administrator.
  for(const prop of ['fitScreen','displayMode'])if(typeof controls[prop]==='boolean')s[prop]=controls[prop];
- localStorage.setItem('dxhome',JSON.stringify(s));
+ cacheDashboardLocally();
  document.body.classList.toggle('remote-night-clock',Boolean(controls.nightClock));
  if(controls.nightClock)hideMorningBriefing();
  render();
@@ -423,7 +437,7 @@ async function heartbeatDisplay(){
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
    body:JSON.stringify({width:screen.width,height:screen.height})});
-  if(response.status===401){localStorage.removeItem('dx-device-token');pairedDeviceToken='';updateSharedSyncBadge();return}
+  if(response.status===401){localStorage.removeItem('dx-device-token');localStorage.removeItem('dxhome');pairedDeviceToken='';location.reload();return}
   if(!response.ok)return;
   const data=await response.json();
   deviceName=data.name||deviceName;
@@ -1647,8 +1661,7 @@ if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['2
 if(tab==='Calendars'){
 let top='<div class="entry"><label><input type="checkbox" data-key="midnightAsAllDay" '+(s.midnightAsAllDay!==false?'checked':'')+'> Show midnight calendar entries as “All day”</label><p class="status">Useful for imported cruise itineraries. Turn off if you have genuine 12:00 AM appointments. Events marked all-day by the provider always display as all-day.</p></div>'+
 '<p>Live, read-only calendar syncing. Sign in to your private Digitaloxide Calendar Connect service once, then connect the accounts you want. No file uploads required.</p>';
-if(!calendarStatus.configured)top+='<div class="entry"><strong>First-time Calendar Connect setup</strong><p class="status">Find your one-time setup code in Dokploy → Compose → calendar service → Logs. Set a private password here; both setup and connected account settings will be saved on the server.</p><label>One-time setup code from calendar logs</label><input id="calendarSetupCode" type="password" autocomplete="off"><label>Create Calendar Connect password (16+ characters)</label><input id="calendarNewPassword" type="password" autocomplete="new-password"><p><button id="calendarSetup">Save and activate Calendar Connect</button></p></div>';
-else if(!calendarStatus.authenticated)top+='<label>Digitaloxide Calendar Connect password</label><input type="password" id="calendarPassword" autocomplete="current-password" placeholder="Dashboard calendar password"><p><button id="calendarLogin">Unlock calendar connections</button></p><p class="status">This is the private Calendar Connect password you saved during initial setup, not your Google, Microsoft or Apple password.</p>';
+if(!calendarStatus.authenticated)top+='<p class="status">Sign in with your Digitaloxide Home account to manage calendar connections. First-time setup and invitation registration are available in the portal.</p><p><a href="/admin#settings/calendars">Open account portal</a></p>';
 else {
 top+='<div class="row"><b>Calendar sync unlocked · saved on your server</b><div><button id="calendarRefresh">Refresh now</button> <button id="calendarLogout">Lock</button></div></div>';
 for(const [provider,label,sub] of [['microsoft','Microsoft Outlook','Outlook.com · Hotmail · Microsoft 365'],['google','Google Calendar','Gmail · Google Workspace'],['icloud','Apple iCloud','iCloud Calendar']]){
@@ -1663,7 +1676,7 @@ else{
 top+='<p><a class="calendar-connect-link" '+(available?'href="/api/calendar/'+provider+'/start"':'href="#" data-unconfigured="'+provider+'"')+'>'+ (provider==='microsoft'?'Sign in with Microsoft':'Sign in with Google') +' →</a></p>';
 if(!available)top+='<p class="status">First-time app authorization is required before sign-in can work. Open Advanced setup below to save the app registration details once.</p>';
 const cfg=calendarProviders[provider]||{};
-top+='<details><summary>Advanced setup · '+label+' app registration</summary><p class="status">Only the dashboard owner completes this once. Your calendar users sign in normally afterward.</p><label>Application client ID</label><input data-calclient="'+provider+'" value="'+esc(cfg.id||'')+'" autocomplete="off"><label>Application client secret</label><input data-calsecret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(cfg.hasSecret?'Already saved — leave blank to keep':'Required for initial setup')+'"><p><button data-calconfig="'+provider+'">Save app configuration</button></p><small>Authorized callback: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</small></details>';
+if(calendarStatus.user?.role==='system-admin')top+='<details><summary>Advanced setup · '+label+' app registration</summary><p class="status">Only the dashboard owner completes this once. Your calendar users sign in normally afterward.</p><label>Application client ID</label><input data-calclient="'+provider+'" value="'+esc(cfg.id||'')+'" autocomplete="off"><label>Application client secret</label><input data-calsecret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(cfg.hasSecret?'Already saved — leave blank to keep':'Required for initial setup')+'"><p><button data-calconfig="'+provider+'">Save app configuration</button></p><small>Authorized callback: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</small></details>';
 }
 top+='</div>';
 }
@@ -1783,7 +1796,7 @@ if(t.id==='syncCopyKey'){try{await navigator.clipboard.writeText(syncNewDisplayK
 if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
 if(t.id==='syncJoin'){await joinDisplay();return}
 if(t.id==='beginTvPairing'){await beginTvPairing();return}
-if(t.id==='syncUnpair'){localStorage.removeItem('dx-device-token');pairedDeviceToken='';localStorage.removeItem('dx-display-key');syncKey='';syncRole='none';syncVersion=0;syncError='Display disconnected';panel();return}
+if(t.id==='syncUnpair'){localStorage.removeItem('dx-device-token');pairedDeviceToken='';localStorage.removeItem('dx-display-key');localStorage.removeItem('dxhome');syncKey='';location.reload();return}
 if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number);moveWidget(i,i+d)}
 if(t.id==='photoRefresh')refreshPhotos();
 if(t.id==='refreshStocks')refreshStocks();
@@ -1794,10 +1807,8 @@ if(t.id==='ecoConnect'){const accessKey=$('ecoAccess')?.value||'',secretKey=$('e
 if(t.id==='ecoRefresh'){await refreshEcoFlow(true);panel()}
 if(t.id==='ecoSave'){const selected=$('ecoDevice')?.value||'',fields={};for(const el of $('panel').querySelectorAll('select[data-ecometric]'))fields[el.dataset.ecometric]=el.value;try{await calendarAPI('/energy/ecoflow/configure',{method:'POST',body:JSON.stringify({selected,fields})});ecoError='EcoFlow sensor mapping saved';await refreshEcoFlow(true);panel()}catch(e){ecoError=e.message;panel()}}
 if(t.id==='ecoDisconnect'&&confirm('Disconnect EcoFlow and delete saved API keys?')){try{await calendarAPI('/energy/ecoflow/disconnect',{method:'POST',body:'{}'});ecoStatus={connected:false,devices:[],fields:{}};ecoData=null;ecoError='EcoFlow disconnected';render();panel()}catch(e){ecoError=e.message;panel()}}
-if(t.id==='calendarSetup'){const code=$('calendarSetupCode')?.value||'',password=$('calendarNewPassword')?.value||'';try{await calendarAPI('/setup',{method:'POST',body:JSON.stringify({setupCode:code,password})});await calendarAPI('/login',{method:'POST',body:JSON.stringify({password})});await refreshCalendars(true);calendarError='Calendar Connect is saved and ready. Add Google, Outlook, or iCloud below.';panel()}catch(e){calendarError=e.message;panel()}}
 if(t.dataset.calconfig){const provider=t.dataset.calconfig,id=$('panel').querySelector('input[data-calclient="'+provider+'"]')?.value||'',secret=$('panel').querySelector('input[data-calsecret="'+provider+'"]')?.value||'';try{await calendarAPI('/provider-config/'+provider,{method:'POST',body:JSON.stringify({id,secret})});calendarError='Credentials saved for '+provider;await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
-if(t.id==='calendarLogin'){const pwd=$('calendarPassword')?.value||'';try{await calendarAPI('/login',{method:'POST',body:JSON.stringify({password:pwd})});await refreshCalendars();panel()}catch(e){calendarError=e.message;panel()}}
-if(t.id==='calendarLogout'){try{await calendarAPI('/logout',{method:'POST',body:'{}'})}catch{}calendarEvents=[];calendarLists={};await refreshCalendars();render();panel()}
+if(t.id==='calendarLogout'){try{await calendarAPI('/logout',{method:'POST',body:'{}'});localStorage.setItem('dx-account-change',String(Date.now()));location.reload()}catch(e){calendarError=e.message;panel()}}
 if(t.id==='calendarRefresh'||t.id==='calendarDiagnosticsRefresh'){await refreshCalendars(true);panel()}
 if(t.id==='icloudConnect'){const username=$('icloudEmail')?.value||'',password=$('icloudPassword')?.value||'';try{await calendarAPI('/icloud/connect',{method:'POST',body:JSON.stringify({username,password})});await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
 if(t.dataset.calendarSave){const provider=t.dataset.calendarSave,selected=Array.from($('panel').querySelectorAll('input[data-calchoice="'+provider+'"]:checked')).map(x=>x.dataset.calid);try{await calendarAPI('/calendars/'+provider+'/selection',{method:'POST',body:JSON.stringify({selected})});calendarError='Calendar selection saved';await refreshCalendars(true);panel()}catch(e){calendarError=e.message;panel()}}
@@ -1917,7 +1928,7 @@ $('syncStatus').onclick=()=>{tab='Dashboard Sync';panel();$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();
 $('night').onclick=()=>document.body.classList.toggle('dim');
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Fullscreen unavailable')}};
-async function calendarAPI(route,opts={}){const r=await fetch('/api/calendar'+route,{credentials:'same-origin',headers:{'Content-Type':'application/json'},cache:'no-store',...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Calendar API error '+r.status);return d}
+async function calendarAPI(route,opts={}){const r=await fetch('/api/calendar'+route,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(syncAccountId&&syncRole==='admin'?{'X-Digitaloxide-Account':syncAccountId}:{})},cache:'no-store',...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Calendar API error '+r.status);return d}
 async function refreshEcoFlow(force=false){
  try{
   if(syncRole==='display'){
@@ -1947,6 +1958,7 @@ async function refreshCalendars(force=false){
    return;
   }
   calendarStatus=await calendarAPI('/status');
+  if(pairedDeviceToken||syncKey){return;}
   if(calendarStatus.authenticated){
    calendarLists=await calendarAPI('/calendars');
    calendarProviders=await calendarAPI('/provider-config');
@@ -1957,12 +1969,12 @@ async function refreshCalendars(force=false){
     calendarEvents=received;
     if(errors.length===0){
      calendarLastSuccessful=Date.now();calendarStale=false;
-     try{sessionStorage.setItem('dx-calendar-lastgood',JSON.stringify({time:calendarLastSuccessful,events:calendarEvents}))}catch{}
+
     }else calendarStale=true;
    }else calendarStale=true;
    calendarError=errors.length?'Calendar sync failed for: '+errors.join(', '):'Last refreshed: '+new Date(d.refreshedAt||Date.now()).toLocaleTimeString();
   }else{
-   calendarStale=true;
+   calendarEvents=[];calendarLists={};calendarStale=true;
    calendarError=calendarStatus.configured?'Calendar Connect is locked. Unlock in Settings → Calendars.':'Calendar Connect needs initial setup.';
   }
  }catch(e){
@@ -1974,6 +1986,7 @@ async function refreshCalendars(force=false){
  if(force&&tab==='Calendars'&&$('dlg').open)panel();
 }
 
+window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDeviceToken&&!syncKey)location.reload()});
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};

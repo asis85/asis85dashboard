@@ -233,7 +233,16 @@ body.profile-preview-open{overflow:hidden}
 }
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
-<section id="loginView" class="card full"><h2>Administrator sign in</h2><p>Use your Digitaloxide Calendar Connect administrator password. Your existing dashboard, calendar connections and device preferences remain on the server.</p><form id="loginForm"><label for="password">Administrator password</label><input type="password" id="password" autocomplete="current-password" required><div class="actions"><button class="primary" type="submit">Sign in</button></div></form></section>
+<section id="loginView" class="card full">
+<h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
+<p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
+<form id="loginForm">
+<label for="username">Username</label><input id="username" autocomplete="username" minlength="3" maxlength="40" required>
+<label for="password">Password</label><input type="password" id="password" autocomplete="current-password" required>
+<div id="inviteField" hidden><label for="invite">Invitation code</label><input id="invite" autocomplete="off" spellcheck="false"></div>
+<div id="setupField" hidden><label for="setupCode">First-time setup code (calendar service logs)</label><input id="setupCode" autocomplete="off"></div>
+<div class="actions"><button class="primary" id="loginSubmit" type="submit">Sign in</button><button type="button" id="toggleRegister">Create account with invite</button></div>
+</form><p><a href="/pair">Pair a display instead</a></p></section>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="appView" hidden>
 <button type="button" id="mobileNavToggle" class="mobile-menu" aria-expanded="false" aria-controls="adminSidebar">☰ Navigate Admin Portal</button>
@@ -252,6 +261,7 @@ body.profile-preview-open{overflow:hidden}
 <button type="button" data-page="settings" data-setting="weather"><span class="nav-ico">☀</span> Weather</button>
 <button type="button" data-page="settings" data-setting="photos"><span class="nav-ico">▧</span> Photos</button>
 <button type="button" data-page="settings" data-setting="stocks"><span class="nav-ico">↗</span> Stocks</button>
+<div class="nav-group">Account</div><button type="button" data-page="account">My account</button><button type="button" data-page="users" id="usersNav" hidden>Users &amp; invitations</button>
 <div class="nav-group">Connected services</div>
 <button type="button" data-page="settings" data-setting="calendars"><span class="nav-ico">▤</span> Calendars</button>
 <button type="button" data-page="settings" data-setting="voyage"><span class="nav-ico">⚓</span> MyVoyageBoard</button>
@@ -259,7 +269,7 @@ body.profile-preview-open{overflow:hidden}
 </nav>
 <div class="admin-main">
 <section class="workspace" id="page-overview">
-<div class="workspace-head"><div><h2>Welcome to Digitaloxide Home</h2><p>Manage your TVs, customize the dashboard, and control connected services.</p></div><span class="pill online">● Admin connected</span></div>
+<div class="workspace-head"><div><h2>Welcome to Digitaloxide Home</h2><p>Manage your TVs, customize the dashboard, and control connected services.</p></div><span class="pill online" id="accountBadge">● Signed in</span></div>
 <div class="overview-status">
 <div class="overview-stat"><strong id="statDevices">—</strong><span>Paired displays</span></div>
 <div class="overview-stat"><strong id="statOnline">—</strong><span>Online now</span></div>
@@ -274,6 +284,11 @@ body.profile-preview-open{overflow:hidden}
 <button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="experience"><span class="tile-icon">✧</span><strong>Smart Experience</strong><span>Control briefings, live backgrounds, and Game Day takeover.</span></button>
 <button type="button" class="overview-tile" data-quick-page="pair"><span class="tile-icon">＋</span><strong>Pair another TV</strong><span>Approve a new wall display using its six-digit code.</span></button>
 </div></section>
+<section class="workspace" id="page-account" hidden><div class="workspace-head"><div><h2>My account</h2><p>Change your sign-in username. Your display greeting is in General settings.</p></div></div>
+<div class="card"><form id="accountForm"><label for="accountUsername">Username</label><input id="accountUsername" required minlength="3" maxlength="40" autocomplete="username"><label for="accountPassword">Current password</label><input id="accountPassword" type="password" required autocomplete="current-password"><div class="actions"><button class="primary" type="submit">Save username</button></div></form></div></section>
+<section class="workspace" id="page-users" hidden><div class="workspace-head"><div><h2>Users &amp; invitations</h2><p>Registration is invite-only. Invitations expire after seven days and can be used once.</p></div></div>
+<div class="card"><h3>Invite a user</h3><form id="inviteForm"><label for="inviteRole">Role</label><select id="inviteRole"><option value="user">Standard user</option><option value="system-admin">System administrator</option></select><div class="actions"><button type="submit" class="primary">Generate invitation</button></div></form><div id="inviteResult" hidden><label for="inviteCode">Share this code privately</label><input id="inviteCode" readonly><button id="copyInvite" type="button">Copy code</button></div></div>
+<div class="card"><h3>Accounts</h3><div id="userList"></div></div></section>
 <section class="workspace" id="page-displays" hidden>
 <div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Apple TV, Samsung TV, or browser display individually. Open a device to edit its colors and options.</p></div><button id="refreshDevices">Refresh displays</button></div>
 <section class="card full"><div id="devices"></div></section>
@@ -373,4 +388,4 @@ body.profile-preview-open{overflow:hidden}
  <div class="profile-screen-grid" id="profileFullGrid"></div>
  </div>
 </div>
-</main><script src="/admin.js"></script></body></html>
+</main><script src="/admin.js?v=multiuser1"></script></body></html>

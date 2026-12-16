@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import crypto from 'node:crypto';
+import net from 'node:net';
+
+const origin='https://dashboard.test';
+const password='long-test-password-123';
+const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
+const encryptionKey=crypto.randomBytes(32);
+const token='a'.repeat(64),displayKey='b'.repeat(64),deviceId='c'.repeat(24),profileId='d'.repeat(24);
+function encrypt(data){
+ const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',encryptionKey,iv);
+ const encrypted=Buffer.concat([cipher.update(JSON.stringify(data)),cipher.final()]);
+ return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64');
+}
+function decrypt(raw){
+ const b=Buffer.from(raw,'base64'),d=crypto.createDecipheriv('aes-256-gcm',encryptionKey,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]));
+}
+async function freePort(){
+ const s=net.createServer();await new Promise(resolve=>s.listen(0,'127.0.0.1',resolve));const port=s.address().port;await new Promise(resolve=>s.close(resolve));return port;
+}
+async function launch(dir,env={}){
+ const port=await freePort();
+ const mock=join(dir,'mock.mjs');
+ await writeFile(mock,`globalThis.fetch=async (url,options)=>{
+  if(String(url).startsWith('https://www.googleapis.com/calendar/v3/calendars/')){
+   await new Promise(r=>setTimeout(r,30));
+   return Response.json({items:[{summary:'Private legacy event',start:{dateTime:new Date().toISOString()}}]});
+  }
+  throw Error('Unexpected external request: '+url);
+ };`);
+ const child=spawn(process.execPath,['--import',mock,new URL('../server.js',import.meta.url).pathname],{env:{...process.env,PORT:String(port),PUBLIC_URL:origin,CALENDAR_DATA_FILE:join(dir,'store.enc'),CALENDAR_ENCRYPTION_KEY:encryptionKey.toString('hex'),CALENDAR_ADMIN_PASSWORD:'',CALENDAR_ADMIN_USERNAME:'asis85',...env},stdio:['ignore','pipe','pipe']});
+ let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
+ for(let i=0;i<100;i++){
+  if(logs.includes('Calendar Connect listening'))break;
+  if(child.exitCode!==null)throw Error(logs);
+  await new Promise(r=>setTimeout(r,30));
+ }
+ assert.match(logs,/Calendar Connect listening/);
+ async function req(route,{method='GET',cookie,body,headers={},status=200,withOrigin=true}={}){
+  const r=await fetch('http://127.0.0.1:'+port+route,{method,headers:{...(withOrigin?{Origin:origin}:{}),'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+  const data=await r.json();
+  assert.equal(r.status,status,route+': '+JSON.stringify(data));
+  return {data,cookie:r.headers.get('set-cookie')?.split(';')[0],rawCookie:r.headers.get('set-cookie')};
+ }
+ return {req,logs,close:()=>new Promise(resolve=>{child.once('exit',resolve);child.kill()})};
+}
+test('legacy migration, invite registration, scoped APIs, existing TV credentials, and restart',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dx-multiuser-'));
+ let server;
+ try{
+  const salt='test-salt';
+  await writeFile(join(dir,'store.enc'),encrypt({
+   settings:{passwordHash:salt+':'+crypto.scryptSync(password,salt,64).toString('hex'),google:{id:'legacy-client',secret:'legacy-secret'}},
+   accounts:{google:{token:{access_token:'private-token',expires_at:Date.now()+3600000},calendars:[{id:'legacy',name:'Private calendar'}],selected:['legacy']}},
+   dashboardSync:{config:{name:'Andrew',theme:'dark',widgets:['Clock','Calendar'],events:[{title:'Private imported event'}]},revision:4,updatedAt:1,displayKeyHash:digest(displayKey)},
+   displayDevices:{[deviceId]:{id:deviceId,name:'Living Room TV',tokenHash:digest(token),createdAt:1,controls:{revision:1,layoutMode:'tv'},profileId}},
+   dashboardProfiles:{[profileId]:{id:profileId,name:'Living room',settings:{name:'Andrew TV',theme:'dark'},appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1,updatedAt:1}},
+   ecoflow:{accessKey:'private-key',secretKey:'private-secret',devices:[],fields:{}}
+  }));
+  server=await launch(dir);let {req}=server;
+  const initial=(await req('/status')).data;assert.equal(initial.authenticated,false);assert.equal(initial.registration,'invite-only');
+  await req('/login',{method:'POST',body:{password},status:401});
+  const login=await req('/login',{method:'POST',body:{username:'asis85',password}});
+  const admin=login.cookie;assert.match(login.rawCookie,/HttpOnly/i);assert.match(login.rawCookie,/Secure/i);
+  assert.equal(login.data.user.role,'system-admin');
+  assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
+  assert.equal((await req('/provider-config',{cookie:admin})).data.google.id,'legacy-client');
+  assert.equal((await req('/calendars',{cookie:admin})).data.google.calendars[0].name,'Private calendar');
+  assert.equal((await req('/energy/ecoflow/status',{cookie:admin})).data.connected,true);
+  const tvHeaders={'X-Digitaloxide-Device-Token':token};
+  assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders})).data.settings.name,'Andrew TV');
+  assert.equal((await req('/dashboard-sync/settings',{headers:{'X-Digitaloxide-Display-Key':displayKey}})).data.settings.name,'Andrew');
+  await req('/display/heartbeat',{method:'POST',headers:tvHeaders,body:{width:1920,height:1080},withOrigin:false});
+  await req('/register',{method:'POST',body:{username:'guest',password},status:401});
+  const {data:invite}=await req('/invites',{method:'POST',cookie:admin,body:{role:'user'},status:201});
+  const {cookie:user,data:registered}=await req('/register',{method:'POST',body:{username:'guest',password,invite:invite.code}});
+  await req('/register',{method:'POST',body:{username:'other',password,invite:invite.code},status:401});
+  assert.equal(registered.user.role,'user');
+  assert.equal((await req('/dashboard-sync/settings',{cookie:user})).data.initialized,false);
+  assert.deepEqual((await req('/display/devices',{cookie:user})).data.devices,[]);
+  assert.deepEqual((await req('/dashboard-profiles',{cookie:user})).data.profiles,[]);
+  assert.deepEqual((await req('/calendars',{cookie:user})).data,{});
+  assert.equal((await req('/energy/ecoflow/status',{cookie:user})).data.connected,false);
+  await req('/users',{cookie:user,status:403});
+  await req('/invites',{method:'POST',cookie:user,body:{},status:403});
+  await req('/provider-config/google',{method:'POST',cookie:user,body:{id:'other',secret:'other'},status:403});
+  await req('/display/devices/'+deviceId,{method:'PATCH',cookie:user,body:{name:'Hijack'},status:404});
+  await req('/dashboard-profiles/'+profileId,{method:'DELETE',cookie:user,status:404});
+  await req('/dashboard-sync/settings?deviceId='+deviceId,{cookie:user,status:404});
+  await req('/dashboard-sync/settings?deviceId='+deviceId,{headers:tvHeaders,status:403});
+  await req('/dashboard-sync/settings',{method:'PUT',headers:tvHeaders,body:{revision:4,settings:{}},status:401});
+  await req('/dashboard-sync/settings',{method:'PUT',cookie:user,headers:{'X-Digitaloxide-Account':'admin'},body:{revision:0,settings:{}},status:409});
+  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock']}}});
+  assert.equal(save.data.settings.theme,'light');
+  assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
+  // A wall display's token keeps it in its original tenant despite another user's cookie.
+  assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders,cookie:user})).data.settings.name,'Andrew TV');
+  const [legacyEvents,guestEvents]=await Promise.all([req('/events',{cookie:admin}),req('/events',{cookie:user})]);
+  assert.equal(legacyEvents.data.events[0].title,'Private legacy event');assert.deepEqual(guestEvents.data.events,[]);
+  assert.deepEqual((await req('/dashboard-sync/calendar',{cookie:user})).data.events,[]);
+  const draft=(await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{name:'Private draft',settings:{name:'Andrew'}},status:201})).data;
+  await req('/dashboard-profiles/draft-preview/'+draft.previewId,{cookie:user,status:404});
+  const pair=(await req('/display/pair/start',{method:'POST',body:{},status:201})).data;
+  const approval=(await req('/display/pair/approve',{method:'POST',cookie:user,body:{code:pair.code,name:'Guest TV'}})).data;
+  const claim=(await req('/display/pair/status/'+pair.pairId,{headers:{'X-Digitaloxide-Pair-Secret':pair.pairSecret}})).data;
+  assert.equal(claim.deviceId,approval.device.id);
+  assert.equal((await req('/dashboard-sync/settings',{headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}})).data.settings.name,'Guest');
+  assert.equal((await req('/display/devices',{cookie:admin})).data.devices.length,1);
+  await req('/account',{method:'PATCH',cookie:user,body:{username:'guest-renamed',password}});
+  await req('/logout',{method:'POST',cookie:user,body:{}});
+  await req('/calendars',{cookie:user,status:401});
+  const renamed=(await req('/login',{method:'POST',body:{username:'guest-renamed',password}})).cookie;
+  const persisted=decrypt(await readFile(join(dir,'store.enc'),'utf8'));
+  assert.equal(persisted.users.admin.tenant.accounts.google.token.access_token,'private-token');
+  assert.equal(persisted.accounts,undefined);
+  await server.close();server=await launch(dir);req=server.req;
+  assert.equal((await req('/dashboard-sync/settings',{cookie:renamed})).data.settings.name,'Guest');
+  assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders})).data.settings.name,'Andrew TV');
+  assert.equal((await req('/users',{cookie:admin})).data.users.length,2);
+ }finally{if(server)await server.close();await rm(dir,{recursive:true,force:true})}
+});
+test('fresh setup creates first administrator and disables setup permanently',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dx-setup-'));let server;
+ try{
+  server=await launch(dir);
+  const code=server.logs.match(/FIRST SETUP CODE: (\S+)/)[1];
+  const {req}=server;
+  assert.equal((await req('/status')).data.needsSetup,true);
+  const result=await req('/setup',{method:'POST',body:{username:'asis85',password,setupCode:code}});
+  assert.equal(result.data.user.role,'system-admin');
+  await req('/setup',{method:'POST',body:{username:'second',password,setupCode:code},status:409});
+ }finally{if(server)await server.close();await rm(dir,{recursive:true,force:true})}
+});
