@@ -141,96 +141,79 @@ header small{letter-spacing:.16em;font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.overview-tile:hover{transform:none}}
 
-/* Dashboard Profile Studio */
-.profile-toolbar{margin-bottom:17px;max-width:none}
-.profile-top{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:end}
-.profile-top>.actions{align-items:center;justify-content:flex-end;margin-bottom:0}
-.profile-studio{display:grid;grid-template-columns:minmax(310px,.85fr) minmax(450px,1.4fr);gap:17px;align-items:start}
-.profile-studio .card{grid-column:auto}
-.profile-controls{max-height:calc(100vh - 120px);overflow:auto}
-.profile-controls h2{margin-bottom:7px}
-.profile-widget{display:grid;grid-template-columns:minmax(0,1fr) 92px 36px 36px;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:9px 0}
-.profile-widget label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--text);cursor:pointer}
-.profile-widget input[type=checkbox]{flex:0 0 auto}
+/* Profile builder — edit one card at a time; preview the actual browser layout. */
+.profile-toolbar{display:grid;gap:12px;margin-bottom:16px}
+.profile-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
+.profile-top label{margin-top:0}
+.profile-toolbar .actions{margin:0;gap:8px}
+.profile-toolbar .actions button{font-size:13px;padding:8px 12px}
+.profile-studio{display:grid;grid-template-columns:minmax(290px,.9fr) minmax(0,1.35fr);gap:16px;align-items:start}
+.profile-studio .card{grid-column:auto;min-width:0;padding:20px}
+.profile-preview-card{position:sticky;top:16px}
+.profile-controls h2,.profile-preview-card h2{margin-bottom:4px}
+.profile-controls label{margin-top:10px}
+.profile-controls select{padding:9px 11px}
+.profile-section{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.profile-section h3{font-size:14px;margin:0 0 8px}
+.profile-slot-map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.profile-slot-choice{min-width:0;text-align:left;display:flex;flex-direction:column;gap:3px;padding:10px 12px;min-height:68px}
+.profile-slot-choice[aria-pressed="true"]{border-color:var(--accent);background:#123754;box-shadow:inset 0 0 0 1px #38bdf84d}
+.profile-slot-choice span{font-size:11px;color:var(--muted);font-weight:550}
+.profile-slot-choice strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.profile-slot-editor{background:#0b1b2e;border:1px solid var(--line);border-radius:12px;padding:12px}
+.profile-slot-editor h3{font-size:14px;margin:0}
+.profile-slot-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin:8px 0}
+.profile-slot-picks label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);margin:0;padding:5px 0;cursor:pointer;overflow-wrap:anywhere}
+.profile-slot-picks input{width:auto;flex:0 0 auto;margin:0}
+.profile-slot-order{margin:5px 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.profile-bottom-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.profile-bottom-options label{margin:0}
+.profile-bottom-options select{font-size:12px}
+.profile-extra{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.profile-extra summary{cursor:pointer;color:var(--text);font-weight:650;font-size:13px}
+.profile-extra[open] summary{margin-bottom:10px}
+.profile-widget{display:grid;grid-template-columns:minmax(0,1fr) 82px 32px 32px;align-items:center;gap:5px;border-bottom:1px solid var(--line);padding:7px 0}
+.profile-widget label{display:flex;align-items:center;gap:5px;margin:0;font-size:12px;color:var(--text);cursor:pointer;overflow-wrap:anywhere}
 .profile-widget button{padding:5px 0}
-.profile-widget select{padding:7px;font-size:12px}
-.profile-widget .inactive{opacity:.5}
-.profile-screen{aspect-ratio:16/9;border:5px solid #23435c;box-shadow:0 18px 32px #0005,inset 0 0 0 2px #ffffff11;border-radius:18px;padding:4%;overflow:hidden;display:flex;flex-direction:column;gap:3%;background:#07111f;color:#edf6ff;margin:15px 0 12px}
-.profile-screen-header{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:clamp(11px,1.3vw,20px)}
-.profile-screen-header strong{letter-spacing:.08em}
+.profile-widget select{padding:5px;font-size:12px}
+.profile-widget .inactive{opacity:.65}
+.profile-preview-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.profile-preview-actions button{font-size:12px;padding:8px 10px}
+.profile-screen{aspect-ratio:16/9;border:4px solid #23435c;border-radius:14px;padding:3%;overflow:hidden;display:flex;flex-direction:column;gap:3%;background:#07111f;color:#edf6ff;margin:12px 0 8px;container-type:inline-size}
+.profile-screen-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:clamp(10px,2.4cqw,18px);line-height:1.2}
+.profile-screen-header strong{letter-spacing:.06em}
 .profile-screen-header strong span{color:#3bcaff}
-.profile-screen-header small{display:block;font-size:.5em;color:inherit;opacity:.64;letter-spacing:.15em}
-.profile-screen-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2.7%;flex:1;min-height:0}
+.profile-screen-header small{display:block;font-size:.55em;color:inherit;opacity:.7;letter-spacing:.12em}
+.profile-preview-greeting{font-weight:650;font-size:.83em;margin-top:5px}
+.profile-preview-date{font-size:.65em;opacity:.8;text-align:right}
+.profile-screen-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2.5%;flex:1;min-height:0}
 .profile-screen.desktop-mode .profile-screen-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-.profile-sample-tile{border-radius:10px;min-width:0;min-height:0;border:1px solid #ffffff24;background:linear-gradient(135deg,#ffffff13,#ffffff08);padding:8%;display:flex;flex-direction:column;gap:4%;overflow:hidden}
-.profile-sample-tile .sample-icon{font-size:clamp(13px,2vw,25px)}
-.profile-sample-tile strong{font-size:clamp(9px,1.2vw,16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.profile-sample-tile .sample-detail{font-size:clamp(9px,1.1vw,17px);opacity:.82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-sample-tile,.profile-tv-slot{border-radius:8px;min-width:0;min-height:0;border:1px solid #ffffff25;background:#ffffff10;padding:4%;display:flex;flex-direction:column;justify-content:center;gap:3%;overflow:hidden;text-align:left;color:inherit}
+.profile-tv-slot{font-weight:400}
+button.profile-tv-slot{cursor:pointer}
+.profile-tv-slot.active-slot{border-color:#38bdf8;box-shadow:inset 0 0 0 1px #38bdf855}
+.profile-card-label{font-size:clamp(7px,1.7cqw,12px);font-weight:600;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-card-value{font-size:clamp(10px,3.1cqw,24px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.1}
+.profile-card-detail{font-size:clamp(7px,1.8cqw,14px);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile-sample-tile.wide{grid-column:span 2}
-.profile-sample-tile.small{grid-column:span 1}
-.profile-sample-tile.medium{grid-column:span 1}
-.profile-assign{border-top:1px solid var(--line);padding-top:19px;margin-top:20px}
-.profile-assign label{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--text)}
-.profile-assign input[type=checkbox]{width:auto}
-.profile-preview-label{margin:0}
-.profile-preview-label select{width:auto;max-width:220px;margin-top:6px}
-@media(max-width:1250px){.profile-studio{grid-template-columns:1fr}.profile-controls{max-height:none}}
-@media(max-width:780px){.profile-top{grid-template-columns:1fr}.profile-screen-header{font-size:11px}.profile-sample-tile{border-radius:5px;padding:7%}.profile-sample-tile .sample-icon{font-size:12px}.profile-sample-tile strong,.profile-sample-tile .sample-detail{font-size:8px}}
-
-.profile-apple-tv,.profile-weather{margin:23px 0 0;padding:18px;border:1px solid #315574;background:#091d31;border-radius:14px}
-.profile-apple-tv h2,.profile-weather h2{font-size:16px;margin:0 0 5px}
-.profile-slot{border:1px solid #315371;border-radius:12px;margin:13px 0;padding:12px;background:#0d2b45}
-.profile-slot>summary{cursor:pointer;font-weight:760;color:#e2f2ff;padding:4px 0 10px}
-.profile-slot-labels{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
-.profile-slot-badge{background:#195071;border:1px solid #2d789f;border-radius:100px;padding:3px 8px;font-size:11px}
-.profile-slot-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin:10px 0}
-.profile-slot-picks label{display:flex;align-items:center;gap:7px;font-size:12px;color:#d4e9fa;margin:5px 0}
-.profile-slot-picks input{width:auto;flex:0 0 auto}
-.profile-slot select{max-width:280px}
-.profile-slot .profile-slot-help{font-size:11px;color:#9db8d2}
-.profile-screen-grid .profile-tv-slot{grid-column:span 2;border:1px solid #ffffff22;border-radius:9px;background:#ffffff10;padding:5%;min-width:0;min-height:0;overflow:hidden}
-.profile-screen-grid .profile-tv-slot strong{font-size:clamp(9px,1.2vw,16px)}
-.profile-screen-grid .profile-tv-slot small{display:block;font-size:clamp(7px,.9vw,13px);opacity:.7}
-.profile-screen-grid .profile-tv-slot em{display:block;font-size:clamp(8px,1vw,14px);font-style:normal;margin-top:7%}
-
-.profile-preview-greeting{font-weight:750;font-size:.95em;margin-top:7px}
-.profile-preview-date{font-weight:500;font-size:.72em;align-self:flex-start;opacity:.78}
+.profile-sample-tile.small,.profile-sample-tile.medium{grid-column:span 1}
+.profile-screen-grid .profile-sample-bottom{grid-column:1/-1;border-radius:7px;border:1px solid #ffffff28;background:#ffffff12;color:inherit;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2%;overflow:hidden;font-size:clamp(7px,1.9cqw,14px);white-space:nowrap}
+.profile-sample-bottom strong,.profile-sample-bottom span{overflow:hidden;text-overflow:ellipsis}
+.profile-screen-grid.has-bottom-strip{grid-template-rows:repeat(2,minmax(0,1fr)) minmax(0,.36fr)}
+.profile-save-footer{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;display:flex;gap:10px;align-items:center}
+.profile-save-footer #profileSave{flex:1;padding:12px;background:#0876c9;border-color:#29b0f7}
+.profile-assign{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.profile-assign label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--text)}
+#profileLivePanel{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:12px;background:#07172a}
+#profileLiveFrame{display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0;border-radius:8px;background:#07111f}
 .profile-tv-modal{position:fixed;inset:0;background:#020811ed;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
-.profile-tv-modal[hidden]{display:none}
-.profile-tv-modal-top{color:#c5e6fc;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(100%,calc((100vh - 95px)*16/9));font-size:13px;letter-spacing:.07em}
+.profile-tv-modal-top{color:#c5e6fc;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(100%,calc((100vh - 95px)*16/9));font-size:13px}
 .profile-tv-fullscreen{width:min(100%,calc((100vh - 100px)*16/9));max-height:calc(100vh - 100px);margin:0;flex:0 1 auto}
-.profile-tv-fullscreen .profile-screen-header{font-size:clamp(15px,2.4vw,32px)}
-.profile-tv-fullscreen .profile-tv-slot strong{font-size:clamp(18px,2vw,30px)}
-.profile-tv-fullscreen .profile-tv-slot small{font-size:clamp(13px,1.2vw,19px)}
-.profile-tv-fullscreen .profile-tv-slot em{font-size:clamp(16px,1.9vw,28px)}
+.profile-tv-fullscreen .profile-card-value{font-size:clamp(18px,3.8cqw,52px)}
+.profile-tv-fullscreen .profile-card-label,.profile-tv-fullscreen .profile-card-detail{font-size:clamp(11px,2cqw,26px)}
 body.profile-preview-open{overflow:hidden}
-@media(max-width:700px){.profile-tv-modal-top{font-size:10px}.profile-preview-date{display:none}}
-.profile-browser-style{display:flex;align-items:center;gap:10px;color:var(--text);margin:2px 0 10px;font-size:14px}
-.profile-browser-style input{width:auto}
-
-.profile-save-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;border-top:1px solid #38516b;margin-top:22px;padding:20px 0 7px}
-.profile-save-footer strong{font-size:17px;color:#eff8ff}
-.profile-save-footer .subtle{margin:4px 0 0}
-.profile-save-footer #profileSave{font-size:15px;padding:13px 22px;white-space:nowrap;background:#0876c9;border-color:#29b0f7}
-#profileLivePanel{border:1px solid #345c7b;border-radius:13px;padding:13px;margin-top:12px;background:#07172a}
-#profileLivePanel[hidden],#profileDiagram[hidden],#profileAssignmentSection[hidden]{display:none!important}
-#profileLivePanel .row{margin-bottom:10px}
-#profileLiveFrame{display:block;width:100%;height:min(68vh,680px);border:1px solid #3a5875;border-radius:11px;background:#07111f}
-#profileDiagram{min-width:0}
-.profile-assign{margin-top:20px;border-top:1px solid #36516a}
-@media(max-width:780px){.profile-save-footer{flex-direction:column;align-items:stretch}.profile-save-footer #profileSave{width:100%}}
-
-.profile-screen-grid .profile-sample-bottom{
- grid-column:1/-1;grid-row:3;
- border-radius:9px;border:1px solid #ffffff28;
- background:#ffffff12;color:inherit;display:flex;align-items:center;
- justify-content:center;text-align:center;
- padding:9px;font-weight:700;font-size:clamp(8px,1vw,14px);
- overflow:hidden;
-}
-.profile-screen-grid.has-bottom-strip{
- grid-template-rows:repeat(2,minmax(0,1fr)) minmax(0,.32fr);
-}
+@media(max-width:1120px){.profile-studio{grid-template-columns:1fr}.profile-preview-card{position:static}}
+@media(max-width:600px){.profile-top{grid-template-columns:1fr}.profile-studio .card{padding:15px}.profile-preview-date{display:none}.profile-tv-modal-top{font-size:10px}.profile-bottom-options{grid-template-columns:1fr}}
 </style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
@@ -294,72 +277,60 @@ body.profile-preview-open{overflow:hidden}
 <section class="card full"><div id="devices"></div></section>
 </section>
 <section class="workspace" id="page-profiles" hidden>
-<div class="workspace-head"><div><h2>Dashboard Profile Studio</h2><p>Design reusable TV dashboards, preview their layout, then assign a profile to one or more displays.</p></div><span class="pill" id="profileDirty">No unsaved changes</span></div>
+<div class="workspace-head"><div><h2>Dashboard profiles</h2><p>Build a layout, preview it, then assign it to your displays.</p></div><span class="pill" id="profileDirty">New profile</span></div>
 <div class="profile-toolbar card full">
 <div class="profile-top">
-<div><label for="profileSelect">Saved profiles</label><select id="profileSelect" aria-label="Choose a dashboard profile"><option value="">Create a new profile</option></select></div>
+<div><label for="profileSelect">Saved profiles</label><select id="profileSelect" aria-label="Choose a dashboard profile"><option value="">New profile</option></select></div>
 <div class="actions"><button type="button" id="profileNew">＋ New</button><button type="button" id="profileDuplicate">Duplicate</button><button type="button" id="profileDelete" class="danger">Delete</button></div>
 </div>
 <div class="profile-top">
-<div><label for="profileName">Profile name</label><input id="profileName" maxlength="60" placeholder="Living Room · Sports" required></div>
-<div><label for="profileDesc">Description (optional)</label><input id="profileDesc" maxlength="240" placeholder="Four large cards for the main TV"></div>
+<div><label for="profileName">Profile name</label><input id="profileName" maxlength="60" placeholder="Living Room" required></div>
+<div><label for="profileDesc">Description (optional)</label><input id="profileDesc" maxlength="240" placeholder="Main TV"></div>
 </div>
-<div class="actions"><button type="button" id="profileCopyCurrent">Start from selected dashboard</button></div><p class="subtle">Step 1: Design and preview. You can save the finished profile below the preview.</p>
+<details class="profile-extra"><summary>Import existing settings</summary><button type="button" id="profileCopyCurrent">Copy selected dashboard settings</button></details>
 </div>
 <div class="profile-studio">
 <section class="card profile-controls">
-<h2>Build your dashboard</h2>
-<p class="subtle">These checkboxes control the <strong>standard web dashboard</strong>. The <strong>Apple TV · Four-card layout</strong> controls which widgets show on a paired TV browser when Apple TV-style mode is enabled. You can preview either layout before assigning it.</p>
-<div class="profile-presets"><label for="profilePreset">Starter layout</label><select id="profilePreset">
+<h2>Layout &amp; cards</h2>
+<label for="profileLayoutMode">Browser layout</label><select id="profileLayoutMode"><option value="tv">Four cards + optional bottom strip</option><option value="desktop">Classic web dashboard</option></select>
+<label for="profilePreset">Quick layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
 <option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
-<option value="sports">Sports night · Sports, Clock, Weather, Calendar</option>
+<option value="sports">Sports · Sports, Clock, Weather, Calendar</option>
 <option value="photos">Family · Photos, Calendar, Clock, Weather</option>
 <option value="minimal">Minimal · Clock, Weather</option>
-</select></div>
-<div id="profileWidgetEditor"></div>
-<div class="profile-apple-tv">
-<label class="profile-browser-style"><input type="checkbox" id="profileBrowserTV"> <strong>Use Apple TV-style layout on browser TVs</strong></label>
-<p class="subtle">When assigned to a paired Samsung TV or other browser display, use this profile's same four cards, rotation and colors. The normal desktop layout is unchanged.</p>
-<div class="row"><h2>Apple TV · Four-card layout</h2><span class="pill">Native tvOS</span></div>
-<p class="subtle">Choose exactly what can appear in each Apple TV card. A card can rotate through multiple widgets independently.</p>
-<div id="profileTVSlots"></div>
-<div class="profile-weather">
- <h2>Browser TV · Fifth bottom strip</h2>
- <p class="subtle">Optional compact full-width card below the four main cards. Ideal for stocks and facts. Website/browser only; native Apple TV unchanged.</p>
- <label class="check"><input id="profileBottomStripEnabled" type="checkbox"> Show fifth bottom strip</label>
- <label for="profileBottomStripMode">Content</label>
- <select id="profileBottomStripMode"><option value="stocks">Stocks</option><option value="facts">Random facts</option><option value="both">Alternate stocks and facts</option></select>
- <label for="profileBottomStripSeconds">Rotate every</label>
- <select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select>
-</div>
-</div>
-<div class="profile-weather">
-<h2>Apple TV weather rotation</h2>
-<p class="subtle">Today shows current conditions and detailed highs/lows; weekly shows the seven-day forecast. Choose how often the weather card switches views.</p>
-<label for="profileWeatherRotation">Weather forecast view</label>
-<select id="profileWeatherRotation">
-<option value="0">7-day only · No rotation</option>
-<option value="10">Alternate today / 7-day every 10 seconds</option>
-<option value="20">Alternate today / 7-day every 20 seconds</option>
-<option value="30">Alternate today / 7-day every 30 seconds</option>
-<option value="60">Alternate today / 7-day every 60 seconds</option>
 </select>
+<div class="profile-section" id="profileClassicWidgets" hidden><h3>Classic web widgets</h3><div id="profileWidgetEditor"></div></div>
+<div class="profile-section" id="profileFourCards">
+<h3 id="profileCardEditorTitle">Choose a card to edit</h3>
+<div id="profileTVSlots"></div>
 </div>
-<div class="tv-color-row"><label>Background color <input type="color" id="profileBg" value="#07111f"></label><label>Text color <input type="color" id="profileText" value="#edf6ff"></label></div>
-<p class="subtle">These colors are part of the profile; TV-specific color overrides still take precedence.</p>
+<div class="profile-section" id="profileStripSection">
+<div class="row"><h3>Full-width bottom card</h3><label class="check"><input id="profileBottomStripEnabled" type="checkbox"> Show</label></div>
+<div id="profileStripOptions" class="profile-bottom-options">
+<div><label for="profileBottomStripMode">Content</label><select id="profileBottomStripMode"><option value="stocks">Stocks</option><option value="facts">Random facts</option><option value="both">Stocks + facts</option></select></div>
+<div><label for="profileBottomStripSeconds">Rotate every</label><select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
+</div>
+<p class="subtle">Browser displays only. Apple TV uses the four main cards.</p>
+</div>
+<details class="profile-extra"><summary>Appearance &amp; weather</summary>
+<div class="tv-color-row"><label>Background <input type="color" id="profileBg" value="#07111f"></label><label>Text <input type="color" id="profileText" value="#edf6ff"></label></div>
+<label for="profileWeatherRotation">Weather view rotation</label>
+<select id="profileWeatherRotation"><option value="0">7-day only</option><option value="10">Every 10 seconds</option><option value="20">Every 20 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option></select>
+<p class="subtle">Display-specific color overrides take precedence.</p>
+</details>
 </section>
 <section class="card profile-preview-card">
-<div class="row"><div><h2>Live layout preview</h2><p class="subtle">Sample layout below. Use <strong>Open live browser preview</strong> to see the actual widgets and data in a separate browser tab. The current Open Dashboard link shows your shared master, not this profile.</p></div><label class="profile-preview-label" for="profilePreviewMode">Display <select id="profilePreviewMode"><option value="tv">Apple TV · 1920 × 1080</option><option value="desktop">Web dashboard</option></select></label><button type="button" id="profilePreviewFull">⛶ Full-screen layout</button><button type="button" id="profileLiveInline" class="primary">▶ Preview with live data</button><button type="button" id="profileOpenLive">↗ Open preview in new tab</button></div>
-<p id="profilePreviewStatus" class="subtle" aria-live="polite">Layout preview follows your profile settings.</p><div id="profileLivePanel" hidden><div class="row"><strong>Live browser preview · your current draft</strong><button id="profileCloseLive" type="button">Back to layout diagram</button></div><iframe id="profileLiveFrame" title="Live dashboard draft preview" loading="lazy" referrerpolicy="same-origin"></iframe></div><div id="profileDiagram">
-<div class="profile-screen" id="profileScreen"><div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><small>HOME COMMAND CENTER</small><div class="profile-preview-greeting">Good evening, Andrew</div></div><div class="profile-preview-date">Sunday, December 13</div></div><div class="profile-screen-grid" id="profileScreenGrid"></div></div>
-<p class="subtle">Layout diagram uses sample content; use <strong>Preview with live data</strong> for actual dashboard information before saving. Appearance may differ slightly by screen size.</p></div>
-<div class="profile-save-footer" id="profileSaveFooter">
- <div><strong>Ready to use this dashboard?</strong><p class="subtle">Step 2: Save the profile. Your draft preview does not change a connected TV.</p></div>
- <button type="button" id="profileSave" class="primary">Save dashboard profile</button>
+<div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Sample layout</span></div>
+<div id="profileDiagram">
+<div class="profile-screen" id="profileScreen"><div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><div class="profile-preview-greeting"></div></div><div class="profile-preview-date"></div></div><div class="profile-screen-grid" id="profileScreenGrid"></div></div>
+<p class="subtle" id="profilePreviewHint">Select a card to edit it. Sample data only.</p>
 </div>
+<div id="profileLivePanel" hidden><div class="row"><strong>Live draft</strong><button id="profileCloseLive" type="button">Back to layout</button></div><iframe id="profileLiveFrame" title="Live dashboard draft preview" loading="lazy" referrerpolicy="same-origin"></iframe></div>
+<div class="profile-preview-actions"><button type="button" id="profileLiveInline">▶ Live data</button><button type="button" id="profilePreviewFull">⛶ Full screen</button><button type="button" id="profileOpenLive">↗ New tab</button></div>
+<div class="profile-save-footer" id="profileSaveFooter"><button type="button" id="profileSave" class="primary">Save dashboard profile</button></div>
 <div class="profile-assign" id="profileAssignmentSection" hidden>
-<h2>Assign this profile to displays</h2><p class="subtle">Choose TVs, then assign the saved profile. Each TV updates on its next sync. Assigning replaces that TV’s existing custom layout and removes its device-only color overrides.</p>
+<h2>Assign to displays</h2><p class="subtle">Select TVs to apply this saved profile. This replaces their custom layouts and color overrides.</p>
 <div id="profileDeviceChoices"></div>
 <div class="actions"><button type="button" id="profileAssign" class="primary">Assign to selected TVs</button><button type="button" id="profileOpenDisplays">Manage displays</button></div>
 </div>
@@ -382,10 +353,10 @@ body.profile-preview-open{overflow:hidden}
 </section>
 </div></div></section>
 <div id="profileTVModal" class="profile-tv-modal" hidden role="dialog" aria-modal="true" aria-label="Apple TV dashboard preview">
- <div class="profile-tv-modal-top"><span>APPLE TV PREVIEW · 1920 × 1080 · SAMPLE DATA</span><button type="button" id="profileClosePreview">Close preview ✕</button></div>
+ <div class="profile-tv-modal-top"><span>DASHBOARD PREVIEW · SAMPLE DATA</span><button type="button" id="profileClosePreview">Close preview ✕</button></div>
  <div class="profile-screen profile-tv-fullscreen" id="profileFullScreen">
- <div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><small>HOME COMMAND CENTER</small><div class="profile-preview-greeting">Good evening, Andrew</div></div><div class="profile-preview-date">Sunday, December 13</div></div>
+ <div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><div class="profile-preview-greeting"></div></div><div class="profile-preview-date"></div></div>
  <div class="profile-screen-grid" id="profileFullGrid"></div>
  </div>
 </div>
-</main><script src="/admin.js?v=multiuser1"></script></body></html>
+</main><script src="/admin.js?v=profilebuilder2"></script></body></html>
