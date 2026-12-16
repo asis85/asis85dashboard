@@ -75,8 +75,8 @@ function landscape(bounds){
   assert.deepEqual(errors,[]);console.log('Web dashboard: 1920×1080, 1280×720, 1024×768, mobile and stock/fact rotation passed.');
   await page.close();
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
-  await admin.goto(base+'/admin#settings/widgets');await admin.locator('#masterTVSlots details').first().waitFor();
-  assert.equal(await admin.locator('#masterTVSlots details').count(),4);
+  await admin.goto(base+'/admin#settings/widgets');await admin.locator('#masterTVSlots [data-select-slot]').first().waitFor();
+  assert.equal(await admin.locator('#masterTVSlots [data-select-slot]').count(),4);
   await admin.locator('#editor [data-bottom-field="bottomStripHeight"]').selectOption('18');
   await admin.locator('#saveSettings').click();await admin.waitForFunction(()=>document.getElementById('pendingState').textContent==='All changes saved');
   assert.equal(savedSettings.bottomStripHeight,18);assert.equal(savedSettings.tvSlots.length,4);assert.equal(savedSettings.bottomStripEnabled,true);

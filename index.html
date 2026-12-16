@@ -630,7 +630,7 @@ body.browser-apple-tv.remote-night-clock main{display:grid!important;place-items
  var legacy=/Tizen|SMART-TV|SamsungBrowser|Samsung\s*TV|HbbTV/i.test(navigator.userAgent||'');
  try{
   // Feature detection is a string so old Samsung engines can parse the loader.
-  if(!legacy)legacy=!(new Function('return ({a:{b:1}}?.a?.b ?? 0')()===1&&
+  if(!legacy)legacy=!(new Function('return ({a:{b:1}}?.a?.b ?? 0)')()===1&&
    typeof Object.hasOwn==='function'&&typeof Array.prototype.at==='function'&&
    typeof String.prototype.replaceAll==='function'&&typeof AbortController!=='undefined');
  }catch(e){legacy=true}

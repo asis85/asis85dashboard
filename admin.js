@@ -7,6 +7,8 @@ let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(locat
 let dashboardTarget='all',selectedUsesMaster=true;
 let activePage='overview';
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
+let profileSelectedSlot=0,masterSelectedSlot=0;
+const profilePositions=DashboardLayout.positions;
 let draftPreviewTimer=0,draftPreviewSequence=0;
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
@@ -235,7 +237,7 @@ async function loadSettings(){
   if(!config.tileSizes||typeof config.tileSizes!=='object')config.tileSizes={};
   if(config.tileSizes.NFL&&!config.tileSizes.Sports)config.tileSizes.Sports=config.tileSizes.NFL;
   delete config.tileSizes.NFL;
-  normalizeFiveBoxConfig(config);
+  normalizeFiveBoxConfig(config);masterSelectedSlot=0;
   $('revision').textContent=initialized?
    (dashboardTarget==='all'?'Master dashboard':selectedUsesMaster?'Following master':'Custom TV layout')+
    ' · last saved '+(doc.updatedAt?new Date(doc.updatedAt).toLocaleString():'Not yet')+
@@ -365,7 +367,7 @@ function renderEditor(){
    pickField('format','Clock format',String(config.format||'12'),[['12','12-hour'],['24','24-hour']])+
    '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
  }else if(activeTab==='widgets'){
-  p.innerHTML='<p>Choose widgets for each of the four main boxes. The fifth box always spans the full dashboard and can show stocks, facts or both.</p><div id="masterTVSlots">'+slotEditorHTML(config.tvSlots)+'</div>'+bottomEditorHTML(config);
+  p.innerHTML='<p>Choose widgets for each of the four main boxes. The fifth box always spans the full dashboard and can show stocks, facts or both.</p><div id="masterTVSlots">'+slotEditorHTML(config.tvSlots,masterSelectedSlot)+'</div>'+bottomEditorHTML(config);
  }else if(activeTab==='experience'){
   p.innerHTML='<p>All three Smart Experience features are optional and share settings across paired TVs. Your existing widget layout and photo rotation are preserved.</p>'+
   '<label class="check"><input type="checkbox" data-bool="experienceBackground" '+(config.experienceBackground?'checked':'')+'> Living backgrounds · time and weather-aware colors</label>'+
@@ -460,6 +462,8 @@ $('editor').onclick=async e=>{
  const unavailable=e.target.closest('[data-calendar-unconfigured]');
  if(unavailable){e.preventDefault();message('A system administrator must configure this provider before signing in.');return}
  if(e.target.id==='adminGeoLookup'){searchWeatherLocations();return}
+ const slotButton=e.target.closest('[data-select-slot]');
+ if(slotButton&&$('masterTVSlots')){masterSelectedSlot=Number(slotButton.dataset.selectSlot);$('masterTVSlots').innerHTML=slotEditorHTML(config.tvSlots,masterSelectedSlot);$('masterTVSlots').querySelector('[data-select-slot="'+masterSelectedSlot+'"]')?.focus()}
 
 };
 $('reloadSettings').onclick=async()=>{
@@ -569,11 +573,19 @@ function renderProfileStudio(){
  $('profileDuplicate').disabled=!activeProfileId;
  renderTVSlots();
  $('profileOpenLive').disabled=false;
- $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
- $('profileBottomEditor').innerHTML=bottomEditorHTML(profileDraft.settings);
+ setProfileSelect('profileWeatherRotation',profileDraft.settings.weatherRotateInterval??'20');
+ $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
+ setProfileSelect('profileBottomStripSeconds',profileDraft.settings.bottomStripSeconds||30);
+ $('profileBottomStripHeight').value=String(profileDraft.settings.bottomStripHeight);
  renderProfilePreview();
  renderProfileDevices();
  updateProfileDirty();
+}
+function setProfileSelect(id,value){
+ const select=$(id),v=String(value);
+ for(const option of [...select.options])if(option.dataset.custom)option.remove();
+ if(![...select.options].some(o=>o.value===v)){const option=document.createElement('option');option.value=v;option.textContent=v+' seconds';option.dataset.custom='true';select.append(option)}
+ select.value=v;
 }
 function updateProfileDirty(){
  const isSaved=Boolean(activeProfileId&&!profileChanged&&profileDraft?.revision>0);
@@ -582,8 +594,8 @@ function updateProfileDirty(){
  $('profileAssignmentSection').hidden=!isSaved;
  $('profileAssign').disabled=!isSaved;
  $('profileOpenLive').disabled=!profileDraft;
- $('profileLiveInline').disabled=!profileDraft;
- $('profileSave').textContent=isSaved?'Save changes':'Save dashboard profile';
+ $('profileLiveInline').disabled=!profileDraft||!$('profileLivePanel').hidden;
+ $('profileSave').textContent=activeProfileId?'Save changes':'Save dashboard profile';
 }
 function markProfileChanged(){
  profileChanged=true;
@@ -594,16 +606,20 @@ function markProfileChanged(){
   draftPreviewTimer=setTimeout(()=>refreshLiveDraftPreview(),850);
  }
 }
-function slotEditorHTML(slots,openIndexes=[0]){
- return slots.map((slot,i)=>
- '<details class="profile-slot" '+(openIndexes.includes(i)?'open':'')+' data-profile-slot="'+i+'">'+
- '<summary>'+esc(DashboardLayout.positions[i])+' · '+esc(slot.widgets.join(' / ')||'Empty')+'</summary>'+
+function slotEditorHTML(slots,index=0){
+ const slot=slots[index];
+ const map='<div class="profile-slot-map">'+slots.map((item,i)=>
+  '<button type="button" class="profile-slot-choice" data-select-slot="'+i+'" aria-pressed="'+(i===index)+'"><span>'+profilePositions[i]+'</span><strong>'+esc(item.widgets.join(' · ')||'Empty')+'</strong></button>'
+ ).join('')+'</div>';
+ return map+'<div class="profile-slot-editor" data-profile-slot="'+index+'">'+
+ '<h3>'+profilePositions[index]+'</h3>'+
  '<div class="profile-slot-picks">'+names.map(n=>
  '<label><input type="checkbox" data-tv-widget="'+esc(n)+'" '+(slot.widgets.includes(n)?'checked':'')+'>'+esc(n)+'</label>').join('')+
- '</div><label>Rotate every</label><select data-tv-rotate aria-label="Rotation for '+esc(DashboardLayout.positions[i])+'">'+
- rotationOptions(slot.seconds,true)+
- '</select><p class="profile-slot-help">Widgets rotate in selection order. Select a single widget to keep it fixed.</p></details>'
- ).join('');
+ '</div><p class="profile-slot-order">'+esc(slot.widgets.length?slot.widgets.join(' → '):'No widgets selected')+'</p>'+
+ '<label>Rotate every</label><select data-tv-rotate aria-label="Rotation interval for '+profilePositions[index]+'">'+rotationOptions(slot.seconds,true)+'</select></div>';
+}
+function renderTVSlots(){
+ if(profileDraft)$('profileTVSlots').innerHTML=slotEditorHTML(profileDraft.settings.tvSlots,profileSelectedSlot);
 }
 function rotationOptions(current,allowFixed=false){
  const values=[...(allowFixed?[0]:[]),10,15,20,30,60,120,300];
@@ -611,7 +627,7 @@ function rotationOptions(current,allowFixed=false){
  return values.sort((a,b)=>a-b).map(v=>'<option value="'+v+'" '+(current===v?'selected':'')+'>'+ (v===0?'Do not rotate':v<60?v+' seconds':v/60+' minute'+(v===60?'':'s'))+'</option>').join('');
 }
 function bottomEditorHTML(settings){
- return '<div class="profile-weather"><h2>Full-width bottom box</h2><p class="subtle">Choose market prices, random facts, or alternate between them.</p>'+
+ return '<div class="profile-section"><h2>Full-width bottom box</h2><p class="subtle">Choose market prices, random facts, or alternate between them.</p>'+
  '<label>Content</label><select data-bottom-field="bottomStripMode" aria-label="Bottom box content">'+
  [['stocks','Stocks'],['facts','Random facts'],['both','Alternate stocks and facts']].map(([v,label])=>'<option value="'+v+'" '+(settings.bottomStripMode===v?'selected':'')+'>'+label+'</option>').join('')+
  '</select><label>Rotate every</label><select data-bottom-field="bottomStripSeconds" aria-label="Bottom box rotation">'+rotationOptions(settings.bottomStripSeconds)+'</select>'+
@@ -620,57 +636,75 @@ function bottomEditorHTML(settings){
 }
 function applySlotChange(target,settings,holder){
  const node=target.closest('[data-profile-slot]');if(!node||!holder)return false;
- const slot=settings.tvSlots[Number(node.dataset.profileSlot)];
- if(target.dataset.tvWidget){
-  const widget=target.dataset.tvWidget;
+ const index=Number(node.dataset.profileSlot),slot=settings.tvSlots[index],widget=target.dataset.tvWidget;
+ if(widget){
   slot.widgets=slot.widgets.filter(w=>w!==widget);
   if(target.checked)slot.widgets.push(widget);
   if(slot.widgets.length>1&&!slot.seconds)slot.seconds=30;
  }else if(target.matches('[data-tv-rotate]'))slot.seconds=Number(target.value);
  else return false;
- const open=[...holder.querySelectorAll('details[open]')].map(n=>Number(n.dataset.profileSlot));
- holder.innerHTML=slotEditorHTML(settings.tvSlots,open);
- return true;
+ holder.innerHTML=slotEditorHTML(settings.tvSlots,index);
+ const replacement=widget?[...holder.querySelectorAll('[data-tv-widget]')].find(input=>input.dataset.tvWidget===widget):holder.querySelector('[data-tv-rotate]');
+ replacement?.focus();return true;
 }
 function applyBottomChange(target,settings){
  const field=target.dataset.bottomField;if(!field)return false;
  settings[field]=field==='bottomStripMode'?target.value:Number(target.value);return true;
 }
-function renderTVSlots(){
- if(profileDraft)$('profileTVSlots').innerHTML=slotEditorHTML(profileDraft.settings.tvSlots);
+function selectProfileSlot(index,focus=false){
+ if(!profileDraft||!Number.isInteger(index)||index<0||index>3)return;
+ profileSelectedSlot=index;renderTVSlots();renderProfilePreview();
+ if(focus)$('profileTVSlots').querySelector('[data-select-slot="'+index+'"]')?.focus();
 }
+$('profileTVSlots').onclick=e=>{
+ const button=e.target.closest('[data-select-slot]');if(button)selectProfileSlot(Number(button.dataset.selectSlot),true);
+};
 $('profileTVSlots').onchange=e=>{
  if(profileDraft&&applySlotChange(e.target,profileDraft.settings,$('profileTVSlots')))markProfileChanged();
 };
-$('profileBottomEditor').onchange=e=>{
- if(profileDraft&&applyBottomChange(e.target,profileDraft.settings))markProfileChanged();
+$('profileScreenGrid').onclick=e=>{
+ const card=e.target.closest('[data-preview-slot]');
+ if(card)selectProfileSlot(Number(card.dataset.previewSlot),true);
 };
+for(const [id,field] of [['profileBottomStripMode','bottomStripMode'],['profileBottomStripSeconds','bottomStripSeconds'],['profileBottomStripHeight','bottomStripHeight']]){
+ $(id).onchange=e=>{
+  if(!profileDraft)return;
+  profileDraft.settings[field]=field==='bottomStripMode'?e.target.value:Number(e.target.value);
+  markProfileChanged();
+ };
+}
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
  markProfileChanged();
 };
-function renderFiveBoxPreview(screen,grid){
+function renderProfileScreen(screen,grid,interactive=false){
  const settings=profileDraft.settings;
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
- const selected=DashboardLayout.choose(settings,[0,0,0,0]),slots=DashboardLayout.slots(settings);
- grid.innerHTML=selected.map((name,i)=>{
-  const widget=name||'Empty card';
-  const [icon,title,detail]=profileSample(widget);
-  const label=slots[i].widgets.length>1?'Rotates: '+slots[i].widgets.join(' → '):DashboardLayout.positions[i];
-  return '<div class="profile-tv-slot"><strong>'+esc(widget.toUpperCase())+'</strong><small>'+esc(label)+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
- }).join('')+'<div class="profile-sample-bottom">'+esc(settings.bottomStripMode==='both'?'Stocks / Random Facts':settings.bottomStripMode==='facts'?'Random Facts':'Market Watch · Stocks')+'</div>';
+ const now=new Date(),hour=now.getHours();
+ screen.querySelector('.profile-preview-greeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+(settings.name?', '+settings.name:'');
+ screen.querySelector('.profile-preview-date').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
  grid.classList.add('has-bottom-strip');
+ const slots=DashboardLayout.slots(settings),selected=DashboardLayout.choose(settings,[0,0,0,0]);
+ grid.innerHTML=slots.map((slot,i)=>{
+   const widget=selected[i],sample=profileSample(widget||'Empty card');
+   const tag=interactive?'button':'div';
+   const detail=slot.widgets.length>1?'Rotates: '+slot.widgets.join(' · '):widget?sample[2]:'Choose a widget';
+   return '<'+tag+' class="profile-tv-slot'+(interactive&&i===profileSelectedSlot?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="'+i+'" aria-label="Edit '+profilePositions[i]+'"':'')+'>'+
+    '<span class="profile-card-label">'+esc(widget||profilePositions[i])+'</span><strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
+    '<span class="profile-card-detail">'+esc(detail)+'</span></'+tag+'>';
+  }).join('')+'<div class="profile-sample-bottom"><strong>'+esc(settings.bottomStripMode==='both'?'Stocks + facts':settings.bottomStripMode==='facts'?'Random facts':'Stocks')+'</strong><span>'+esc(settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':'AAPL · MSFT · NVDA')+'</span></div>';
  grid.style.gridTemplateRows='repeat(2,minmax(0,1fr)) minmax(0,'+(2*settings.bottomStripHeight/(100-settings.bottomStripHeight))+'fr)';
 }
 function renderProfilePreview(){
  if(!profileDraft)return;
- $('profilePreviewStatus').textContent='Four rotating main boxes · full-width bottom box';
- renderFiveBoxPreview($('profileScreen'),$('profileScreenGrid'));
+ $('profilePreviewStatus').textContent=!$('profileLivePanel').hidden?'Live draft':'4 cards + bottom box';
+ $('profilePreviewHint').textContent='Select a card to edit it. Sample data only.';
+ renderProfileScreen($('profileScreen'),$('profileScreenGrid'),true);
 }
 function renderTVFullscreen(){
- if(profileDraft)renderFiveBoxPreview($('profileFullScreen'),$('profileFullGrid'));
+ if(profileDraft)renderProfileScreen($('profileFullScreen'),$('profileFullGrid'));
 }
 function closeTVFullscreen(){
  $('profileTVModal').hidden=true;
@@ -689,14 +723,14 @@ async function refreshLiveDraftPreview(){
   const url=await createDraftPreview();
   if(current!==draftPreviewSequence||$('profileLivePanel').hidden)return;
   $('profileLiveFrame').src=url;
-  $('profilePreviewStatus').textContent='Live data preview · Current draft · Nothing has been saved or assigned';
+  $('profilePreviewStatus').textContent='Live draft · Not applied';
  }catch(error){
   if(current===draftPreviewSequence)message('Live draft preview failed: '+error.message);
  }
 }
 $('profileLiveInline').onclick=()=>{
  $('profileDiagram').hidden=true;
- $('profileLivePanel').hidden=false;
+ $('profileLivePanel').hidden=false;updateProfileDirty();
  refreshLiveDraftPreview();
 };
 $('profileCloseLive').onclick=()=>{
@@ -704,7 +738,7 @@ $('profileCloseLive').onclick=()=>{
  $('profileLivePanel').hidden=true;
  $('profileDiagram').hidden=false;
  $('profileLiveFrame').removeAttribute('src');
- renderProfilePreview();
+ updateProfileDirty();renderProfilePreview();
 };
 $('profileOpenLive').onclick=async()=>{
  if(!profileDraft)return;
@@ -749,7 +783,7 @@ function selectProfile(id){
   name:profile.name,description:profile.description,settings:cloneProfileConfig(profile.settings),
   appearance:{...profile.appearance},revision:profile.revision
  }:emptyProfileDraft();
- profileChanged=false;
+ profileChanged=false;profileSelectedSlot=0;
  if(!$('profileLivePanel').hidden){
   clearTimeout(draftPreviewTimer);draftPreviewSequence++;
   $('profileLivePanel').hidden=true;$('profileDiagram').hidden=false;
@@ -769,7 +803,7 @@ $('profileCopyCurrent').onclick=()=>{
  if(!profileDraft||!config)return;
  if(!confirm('Replace the widget and content settings in this draft with the currently selected dashboard settings?'))return;
  profileDraft.settings=cloneProfileConfig(config);
- renderProfileStudio();markProfileChanged();
+ profileSelectedSlot=0;renderProfileStudio();markProfileChanged();
 };
 $('profileName').oninput=e=>{profileDraft.name=e.target.value;markProfileChanged()};
 $('profileDesc').oninput=e=>{profileDraft.description=e.target.value;markProfileChanged()};
@@ -787,7 +821,7 @@ $('profilePreset').onchange=e=>{
  settings.widgets=[...chosen,...names.filter(x=>!chosen.includes(x))];
  settings.hidden=names.filter(x=>!chosen.includes(x));
  settings.tvSlots=DashboardLayout.positions.map((_,id)=>({id,widgets:chosen[id]?[chosen[id]]:[],seconds:0}));
- renderTVSlots();markProfileChanged();
+ profileSelectedSlot=0;renderTVSlots();markProfileChanged();
  e.target.value='';
 };
 $('profileSave').onclick=async()=>{
@@ -831,7 +865,7 @@ $('profileOpenDisplays').onclick=()=>navigate('displays');
 
 const sectionInfo={
  general:['General','Set the greeting name, dashboard theme and clock display.'],
- widgets:['Widgets & layout','Choose widgets and rotation for the four main boxes and configure the full-width bottom box.'],
+ widgets:['Widgets & layout','Choose which cards appear, their order and how much space each gets.'],
  experience:['Smart Experience','Configure ambient backgrounds, Game Day, and daily briefings.'],
  sports:['Live Sports','NFL, MLB, automatic seasons and rotation settings.'],
  weather:['Weather','Change forecast location, temperature units, and rotation.'],

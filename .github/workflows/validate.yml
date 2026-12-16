@@ -18,8 +18,8 @@ jobs:
       - name: Check calendar server syntax
         run: node --check calendar-server/server.js
       - name: Install calendar dependencies
-        run: npm install --prefix calendar-server --omit=dev --no-audit --no-fund
-      - name: Test authentication, migration and tenant isolation
+        run: npm install --prefix calendar-server --no-audit --no-fund
+      - name: Test authentication, migration, tenant isolation and profile builder
         run: npm test --prefix calendar-server
       - name: Install browser test dependencies
         run: npm install --no-save --no-package-lock playwright@1.51.1 && npx playwright install --with-deps chromium

@@ -15,5 +15,8 @@
     "express": "4.21.2",
     "fast-xml-parser": "5.12.1",
     "ical.js": "2.2.1"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
   }
 }
