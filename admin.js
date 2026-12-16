@@ -23,7 +23,7 @@ async function boot(){
   if(!status.authenticated){loginView(true);message('Sign in to manage connected displays.');return}
   loginView(false);await Promise.all([loadDevices(),loadSettings(),loadProfiles()]);
   const initial=location.hash.replace(/^#\/?/,'');
-  const validSettings=['widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
+  const validSettings=['general','widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
   if(['displays','pair','overview','profiles'].includes(initial))navigate(initial,null,false);
   else if(initial.startsWith('settings/')&&validSettings.includes(initial.slice(9)))navigate('settings',initial.slice(9),false);
   else if(new URLSearchParams(location.search).get('calendar')==='connected')navigate('settings','calendars',false);
@@ -326,6 +326,12 @@ function renderEditor(){
  const p=$('editor');
  if(activeTab==='calendars'){
   p.innerHTML=calendarAdminHTML();
+ }else if(activeTab==='general'){
+  p.innerHTML='<p>Personalize this dashboard destination. These settings change the greeting and the dashboard appearance after you save.</p>'+
+   rowField('name','Display greeting name',config.name||'')+
+   pickField('theme','Dashboard theme',String(config.theme||'dark'),[['dark','Dark'],['light','Light'],['auto','Follow viewer device']])+
+   pickField('format','Clock format',String(config.format||'12'),[['12','12-hour'],['24','24-hour']])+
+   '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
  }else if(activeTab==='widgets'){
   p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
   config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
@@ -867,6 +873,7 @@ $('profileAssign').onclick=async()=>{
 $('profileOpenDisplays').onclick=()=>navigate('displays');
 
 const sectionInfo={
+ general:['General','Set the greeting name, dashboard theme and clock display.'],
  widgets:['Widgets & layout','Choose which cards appear, their order and how much space each gets.'],
  experience:['Smart Experience','Configure ambient backgrounds, Game Day, and daily briefings.'],
  sports:['Live Sports','NFL, MLB, automatic seasons and rotation settings.'],
