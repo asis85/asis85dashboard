@@ -482,6 +482,9 @@ function cloneProfileConfig(source){
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
  initial.tvSlots=normalizedTVSlots(initial.tvSlots);
  initial.tvBrowserStyle=initial.tvBrowserStyle===true;
+ initial.bottomStripEnabled=initial.bottomStripEnabled===true;
+ initial.bottomStripMode=['stocks','facts','both'].includes(initial.bottomStripMode)?initial.bottomStripMode:'stocks';
+ initial.bottomStripSeconds=[15,30,60,120,300].includes(Number(initial.bottomStripSeconds))?Number(initial.bottomStripSeconds):30;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
  return initial;
 }
@@ -507,6 +510,9 @@ function emptyProfileDraft(){
  base.tileSizes={...base.tileSizes,Clock:'medium',Weather:'medium',Calendar:'large',Photos:'large'};
  base.tvSlots=defaultTVSlots();
  base.tvBrowserStyle=false;
+ base.bottomStripEnabled=false;
+ base.bottomStripMode='stocks';
+ base.bottomStripSeconds=30;
  base.weatherRotateInterval='20';
  return {name:'',description:'',settings:base,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:0};
 }
@@ -555,6 +561,9 @@ function renderProfileStudio(){
  $('profileBrowserTV').checked=profileDraft.settings.tvBrowserStyle===true;
  $('profilePreviewMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
  $('profileWeatherRotation').value=String(profileDraft.settings.weatherRotateInterval??'20');
+ $('profileBottomStripEnabled').checked=profileDraft.settings.bottomStripEnabled===true;
+ $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
+ $('profileBottomStripSeconds').value=String(profileDraft.settings.bottomStripSeconds||30);
  renderProfilePreview();
  renderProfileDevices();
  updateProfileDirty();
@@ -626,6 +635,13 @@ $('profileBrowserTV').onchange=e=>{
  $('profilePreviewMode').value=e.target.checked?'tv':'desktop';
  markProfileChanged();
 };
+for(const [id,field] of [['profileBottomStripEnabled','bottomStripEnabled'],['profileBottomStripMode','bottomStripMode'],['profileBottomStripSeconds','bottomStripSeconds']]){
+ $(id).onchange=e=>{
+  if(!profileDraft)return;
+  profileDraft.settings[field]=field==='bottomStripEnabled'?e.target.checked:field==='bottomStripSeconds'?Number(e.target.value):e.target.value;
+  markProfileChanged();
+ };
+}
 $('profileWeatherRotation').onchange=e=>{
  if(!profileDraft)return;
  profileDraft.settings.weatherRotateInterval=e.target.value;
@@ -650,11 +666,13 @@ function renderProfilePreview(){
    const [icon,title,detail]=profileSample(widget);
    return '<div class="profile-tv-slot"><strong>CARD '+(i+1)+'</strong><small>'+esc(slot.widgets.join(' · ')||'No widgets')+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
   });
-  grid.innerHTML=labels.join('');
-  grid.style.gridTemplateRows='repeat(2,minmax(0,1fr))';
+  grid.innerHTML=labels.join('')+(settings.bottomStripEnabled?'<div class="profile-sample-bottom">BOTTOM STRIP · '+esc(settings.bottomStripMode==='both'?'Stocks + Facts':settings.bottomStripMode==='facts'?'Random Facts':'Stocks')+'</div>':'');
+  grid.classList.toggle('has-bottom-strip',Boolean(settings.bottomStripEnabled));
+  grid.style.gridTemplateRows=settings.bottomStripEnabled?'repeat(2,minmax(0,1fr)) minmax(0,.32fr)':'repeat(2,minmax(0,1fr))';
   return;
  }
  const visible=settings.widgets.filter(w=>!settings.hidden.includes(w));
+ grid.classList.remove('has-bottom-strip');
  grid.innerHTML=visible.length?visible.map(widget=>{
   const [icon,title,detail]=profileSample(widget);
   const size=settings.tileSizes[widget]==='large'?'wide':settings.tileSizes[widget]==='small'?'small':'medium';
@@ -689,8 +707,8 @@ function renderTVFullscreen(){
   const label=slot.widgets.length>1?'Rotates: '+slot.widgets.join(' → '):widget;
   return '<div class="profile-tv-slot"><strong>'+esc(widget==='Empty card'?'CARD '+(i+1):widget.toUpperCase())+'</strong>'+
    '<small>'+esc(label)+'</small><em>'+esc(icon)+' '+esc(title)+'</em><small>'+esc(detail)+'</small></div>';
- }).join('');
- grid.style.gridTemplateRows='repeat(2,minmax(0,1fr))';
+ }).join('')+(profileDraft.settings.bottomStripEnabled?'<div class="profile-sample-bottom">BOTTOM STRIP · '+esc(profileDraft.settings.bottomStripMode==='both'?'Stocks + Facts':profileDraft.settings.bottomStripMode==='facts'?'Random Facts':'Stocks')+'</div>':'');
+ grid.style.gridTemplateRows=profileDraft.settings.bottomStripEnabled?'repeat(2,minmax(0,1fr)) minmax(0,.32fr)':'repeat(2,minmax(0,1fr))';
 }
 function closeTVFullscreen(){
  $('profileTVModal').hidden=true;
