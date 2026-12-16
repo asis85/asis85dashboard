@@ -22,9 +22,11 @@ jobs:
       - name: Test authentication, migration, tenant isolation and profile builder
         run: npm test --prefix calendar-server
       - name: Install browser test dependencies
-        run: npm install --no-save --no-package-lock playwright@1.51.1 && npx playwright install --with-deps chromium
+        run: npm install --no-save --no-package-lock playwright@1.62.1 @sparticuz/chromium@158.0.1
       - name: Check responsive dashboard and Admin in Chromium
-        run: node tests/browser-layout.cjs
+        run: |
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import chromium from "@sparticuz/chromium"; console.log(await chromium.executablePath())')"
+          node tests/browser-layout.cjs
       - name: Verify dependency imports
         run: node --input-type=module -e "import('./calendar-server/node_modules/ical.js/dist/ical.js').then(() => console.log('ical.js OK'))"
       - name: Validate Docker Compose
