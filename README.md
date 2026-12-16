@@ -2,6 +2,18 @@
 
 Static dashboard for GitHub Pages. Upload all files in this directory to a repository root, then Settings → Pages → Deploy from a branch → main / root. Open the published HTTPS URL. No build step. For local testing run `python3 -m http.server 8000` in this directory.
 
+## Unified five-box dashboard
+
+All browser dashboards now use the same responsive layout: two equal main boxes at the top, two at the bottom, and a full-width market/facts box beneath them. Landscape screens fill their viewport; narrow or very short browser windows can scroll.
+
+- Open **Admin → Widgets & layout** to set the master or selected display's four rotating widget slots and choose Stocks, Random facts, or alternating content for the bottom box. Set its rotation and compact/balanced/large height.
+- Open **Admin → Dashboard Profile Studio** to set those same five boxes for a named profile, preview it, save it and assign it to displays. Existing profile colors and per-display controls still apply.
+- Existing four-slot Apple TV settings are reused for every browser, regardless of the former Apple TV-style toggle. Older configurations with only widget order and visibility use those visible widgets in four rotating slots, with stocks in the dedicated bottom box. No pairing or account migration is required for this layout change.
+- The server still accepts the existing four-entry `tvSlots` and legacy display/control fields for native tvOS compatibility. The native app itself is not in this repository, so its interface remains unchanged until it is updated separately.
+- The bottom box shows up to four quotes at a time on wider screens, two on narrow screens, and cycles through the selected symbols; percentage changes refer to previous close, and session opening prices are shown when available.
+
+**Validation:** `npm test --prefix calendar-server` runs the account, migration and layout regression tests. The browser test uses mocked API responses so it does not contact production services: install Playwright and Chromium, then run `node tests/browser-layout.cjs` (or set `CHROMIUM_PATH` to an installed Chromium executable). The GitHub workflow runs both.
+
 ## Included
 Local clock, ZIP/city weather search (US ZIP via Zippopotam.us), Open-Meteo forecast, US NWS alerts, original full weather/radar and clock pages, settings, widget visibility/order, fullscreen, manual night dimming, local backups, basic ICS file import, manual voyage countdown and energy estimate, service shortcuts, optional read-only connector feed. Settings are browser-local. PWA shell caching is included; installation depends on browser support. Live data needs internet. Weather detail page has its own preferences; selecting a location in the dashboard also updates its saved location. Weather APIs have their own usage terms.
 

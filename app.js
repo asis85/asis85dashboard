@@ -26,7 +26,6 @@ function migrateSportsLayout(config){
 migrateSportsLayout(s);
 let token='',weather=null,remote={},tab='General',seq=0;
 let weatherSlide=0,weatherSlideChangedAt=Date.now();
-let layoutEditing=false,layoutDrag=null,layoutResize=null;
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let calendarLastSuccessful=0,calendarStale=false;
 
@@ -37,7 +36,7 @@ let nflLiveDetail=null,nflLiveBusy=false,nflLiveLastEvent='';
 let mlbLiveDetail=null,mlbLiveBusy=false,mlbLiveLastEvent='';
 let mlbData=null,mlbError='',mlbTeams=[],mlbLastUpdate=0,sportsLeague='nfl',sportsSwitchedAt=Date.now();
 let stockSlideIndex=0,stockLastRotation=Date.now();
-let nflLastUpdate=0,marketLastUpdate=0;
+let nflLastUpdate=0,marketLastUpdate=0,marketRequest=0;
 // Ship photos are hosted by MyVoyageBoard; no photo URL is stored in the voyage record.
 const shipSlug=name=>String(name||'').trim().toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90);
 function shipPhotos(name){
@@ -67,7 +66,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds',
+ 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
@@ -79,35 +78,51 @@ let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,s
 let syncKey=localStorage.getItem('dx-display-key')||'';
 let pairedDeviceToken=localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
 let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
-let tvLayoutMode='standard',tvCompact=false,tvAutoExpand=false,tvKeepAwake=false,wakeLockSentinel=null;
+let tvLayoutMode='standard',tvCompact=false,tvKeepAwake=false,wakeLockSentinel=null;
 let tvButtonVisibility={night:true,full:true,settings:true};
 let browserTVColors={backgroundColor:null,textColor:null};
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomQuoteCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
-function bottomStripPresent(){return browserFourCardActive()&&s.bottomStripEnabled===true}
 function renderBrowserBottomStrip(){
- const active=bottomStripPresent();document.body.classList.toggle('browser-has-fifth-strip',active);
+ document.body.classList.add('browser-has-fifth-strip');
+ document.body.style.setProperty('--bottom-strip-height',DashboardLayout.bottomHeight(s)+'vh');
  let node=$('browserBottomStrip');
- if(!active){if(node)node.remove();return}
- if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';$('grid').insertAdjacentElement('afterend',node)}
+ if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';node.setAttribute('aria-label','Market watch and random facts');$('grid').insertAdjacentElement('afterend',node)}
  const quotes=marketData?.quotes||[];
- const mode=['stocks','facts','both'].includes(s.bottomStripMode)?s.bottomStripMode:'stocks';
+ const mode=DashboardLayout.bottomMode(s);
  const showFact=mode==='facts'||(mode==='both'&&bottomStripFace%2===1);
- const label=document.createElement('strong'),content=document.createElement('span'),source=document.createElement('small');
+ const label=document.createElement('strong'),content=document.createElement('div'),source=document.createElement('small');
+ content.className=showFact?'bottom-fact':'bottom-quotes';
  if(showFact){
   const fact=bottomFacts.length?bottomFacts[bottomFactCursor%bottomFacts.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
   label.textContent='DID YOU KNOW?';content.textContent=fact.text;source.textContent=fact.source||'Fun fact';
  }else{
-  const q=quotes[bottomQuoteCursor%Math.max(1,quotes.length)];
-  label.textContent='STOCKS';
-  content.textContent=q?.symbol&&Number.isFinite(Number(q.price))?q.symbol+'  $'+Number(q.price).toFixed(2):'Loading market prices…';
-  source.textContent=q?.previous&&q?.price!=null?((q.price-q.previous)/q.previous*100).toFixed(2)+'% vs previous close':'';
+  label.textContent='MARKET WATCH';
+  const count=window.innerWidth<=900?2:4;
+  const visible=DashboardLayout.stockPage(quotes,bottomQuoteCursor,count);
+  if(!visible.length)content.textContent=marketError||'Loading market prices…';
+  else for(const q of visible){
+   const entry=document.createElement('div');entry.className='bottom-quote';
+   const symbol=document.createElement('span');symbol.textContent=q.symbol||'—';
+   const price=document.createElement('b');
+   price.textContent=q.price!=null&&Number.isFinite(Number(q.price))?(q.currency==='USD'?'$':'')+Number(q.price).toFixed(2):'Unavailable';
+   const details=document.createElement('small');
+   const change=q.previous>0&&q.price!=null?(q.price-q.previous)/q.previous*100:null;
+   if(change!==null&&Number.isFinite(change)){details.textContent=(change>=0?'+':'')+change.toFixed(2)+'%';details.className=change>=0?'stock-up':'stock-down'}
+   if(q.openPrice!=null&&Number(q.openPrice)>0){const open=document.createElement('span');open.className='bottom-open';open.textContent='Open '+(q.currency==='USD'?'$':'')+Number(q.openPrice).toFixed(2);details.appendChild(document.createTextNode(' · '));details.appendChild(open)}
+   entry.appendChild(symbol);entry.appendChild(price);entry.appendChild(details);content.appendChild(entry);
+  }
+  const states=[...new Set(quotes.filter(q=>q.price!=null).map(q=>q.state))];
+  const state=states.length===1?String(states[0]).toUpperCase():'';
+  const session=({REGULAR:'Market open',PRE:'Pre-market',POST:'After hours',CLOSED:'Market closed'})[state];
+  source.textContent=marketError?'Saved quotes · delayed':session?session+' · vs prior close':'Prices may be delayed · vs prior close';
  }
  if(showFact&&source.textContent==='FactFacts'){
-  source.textContent='';const link=document.createElement('a');link.href='https://factfacts.com/';link.target='_blank';link.rel='noopener noreferrer';link.textContent='FactFacts.com';source.append(link);
+  source.textContent='';const link=document.createElement('a');link.href='https://factfacts.com/';link.target='_blank';link.rel='noopener noreferrer';link.textContent='FactFacts.com';source.appendChild(link);
  }
- node.replaceChildren(label,content,source);
+ while(node.firstChild)node.removeChild(node.firstChild);
+ node.appendChild(label);node.appendChild(content);node.appendChild(source);
 }
 async function refreshBottomStripFacts(){
  try{const r=await fetch('/api/calendar/public/facts',{cache:'no-store'});if(!r.ok)return;
@@ -115,10 +130,14 @@ async function refreshBottomStripFacts(){
  }catch{}
 }
 function rotateBrowserBottomStrip(){
- if(!bottomStripPresent()||document.hidden)return;
- const ms=Math.max(10,Number(s.bottomStripSeconds)||30)*1000;
+ if(document.hidden)return;
+ const ms=DashboardLayout.bottomSeconds(s)*1000;
  if(Date.now()-bottomStripLast<ms)return;
- bottomStripLast=Date.now();bottomStripFace++;bottomQuoteCursor++;bottomFactCursor++;renderBrowserBottomStrip();
+ bottomStripLast=Date.now();
+ const mode=DashboardLayout.bottomMode(s);
+ if(mode==='both'){if(bottomStripFace%2===1)bottomQuoteCursor++;else if(bottomStripFace>0)bottomFactCursor++;bottomStripFace++}
+ else if(mode==='facts')bottomFactCursor++;else bottomQuoteCursor++;
+ renderBrowserBottomStrip();
 }
 
 const previewParams=new URLSearchParams(location.search);
@@ -146,7 +165,8 @@ async function loadProfileBrowserPreview(){
    profile=(data.profiles||[]).find(p=>p.id===profilePreviewId);
    if(!profile)throw Error('This dashboard profile no longer exists');
   }
-  s={...s,...profile.settings,tvBrowserStyle:profile.settings.tvBrowserStyle===true,tvSlots:profile.settings.tvSlots||[]};
+  s={...defaults,...profile.settings};migrateSportsLayout(s);
+  bottomStripFace=0;bottomQuoteCursor=0;bottomFactCursor=0;bottomStripLast=Date.now();
   s.fitScreen=false;s.displayMode=true;
   browserTVColors={
    backgroundColor:profile.appearance?.backgroundColor||'#07111F',
@@ -166,39 +186,18 @@ async function loadProfileBrowserPreview(){
  }
 }
 
-function browserFourCardActive(){
- return Boolean((profilePreviewReady||(pairedDeviceToken&&syncInitialized))&&s.tvBrowserStyle===true&&Array.isArray(s.tvSlots)&&s.tvSlots.length===4);
-}
-function browserTVSlots(){
- if(!Array.isArray(s.tvSlots)||s.tvSlots.length!==4)return [];
- return s.tvSlots.map(slot=>({
-  widgets:Array.isArray(slot?.widgets)?[...new Set(slot.widgets.filter(w=>names.includes(w)))]:[],
-  seconds:Math.max(0,Math.min(3600,Number(slot?.seconds)||0))
- }));
-}
+function browserTVSlots(){return DashboardLayout.slots(s)}
 function browserTVRefreshTheme(){
- const active=browserFourCardActive();
- document.body.classList.toggle('browser-apple-tv',active);
- if(!active){document.body.style.removeProperty('--tv-profile-bg');document.body.style.removeProperty('--tv-profile-fg');return}
+ document.body.classList.add('browser-apple-tv');
  const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
  document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor||(light?'#F4F7FB':'#07111F'));
  document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor||(light?'#172435':'#EDF6FF'));
 }
 function browserTVChooseCards(){
- const slots=browserTVSlots(),used=new Set();
- return slots.map((slot,index)=>{
-  const widgets=slot.widgets.filter(w=>w!=='Sports'||!sportsOffseasonHidden());
-  if(!widgets.length)return null;
-  const start=browserTVSlide[index]%widgets.length;
-  for(let k=0;k<widgets.length;k++){
-   const selected=widgets[(start+k)%widgets.length];
-   if(!used.has(selected)){used.add(selected);return selected}
-  }
-  return null; // No duplicates: clock/photo/widget DOM IDs must remain unique.
- });
+ return DashboardLayout.choose(s,browserTVSlide,sportsOffseasonHidden()?['Sports']:[]);
 }
 function rotateBrowserTV(){
- if(!browserFourCardActive()||document.hidden)return;
+ if(document.hidden)return;
  const now=Date.now(),slots=browserTVSlots();
  let updated=false;
  for(let i=0;i<4;i++){
@@ -255,7 +254,8 @@ function applySharedSettings(config,version,updatedAt){
  if(!config||typeof config!=='object'||Array.isArray(config))return;
  const previous={photoAlbum:s.photoAlbum,weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,mlbTeam:s.mlbTeam,sportsNFL:s.sportsNFL,sportsMLB:s.sportsMLB,sportsAutoSeason:s.sportsAutoSeason,sportsRotateInterval:s.sportsRotateInterval,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
  const before=JSON.stringify(sharedSnapshot());
- const previousTV=JSON.stringify(s.tvSlots||[])+'|'+String(s.tvBrowserStyle||false);
+ const previousTV=JSON.stringify(browserTVSlots());
+ const previousBottom=JSON.stringify([DashboardLayout.bottomMode(s),DashboardLayout.bottomSeconds(s),s.stockSymbols]);
  syncApplying=true;
  try{
   for(const field of sharedFields){
@@ -264,9 +264,10 @@ function applySharedSettings(config,version,updatedAt){
    else delete s[field];
   }
   migrateSportsLayout(s);
-  if(previousTV!==JSON.stringify(s.tvSlots||[])+'|'+String(s.tvBrowserStyle||false)){
+  if(previousTV!==JSON.stringify(browserTVSlots())){
    browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];browserTVLayoutSignature='';
   }
+  if(previousBottom!==JSON.stringify([DashboardLayout.bottomMode(s),DashboardLayout.bottomSeconds(s),s.stockSymbols])){bottomStripFace=0;bottomQuoteCursor=0;bottomFactCursor=0;bottomStripLast=Date.now()}
   // Device-only preferences retain their own setting across updates.
   const order=Array.isArray(s.widgets)?s.widgets.filter(n=>names.includes(n)):[];
   s.widgets=[...new Set([...order,...names.filter(n=>!order.includes(n))])];
@@ -300,7 +301,6 @@ async function refreshSharedSync(){
   const firstIdentity=!syncIdentityKnown;syncIdentityKnown=true;syncAccountId=status.accountId||null;
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
   if(firstIdentity&&syncRole==='admin'){const localLayout={fitScreen:s.fitScreen,displayMode:s.displayMode};s={...defaults,...localLayout};render();refreshCalendars();}
-  if(syncRole==='display'&&layoutEditing){layoutEditing=false;render()}
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
   if(status.deviceControls)applyRemoteControls(status.deviceControls);
   const newTag=status.syncTag||('master:'+status.revision);
@@ -388,10 +388,8 @@ function applyTVButtonVisibility(){
  }
 }
 function applyTVLayout(){
- document.body.classList.toggle('tv-optimized',tvLayoutMode==='tv');
- document.body.classList.toggle('tv-minimal',tvLayoutMode==='minimal');
- document.body.classList.toggle('tv-compact',tvLayoutMode==='tv'&&tvCompact);
- document.body.classList.toggle('tv-auto-expand',tvLayoutMode==='tv'&&tvAutoExpand);
+ // Keep old control values readable for native clients, but use one browser layout.
+ document.body.classList.toggle('tv-compact',tvCompact);
 }
 async function syncTVWakeLock(){
  if(!tvKeepAwake||document.hidden){
@@ -416,7 +414,6 @@ function applyRemoteControls(controls){
  lastDeviceRevision=revision;
  tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\s*room\s*tv/i.test(deviceName)?'tv':'standard');
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
- tvAutoExpand=typeof controls.autoExpand==='boolean'?controls.autoExpand:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
  browserTVColors={backgroundColor:/^#[a-f\d]{6}$/i.test(controls.backgroundColor||'')?controls.backgroundColor:null,textColor:/^#[a-f\d]{6}$/i.test(controls.textColor||'')?controls.textColor:null};
  tvButtonVisibility={night:controls.showNightButton!==false,full:controls.showFullscreenButton!==false,settings:controls.showSettingsButton!==false};
@@ -503,11 +500,6 @@ function sharedSyncPanel(){
 }
 
 const safeURL=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
-const tileWidths={small:4,medium:6,large:12};
-const sizeLabels={small:'Small',medium:'Medium',large:'Wide'};
-function tileSize(name){const chosen=s.tileSizes?.[name];return Object.hasOwn(tileWidths,chosen)?chosen:'medium'}
-function applyTileSize(card,name){card.dataset.tileSize=tileSize(name);card.style.gridColumn='span '+tileWidths[tileSize(name)]}
-function layoutControlsHTML(name){return '<div class="tile-editor"><span class="tile-drag" draggable="true" role="button" tabindex="0" aria-label="Drag '+esc(name)+' to reorder" title="Drag to move">⠿ Move</span><span class="tile-size-name">'+sizeLabels[tileSize(name)]+'</span><button class="tile-step" data-layout-shift="-1" aria-label="Move '+esc(name)+' up">↑</button><button class="tile-step" data-layout-shift="1" aria-label="Move '+esc(name)+' down">↓</button><button class="tile-resizer" data-tile-resize title="Drag to resize, or click to cycle sizes" aria-label="Resize '+esc(name)+': '+sizeLabels[tileSize(name)]+'. Drag or click to change">↘</button></div>'}
 const widgetIcons={'Clock':'◷','Weather':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦','Photos':'▧','Birthdays & Holidays':'🎂','Stocks':'↗','Sports':'🏆'};
 const SPORT_LEAD_TIME=21*86400000, SPORT_FINAL_GRACE=36*3600000;
 function sportSeasonState(league,now=Date.now()){
@@ -529,13 +521,13 @@ function sportsEnabledLeagues(){
  return s.sportsAutoSeason===false?enabled:enabled.filter(x=>sportSeasonState(x)!=='offseason');
 }
 function sportsOffseasonHidden(){
- if(s.sportsAutoSeason===false||layoutEditing)return false;
+ if(s.sportsAutoSeason===false)return false;
  const enabled=[...(s.sportsNFL!==false?['nfl']:[]),...(s.sportsMLB!==false?['mlb']:[])];
  return enabled.length>0&&enabled.every(x=>sportSeasonState(x)==='offseason');
 }
 function updateSportsVisibility(){
  const card=$('grid')?.querySelector('[data-widget="Sports"]');
- const shouldShow=(browserFourCardActive()?browserTVChooseCards().includes('Sports'):!s.hidden.includes('Sports'))&&!sportsOffseasonHidden();
+ const shouldShow=browserTVChooseCards().includes('Sports')&&!sportsOffseasonHidden();
  if(Boolean(card)!==shouldShow){render();return}
  if(card)replaceWidgetOnly('Sports',false);
 }
@@ -574,7 +566,7 @@ function hideMorningBriefing(){
  if($('morningOverlay'))$('morningOverlay').hidden=true;
 }
 function maybeShowMorningBriefing(){
- if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||layoutEditing||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
+ if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||$('dlg')?.open||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
  const hour=new Date().getHours();if(hour<5||hour>=11)return;
  const key='dx-morning-'+localDayKey(new Date());
  if(localStorage.getItem(key)==='1')return;
@@ -586,7 +578,7 @@ function maybeShowMorningBriefing(){
 }
 function refreshGameTakeover(){
  const overlay=$('gameTakeover');if(!overlay)return;
- if(!s.experienceGameDay||layoutEditing||$('dlg')?.open||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false){overlay.hidden=true;return}
+ if(!s.experienceGameDay||$('dlg')?.open||document.hidden||document.body.classList.contains('remote-night-clock')||$('morningOverlay')?.hidden===false){overlay.hidden=true;return}
  const leagues=[['nfl',nflData],['mlb',mlbData]];
  const item=leagues.find(([league,d])=>(league==='nfl'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game?.status?.state==='live');
  if(!item){overlay.hidden=true;activeGameKey='';return}
@@ -607,92 +599,19 @@ function refreshSmartExperience(){
  if(!s.experienceMorning)hideMorningBriefing();
  refreshGameTakeover();
 }
-function tvCardColumns(name){
- const widths={Clock:5,Weather:7,Photos:7,Calendar:5,MyVoyageBoard:5,Sports:4,Stocks:3};
- return widths[name]||6;
-}
-function calculateTVSpans(namesOnScreen){
- const widths=namesOnScreen.map(tvCardColumns);
- // Pack each row from left to right; grow the final card in an incomplete
- // row rather than leaving unused dark space when an off-season tile hides.
- let rowStart=0,used=0;
- for(let i=0;i<widths.length;i++){
-  if(used+widths[i]>12){
-   if(used>0&&used<12)widths[i-1]+=12-used;
-   rowStart=i;used=0;
-  }
-  used+=widths[i];
-  if(used===12){rowStart=i+1;used=0}
- }
- if(used>0&&used<12&&widths.length)widths[widths.length-1]+=12-used;
- return widths;
-}
 function render(){
+ if(isProfilePreview&&profilePreviewError)return;
  applyTVButtonVisibility();
  browserTVRefreshTheme();
  applyTVLayout();
  applyLivingBackground();
  document.body.classList.toggle('light',s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
  document.body.classList.toggle('display-only',Boolean(s.displayMode));
- document.body.classList.toggle('layout-editing',layoutEditing);
- const fitBtn=$('fitScreen');if(fitBtn){fitBtn.textContent=s.fitScreen?'⊟ Exit Fit Screen':'▣ Fit to Screen';fitBtn.setAttribute('aria-pressed',String(Boolean(s.fitScreen)))}
- const editBtn=$('editLayout');if(editBtn){editBtn.textContent=layoutEditing?'✓ Done editing':'▦ Edit Layout';editBtn.setAttribute('aria-pressed',String(layoutEditing))}
- const resetBtn=$('resetLayout');if(resetBtn)resetBtn.hidden=!layoutEditing;
- if(editBtn)editBtn.disabled=syncRole==='display';
- const grid=$('grid');
- if(browserFourCardActive()){
-  renderBrowserFourCards(grid);
-  renderBrowserBottomStrip();
-  tick();updatePhotoSlide();
-  return;
- }
+ $('adminLink').hidden=Boolean(dedicatedDisplay||isProfilePreview||s.displayMode);
+ renderBrowserFourCards($('grid'));
  renderBrowserBottomStrip();
- // Remove four-card mode without leaving behind its grid structure.
- if(grid.classList.contains('browser-four-grid')){grid.classList.remove('browser-four-grid');grid.replaceChildren();browserTVLayoutSignature=''}
- const wanted=s.widgets.filter(n=>names.includes(n)&&!s.hidden.includes(n)&&!(n==='Sports'&&sportsOffseasonHidden())&&!(tvLayoutMode==='minimal'&&!['Clock','Weather','Photos'].includes(n)));
- const visible=new Set(wanted);
- const tvSpans=tvLayoutMode==='tv'&&tvAutoExpand?calculateTVSpans(wanted):null;
- for(const card of Array.from(grid.children)){
-  if(!visible.has(card.dataset.widget))card.remove();
- }
- for(let position=0;position<wanted.length;position++){
-  const name=wanted[position];
-  let card=Array.from(grid.children).find(c=>c.dataset.widget===name);
-  const content=widget(name);
-  if(!card){
-   card=document.createElement('section');
-   card.className='card';
-   card.dataset.widget=name;
-   card.innerHTML='<h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[name]||'')+'</span>'+esc(name)+'</h2><div class="widget-content"></div>';
-  }
-  const contentNode=card.querySelector('.widget-content');
-  // Preserve the active photo element during updates to unrelated widgets.
-  // Image URL changes are applied only by updatePhotoSlide().
-  const photoReady=name==='Photos'&&Boolean(photoData?.photos?.length);
-  const photoMarkupChanged=name==='Photos'&&card.dataset.photoState!==(photoReady?'ready':s.photoAlbum?'empty':'unset');
-  if(name!=='Photos'||!photoReady||photoMarkupChanged||!contentNode.hasChildNodes()){
-   if(contentNode.innerHTML!==content)contentNode.innerHTML=content;
-  }
-  if(name==='Photos')card.dataset.photoState=photoReady?'ready':s.photoAlbum?'empty':'unset';
-  applyTileSize(card,name);
-  if(tvLayoutMode==='tv'){
-   card.style.gridColumn=tvSpans?'span '+tvSpans[position]:'';
-  }else if(tvLayoutMode==='minimal'){
-   card.style.gridColumn='';
-  }
-  const editor=card.querySelector('.tile-editor');
-  if(layoutEditing){
-   if(!editor)card.insertAdjacentHTML('beforeend',layoutControlsHTML(name));
-   else if(editor.dataset.renderSize!==tileSize(name))editor.outerHTML=layoutControlsHTML(name);
-   const active=card.querySelector('.tile-editor');if(active)active.dataset.renderSize=tileSize(name);
-  }else if(editor)editor.remove();
-  if(grid.children[position]!==card)grid.insertBefore(card,grid.children[position]||null);
- }
- tick();
- updatePhotoSlide();
- scheduleGridLayout();
+ tick();updatePhotoSlide();
 }
-
 function renderBrowserFourCards(grid){
  grid.classList.add('browser-four-grid');
  const selected=browserTVChooseCards();
@@ -703,7 +622,7 @@ function renderBrowserFourCards(grid){
    const card=grid.children[i],name=selected[i];
    if(!name||card.dataset.widget!==name)continue;
    const contentNode=card.querySelector('.widget-content');
-   if(contentNode&&name!=='Photos'){
+   if(contentNode&&(name!=='Photos'||!photoData?.photos?.length||!contentNode.querySelector('#photoSlide'))){
     const next=widget(name);
     if(contentNode.innerHTML!==next)contentNode.innerHTML=next;
    }
@@ -728,77 +647,20 @@ function renderBrowserFourCards(grid){
    }
   }
   card.className='card browser-four-card';
+  if(name&&name!=='Photos'){const contentNode=card.querySelector('.widget-content'),next=widget(name);if(contentNode&&contentNode.innerHTML!==next)contentNode.innerHTML=next}
   card.dataset.widget=name||'';
   card.dataset.tvSlot=String(idx);
   card.style.gridColumn='';card.style.gridRowEnd='';
   card.removeAttribute('data-tile-size');
   return card;
  });
- // Replace all at once, keeping existing DOM nodes when possible.
- grid.replaceChildren(...nextCards);
+ // Reorder existing elements without relying on newer DOM APIs on Samsung TVs.
+ for(const card of Array.from(grid.children))if(!nextCards.includes(card))card.remove();
+ nextCards.forEach((card,i)=>{if(grid.children[i]!==card)grid.insertBefore(card,grid.children[i]||null)});
 }
-let gridFrame=0;
-function measureGridRows(){
- const grid=$('grid');if(!grid)return;
- const styles=getComputedStyle(grid),row=parseFloat(styles.gridAutoRows)||8,gap=parseFloat(styles.rowGap)||18;
- for(const card of grid.querySelectorAll('.card')){
-  // offsetHeight is the unscaled content height, even in Fit to Screen mode.
-  // Never clear the spans first: that causes the other cards to jump.
-  const height=card.offsetHeight;
-  const span='span '+Math.max(1,Math.ceil((height+gap)/(row+gap)));
-  if(card.style.gridRowEnd!==span)card.style.gridRowEnd=span;
- }
-}
-function fitDashboardToViewport(){
- if(browserFourCardActive())return;
- const main=document.querySelector('main');
- if(!main)return;
- const enabled=Boolean(s.fitScreen)&&!layoutEditing;
- document.body.classList.toggle('fit-screen-active',enabled);
- if(!enabled){
-  main.style.width='';main.style.maxWidth='';main.style.transform='';
-  document.body.style.overflow='';
-  return;
- }
- // The document stays intact; only the containing dashboard is scaled.
- // The unscaled width is expanded to use the whole display after scaling.
- const vw=document.documentElement.clientWidth||window.innerWidth;
- const vh=window.innerHeight;
- const fits=scale=>{
-  main.style.width=(vw/scale)+'px';
-  main.style.maxWidth='none';
-  main.style.transform='scale('+scale+')';
-  measureGridRows();
-  return main.scrollHeight*scale<=vh-3;
- };
- let low=.12,high=1;
- if(fits(1)){low=1}else{
-  for(let i=0;i<12;i++){
-   const mid=(low+high)/2;
-   if(fits(mid))low=mid;else high=mid;
-  }
- }
- // Keep 1080p cards readable; use the full width before shrinking.
- fits(Math.max(tvLayoutMode==='tv'?.65:.10,low-.005));
-}
-function scheduleGridLayout(){
- if(browserFourCardActive()){
-  document.body.classList.remove('fit-screen-active');
-  const main=document.querySelector('main');
-  if(main){main.style.width='';main.style.maxWidth='';main.style.transform=''}
-  document.body.style.overflow='';
-  return;
- }
- if(gridFrame)cancelAnimationFrame(gridFrame);
- gridFrame=requestAnimationFrame(()=>{
-  gridFrame=0;
-  if(s.fitScreen&&!layoutEditing)fitDashboardToViewport();
-  else{fitDashboardToViewport();measureGridRows()}
- });
-}
-window.addEventListener('resize',scheduleGridLayout,{passive:true});
-document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&e.target.id!=='photoSlide'&&e.target.closest('#grid'))scheduleGridLayout()},true);
-document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.id!=='photoSlide'&&e.target.closest('#grid'))scheduleGridLayout()},true);
+// Four-card layout uses the viewport directly; no transform-based scaling.
+function scheduleGridLayout(){}
+window.addEventListener('resize',()=>renderBrowserBottomStrip(),{passive:true});
 function widget(n){
 if(n==='Clock')return '<div class="big" id="time"></div><p id="date" class="muted"></p><p class="optional-nav"><a href="clock.html">Clock mode</a></p>';
 if(n==='Weather')return weather?weatherHTML():'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
@@ -1046,14 +908,16 @@ function replaceWidgetOnly(name,relayout=true){
  if(relayout)scheduleGridLayout();
 }
 async function refreshStocks(){
+ const request=++marketRequest;
  const symbols=String(s.stockSymbols||'').toUpperCase().split(',').map(x=>x.trim()).filter(Boolean).slice(0,8);
- if(!symbols.length){marketData=null;marketError='Add stock tickers in Settings → Stocks.';replaceWidgetOnly('Stocks');return}
+ if(!symbols.length){marketData=null;marketError='Add stock tickers in Settings → Stocks.';replaceWidgetOnly('Stocks');renderBrowserBottomStrip();return}
  try{
   const r=await fetch('/api/calendar/public/stocks?symbols='+encodeURIComponent(symbols.join(',')),{cache:'no-store'});
   const data=await r.json();
   if(!r.ok)throw Error(data.error||'Stock quote provider unavailable');
+  if(request!==marketRequest)return;
   marketData=data;marketError='';marketLastUpdate=Date.now();
- }catch(e){marketError='Stock data unavailable: '+e.message}
+ }catch(e){if(request!==marketRequest)return;marketError='Stock data unavailable: '+e.message}
  replaceWidgetOnly('Stocks');renderBrowserBottomStrip();
 }
 // If ESPN blocks requests from the hosting server, its scoreboard and
@@ -1505,44 +1369,6 @@ async function refreshPhotos(){
  }
 }
 
-function refreshLayoutOnly(){
- const grid=$('grid');
- if(!grid)return;
- for(const card of grid.querySelectorAll('.card')){
-  const name=card.dataset.widget;
-  applyTileSize(card,name);
-  const label=card.querySelector('.tile-size-name');if(label)label.textContent=sizeLabels[tileSize(name)];
-  const resize=card.querySelector('.tile-resizer');if(resize)resize.setAttribute('aria-label','Resize '+name+': '+sizeLabels[tileSize(name)]);
- }
- scheduleGridLayout();
-}
-function setTileSize(name,size){
- if(!Object.hasOwn(tileWidths,size)||!names.includes(name))return;
- if(!s.tileSizes||typeof s.tileSizes!=='object'||Array.isArray(s.tileSizes))s.tileSizes={};
- s.tileSizes[name]=size;
- save();refreshLayoutOnly();
-}
-function advanceTileSize(name){
- const order=['small','medium','large'];
- setTileSize(name,order[(order.indexOf(tileSize(name))+1)%order.length]);
-}
-function toggleLayoutEditor(force){
- if(syncRole==='display')return;
- layoutEditing=typeof force==='boolean'?force:!layoutEditing;
- render();
- if(layoutEditing)$('editLayout')?.focus();
-}
-function resetDashboardLayout(){
- if(!confirm('Reset card order and sizes to the default layout? Hidden cards and your other settings will stay unchanged.'))return;
- s.widgets=[...names];s.tileSizes={};save();render();
-}
-function moveWidget(from,to){
- if(from<0||to<0||from>=s.widgets.length||to>=s.widgets.length||from===to)return;
- const [item]=s.widgets.splice(from,1);
- s.widgets.splice(to,0,item);
- save();panel();render();
-}
-
 function tick(){const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-Date.now();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
@@ -1654,7 +1480,7 @@ function panel(){
 $('tabs').innerHTML=tabs.map(t=>'<button data-tab="'+t+'" class="'+(t===tab?'active':'')+'">'+t+'</button>').join('');
 const p=$('panel');
 if(tab==='Dashboard Sync')p.innerHTML=sharedSyncPanel();
-if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="fitScreen" '+(s.fitScreen?'checked':'')+'> Fit dashboard to one screen (no scrolling)</label><p class="status">Automatically resizes the entire dashboard to fit the display. Very small displays or many tiles will make text smaller. Edit Layout temporarily turns fitting off.</p></div>'+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
+if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
 if(tab==='Smart Experience')p.innerHTML=smartExperienceSettings();
 if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+select('weatherRotateInterval','Alternate Today and 7-day forecast every',[['0','Off — show 7-day forecast'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div><p class="status">The weather tile changes views without refreshing the dashboard. This setting synchronizes to paired TVs.</p>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
@@ -1720,7 +1546,7 @@ if(tab==='Sports')p.innerHTML='<h3>Sports tracker — NFL & MLB</h3><p class="st
  '<p><button id="refreshSports">Refresh sports status</button></p><p class="status">'+esc(nflError||'NFL data: ESPN public feed')+' · '+esc(mlbError||'MLB data: ESPN public feed')+'</p>'+
  '<p class="status">Live scores check about once per minute. Data may be delayed. When enabled, the Sports card skips off-season leagues. If neither selected team is active, the card hides until games approach.</p>';
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
-if(tab==='Widgets')p.innerHTML='<p class="status">Use Edit Layout on the dashboard to drag and resize cards. You can also change their order and size here.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+esc(n)+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+esc(n)+'</label><select aria-label="Size for '+esc(n)+'" data-size-widget="'+esc(n)+'" class="widget-size-picker">'+Object.keys(tileWidths).map(size=>'<option value="'+size+'" '+(tileSize(n)===size?'selected':'')+'>'+sizeLabels[size]+'</option>').join('')+'</select><div><button type="button" aria-label="Move '+esc(n)+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+esc(n)+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
+if(tab==='Widgets')p.innerHTML='<p>All dashboards use four rotating boxes plus a full-width market and facts strip.</p><p><a href="/admin#settings/widgets">Configure dashboard boxes in Admin</a></p><p><a href="/admin#profiles">Create or edit dashboard profiles</a></p>';
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
 if(tab==='Backup')p.innerHTML='<button id="export">Export settings</button><label>Restore settings</label><input id="restore" type="file" accept=".json">';
 if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.key==='fitScreen'||el.dataset.key==='displayMode')return;el.disabled=true;});
@@ -1733,7 +1559,6 @@ if(k==='mlbTeam'){mlbData=null;refreshMLB()}
 if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsAutoSeason'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();updateSportsVisibility()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;refreshStocks()}
 if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
-if(t.dataset.sizeWidget){if(syncRole==='display')return;setTileSize(t.dataset.sizeWidget,t.value)}
 if(t.dataset.calendarProvider&&t.files[0]){
  const provider=t.dataset.calendarProvider;
  try{
@@ -1797,7 +1622,6 @@ if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
 if(t.id==='syncJoin'){await joinDisplay();return}
 if(t.id==='beginTvPairing'){await beginTvPairing();return}
 if(t.id==='syncUnpair'){localStorage.removeItem('dx-device-token');pairedDeviceToken='';localStorage.removeItem('dx-display-key');localStorage.removeItem('dxhome');syncKey='';location.reload();return}
-if(t.dataset.move){const [i,d]=t.dataset.move.split(',').map(Number);moveWidget(i,i+d)}
 if(t.id==='photoRefresh')refreshPhotos();
 if(t.id==='refreshStocks')refreshStocks();
 if(t.id==='refreshNFL')refreshNFL();
@@ -1816,113 +1640,6 @@ if(t.dataset.calendarDisconnect){const provider=t.dataset.calendarDisconnect;if(
 if(t.id==='lookup'){const out=$('matches');out.textContent='Searching…';try{const q=s.zip.trim();let places;if(/^\d{5}$/.test(q)){const z=await json('https://api.zippopotam.us/us/'+q);places=z.places.map(p=>({name:p['place name'],admin1:p.state,latitude:+p.latitude,longitude:+p.longitude}))}else places=(await json('https://geocoding-api.open-meteo.com/v1/search?count=8&name='+encodeURIComponent(q))).results||[];out.replaceChildren();for(const p of places){const b=document.createElement('button');b.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(', ');b.onclick=()=>{s.place={name:b.textContent,lat:p.latitude,lon:p.longitude};localStorage.setItem('weatherLast',JSON.stringify(s.place));save();weather=null;render();refreshWeather();out.textContent='Location selected'};out.append(b)}if(!places.length)out.textContent='No locations found'}catch{out.textContent='Location lookup unavailable'}}
 if(t.id==='test'){token=$('token').value;connect()}if(t.id==='disconnect'){token='';remote={};s.connect='';save();panel();render()}if(t.id==='clearEvents'){s.events=[];save();render()}if(t.id==='export'){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));a.href=u;a.download='digitaloxide-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 };
-let draggedWidget=null;
-$('panel').addEventListener('dragstart',e=>{
- const row=e.target.closest('.widget-sort-row');
- if(!row)return;
- draggedWidget=Number(row.dataset.sortIndex);
- e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(draggedWidget));
-});
-$('panel').addEventListener('dragover',e=>{
- const row=e.target.closest('.widget-sort-row');
- if(row&&draggedWidget!==null){e.preventDefault();e.dataTransfer.dropEffect='move'}
-});
-$('panel').addEventListener('drop',e=>{
- const row=e.target.closest('.widget-sort-row');
- if(row&&draggedWidget!==null){e.preventDefault();moveWidget(draggedWidget,Number(row.dataset.sortIndex))}
- draggedWidget=null;
-});
-$('panel').addEventListener('dragend',()=>{draggedWidget=null});
-
-$('editLayout').onclick=()=>toggleLayoutEditor();
-$('fitScreen').onclick=()=>{s.fitScreen=!s.fitScreen;save();render()};
-$('resetLayout').onclick=resetDashboardLayout;
-const gridEl=$('grid');
-gridEl.addEventListener('click',e=>{
- if(!layoutEditing)return;
- const btn=e.target.closest('.tile-resizer,.tile-step');
- if(!btn||!gridEl.contains(btn))return;
- const card=btn.closest('.card');if(!card)return;
- if(btn.matches('.tile-resizer')){
-  // A pointer drag sets the size on pointerup; a plain click cycles sizes.
-  if(btn.dataset.resized==='yes'){delete btn.dataset.resized;return}
-  advanceTileSize(card.dataset.widget);
- }else{
-  const offset=Number(btn.dataset.layoutShift);
-  const current=s.widgets.indexOf(card.dataset.widget);
-  moveWidget(current,current+offset);
- }
-});
-gridEl.addEventListener('dragstart',e=>{
- const grip=e.target.closest('.tile-drag');
- if(!layoutEditing||!grip)return;
- const card=grip.closest('.card');
- if(!card)return;
- layoutDrag=card.dataset.widget;
- e.dataTransfer.effectAllowed='move';
- e.dataTransfer.setData('text/plain',layoutDrag);
- card.classList.add('tile-dragging');
-});
-gridEl.addEventListener('dragover',e=>{
- if(!layoutEditing||!layoutDrag)return;
- const target=e.target.closest('.card');
- if(target){e.preventDefault();e.dataTransfer.dropEffect='move'}
-});
-gridEl.addEventListener('drop',e=>{
- if(!layoutEditing||!layoutDrag)return;
- const target=e.target.closest('.card');
- if(target){
-  e.preventDefault();
-  const from=s.widgets.indexOf(layoutDrag),to=s.widgets.indexOf(target.dataset.widget);
-  if(from>=0&&to>=0)moveWidget(from,to);
- }
- layoutDrag=null;gridEl.querySelectorAll('.tile-dragging').forEach(n=>n.classList.remove('tile-dragging'));
-});
-gridEl.addEventListener('dragend',()=>{
- layoutDrag=null;gridEl.querySelectorAll('.tile-dragging').forEach(n=>n.classList.remove('tile-dragging'));
-});
-gridEl.addEventListener('keydown',e=>{
- if(!layoutEditing)return;
- const grip=e.target.closest('.tile-drag');
- if(grip&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
-  e.preventDefault();const i=s.widgets.indexOf(grip.closest('.card')?.dataset.widget);
-  if(i>=0)moveWidget(i,i+(e.key==='ArrowUp'?-1:1));
- }
-});
-gridEl.addEventListener('pointerdown',e=>{
- if(!layoutEditing||e.button!==0)return;
- const handle=e.target.closest('.tile-resizer');
- if(!handle)return;
- const card=handle.closest('.card'),grid=$('grid');
- if(!card||!grid)return;
- const gridWidth=grid.getBoundingClientRect().width;
- const gap=parseFloat(getComputedStyle(grid).columnGap)||18;
- const unit=(gridWidth-gap*11)/12+gap;
- layoutResize={handle,card,name:card.dataset.widget,startX:e.clientX,startSize:tileWidths[tileSize(card.dataset.widget)],unit,moved:false};
- handle.setPointerCapture(e.pointerId);
- e.preventDefault();
-});
-gridEl.addEventListener('pointermove',e=>{
- const state=layoutResize;
- if(!state||!layoutEditing)return;
- const delta=e.clientX-state.startX;
- if(Math.abs(delta)<9)return;
- state.moved=true;
- const desired=Math.max(4,Math.min(12,state.startSize+delta/state.unit));
- const closest=Object.keys(tileWidths).reduce((best,k)=>Math.abs(tileWidths[k]-desired)<Math.abs(tileWidths[best]-desired)?k:best,'small');
- if(tileSize(state.name)!==closest)setTileSize(state.name,closest);
-});
-function finishLayoutResize(){
- const state=layoutResize;if(!state)return;
- // A tap cycles Small → Medium → Wide. Dragging snaps to the closest size.
- // Consume the synthesized click after pointerup so a touch never sizes twice.
- if(!state.moved)advanceTileSize(state.name);
- state.handle.dataset.resized='yes';
- layoutResize=null;
-}
-gridEl.addEventListener('pointerup',finishLayoutResize);
-gridEl.addEventListener('pointercancel',finishLayoutResize);
-
 $('settings').onclick=()=>{panel();$('dlg').showModal()};
 $('syncStatus').onclick=()=>{tab='Dashboard Sync';panel();$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();

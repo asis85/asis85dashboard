@@ -95,8 +95,11 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await req('/dashboard-sync/settings?deviceId='+deviceId,{headers:tvHeaders,status:403});
   await req('/dashboard-sync/settings',{method:'PUT',headers:tvHeaders,body:{revision:4,settings:{}},status:401});
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,headers:{'X-Digitaloxide-Account':'admin'},body:{revision:0,settings:{}},status:409});
-  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock']}}});
+  await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{bottomStripHeight:99}},status:400});
+  const fiveBox={tvSlots:[{id:0,widgets:['Clock'],seconds:0},{id:1,widgets:['Weather'],seconds:0},{id:2,widgets:['Calendar'],seconds:0},{id:3,widgets:['Photos'],seconds:0}],bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:30,bottomStripHeight:18};
+  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock'],...fiveBox}}});
   assert.equal(save.data.settings.theme,'light');
+  for(const [key,value] of Object.entries(fiveBox))assert.deepEqual(save.data.settings[key],value);
   assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
   // A wall display's token keeps it in its original tenant despite another user's cookie.
   assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders,cookie:user})).data.settings.name,'Andrew TV');
@@ -109,7 +112,10 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const approval=(await req('/display/pair/approve',{method:'POST',cookie:user,body:{code:pair.code,name:'Guest TV'}})).data;
   const claim=(await req('/display/pair/status/'+pair.pairId,{headers:{'X-Digitaloxide-Pair-Secret':pair.pairSecret}})).data;
   assert.equal(claim.deviceId,approval.device.id);
-  assert.equal((await req('/dashboard-sync/settings',{headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}})).data.settings.name,'Guest');
+  const guestDisplay=(await req('/dashboard-sync/settings',{headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}})).data.settings;
+  assert.equal(guestDisplay.name,'Guest');
+  assert.equal(guestDisplay.bottomStripHeight,18);
+  assert.deepEqual(guestDisplay.tvSlots,fiveBox.tvSlots);
   assert.equal((await req('/display/devices',{cookie:admin})).data.devices.length,1);
   await req('/account',{method:'PATCH',cookie:user,body:{username:'guest-renamed',password}});
   await req('/logout',{method:'POST',cookie:user,body:{}});

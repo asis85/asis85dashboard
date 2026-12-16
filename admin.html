@@ -309,7 +309,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="profile-studio">
 <section class="card profile-controls">
 <h2>Build your dashboard</h2>
-<p class="subtle">These checkboxes control the <strong>standard web dashboard</strong>. The <strong>Apple TV · Four-card layout</strong> controls which widgets show on a paired TV browser when Apple TV-style mode is enabled. You can preview either layout before assigning it.</p>
+<p class="subtle">Every browser dashboard uses four equal main boxes and a full-width fifth box. Set each box independently and preview it before saving.</p>
 <div class="profile-presets"><label for="profilePreset">Starter layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
 <option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
@@ -317,25 +317,14 @@ body.profile-preview-open{overflow:hidden}
 <option value="photos">Family · Photos, Calendar, Clock, Weather</option>
 <option value="minimal">Minimal · Clock, Weather</option>
 </select></div>
-<div id="profileWidgetEditor"></div>
 <div class="profile-apple-tv">
-<label class="profile-browser-style"><input type="checkbox" id="profileBrowserTV"> <strong>Use Apple TV-style layout on browser TVs</strong></label>
-<p class="subtle">When assigned to a paired Samsung TV or other browser display, use this profile's same four cards, rotation and colors. The normal desktop layout is unchanged.</p>
-<div class="row"><h2>Apple TV · Four-card layout</h2><span class="pill">Native tvOS</span></div>
-<p class="subtle">Choose exactly what can appear in each Apple TV card. A card can rotate through multiple widgets independently.</p>
+<h2>Four main boxes</h2>
+<p class="subtle">Select one or more widgets for each position. These four slots also remain compatible with native Apple TV clients.</p>
 <div id="profileTVSlots"></div>
-<div class="profile-weather">
- <h2>Browser TV · Fifth bottom strip</h2>
- <p class="subtle">Optional compact full-width card below the four main cards. Ideal for stocks and facts. Website/browser only; native Apple TV unchanged.</p>
- <label class="check"><input id="profileBottomStripEnabled" type="checkbox"> Show fifth bottom strip</label>
- <label for="profileBottomStripMode">Content</label>
- <select id="profileBottomStripMode"><option value="stocks">Stocks</option><option value="facts">Random facts</option><option value="both">Alternate stocks and facts</option></select>
- <label for="profileBottomStripSeconds">Rotate every</label>
- <select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select>
-</div>
+<div id="profileBottomEditor"></div>
 </div>
 <div class="profile-weather">
-<h2>Apple TV weather rotation</h2>
+<h2>Weather rotation</h2>
 <p class="subtle">Today shows current conditions and detailed highs/lows; weekly shows the seven-day forecast. Choose how often the weather card switches views.</p>
 <label for="profileWeatherRotation">Weather forecast view</label>
 <select id="profileWeatherRotation">
@@ -350,7 +339,7 @@ body.profile-preview-open{overflow:hidden}
 <p class="subtle">These colors are part of the profile; TV-specific color overrides still take precedence.</p>
 </section>
 <section class="card profile-preview-card">
-<div class="row"><div><h2>Live layout preview</h2><p class="subtle">Sample layout below. Use <strong>Open live browser preview</strong> to see the actual widgets and data in a separate browser tab. The current Open Dashboard link shows your shared master, not this profile.</p></div><label class="profile-preview-label" for="profilePreviewMode">Display <select id="profilePreviewMode"><option value="tv">Apple TV · 1920 × 1080</option><option value="desktop">Web dashboard</option></select></label><button type="button" id="profilePreviewFull">⛶ Full-screen layout</button><button type="button" id="profileLiveInline" class="primary">▶ Preview with live data</button><button type="button" id="profileOpenLive">↗ Open preview in new tab</button></div>
+<div class="row"><div><h2>Live layout preview</h2><p class="subtle">Sample layout below. Use <strong>Open live browser preview</strong> to see the actual widgets and data in a separate browser tab. The current Open Dashboard link shows your shared master, not this profile.</p></div><button type="button" id="profilePreviewFull">⛶ Full-screen layout</button><button type="button" id="profileLiveInline" class="primary">▶ Preview with live data</button><button type="button" id="profileOpenLive">↗ Open preview in new tab</button></div>
 <p id="profilePreviewStatus" class="subtle" aria-live="polite">Layout preview follows your profile settings.</p><div id="profileLivePanel" hidden><div class="row"><strong>Live browser preview · your current draft</strong><button id="profileCloseLive" type="button">Back to layout diagram</button></div><iframe id="profileLiveFrame" title="Live dashboard draft preview" loading="lazy" referrerpolicy="same-origin"></iframe></div><div id="profileDiagram">
 <div class="profile-screen" id="profileScreen"><div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><small>HOME COMMAND CENTER</small><div class="profile-preview-greeting">Good evening, Andrew</div></div><div class="profile-preview-date">Sunday, December 13</div></div><div class="profile-screen-grid" id="profileScreenGrid"></div></div>
 <p class="subtle">Layout diagram uses sample content; use <strong>Preview with live data</strong> for actual dashboard information before saving. Appearance may differ slightly by screen size.</p></div>
@@ -381,11 +370,11 @@ body.profile-preview-open{overflow:hidden}
 <div id="editor"></div></section>
 </section>
 </div></div></section>
-<div id="profileTVModal" class="profile-tv-modal" hidden role="dialog" aria-modal="true" aria-label="Apple TV dashboard preview">
- <div class="profile-tv-modal-top"><span>APPLE TV PREVIEW · 1920 × 1080 · SAMPLE DATA</span><button type="button" id="profileClosePreview">Close preview ✕</button></div>
+<div id="profileTVModal" class="profile-tv-modal" hidden role="dialog" aria-modal="true" aria-label="Dashboard preview">
+ <div class="profile-tv-modal-top"><span>DASHBOARD PREVIEW · 16:9 · SAMPLE DATA</span><button type="button" id="profileClosePreview">Close preview ✕</button></div>
  <div class="profile-screen profile-tv-fullscreen" id="profileFullScreen">
  <div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><small>HOME COMMAND CENTER</small><div class="profile-preview-greeting">Good evening, Andrew</div></div><div class="profile-preview-date">Sunday, December 13</div></div>
  <div class="profile-screen-grid" id="profileFullGrid"></div>
  </div>
 </div>
-</main><script src="/admin.js?v=multiuser1"></script></body></html>
+</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=fivebox1"></script></body></html>
