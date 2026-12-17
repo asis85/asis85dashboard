@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const html=await readFile(new URL('../../admin.html',import.meta.url),'utf8');
+const layoutScript=await readFile(new URL('../../dashboard-layout.js',import.meta.url),'utf8');
 const script=await readFile(new URL('../../admin.js',import.meta.url),'utf8');
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const slots=[{id:0,widgets:['Sports','Clock'],seconds:75},{id:1,widgets:['Weather'],seconds:30},{id:2,widgets:['Calendar'],seconds:30},{id:3,widgets:['Photos'],seconds:30}];
@@ -34,9 +35,10 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}))};
  const input=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))};
  try{
-  window.eval(script);
+  window.eval(layoutScript);window.eval(script);
   await eventually(()=>$('page-profiles').hidden===false&&$('profileScreenGrid').children.length===5);
-  assert.equal($('profileLayoutMode').value,'tv');
+  assert.equal($('profileLayoutMode'),null);
+  assert.equal($('profileClassicWidgets'),null);
   assert.equal($('profileTickerStyle').value,'detailed');
   assert.equal($('profileTickerMovement').value,'scroll');
   change($('profileTickerSpeed'),'fast');
@@ -49,7 +51,6 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileReminderEnabled').click();change($('profileReminderLead'),'15');
   $('profileTickerCharts').click();
   input($('profileTickerSymbols'),'NCLH,AAPL');
-  assert.equal($('profileClassicWidgets').hidden,true);
   assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock',"Today's Weather",'Calendar','Photos']);
   assert.equal($('profileScreenGrid').querySelector('.profile-sample-bottom strong').textContent,'Stocks');
   assert.match($('profileScreen').querySelector('.profile-preview-greeting').textContent,/Andrew/);
@@ -68,10 +69,8 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileTVSlots').querySelector('[data-tv-widget="7-Day Forecast"]').click();
   assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/Today's Weather → 7-Day Forecast/);
   change($('profileBottomStripMode'),'both');
-  $('profileBottomStripEnabled').click();
-  assert.equal($('profileStripOptions').hidden,true);
-  assert.equal($('profileScreenGrid').children.length,4);
-  $('profileBottomStripEnabled').click();
+  change($('profileBottomStripHeight'),'18');
+  assert.equal($('profileScreenGrid').children.length,5);
   // The modal uses a fixed-size actual dashboard iframe, not another diagram.
   Object.defineProperty($('profilePreviewAvailable'),'clientWidth',{value:960,configurable:true});
   Object.defineProperty($('profilePreviewAvailable'),'clientHeight',{value:540,configurable:true});
@@ -107,22 +106,21 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.deepEqual(saved[0].settings.tvBrowserSlots[1].widgets,["Today's Weather",'7-Day Forecast']);
   assert.deepEqual(saved[0].settings.tvSlots[1].widgets,['Weather']);
   assert.equal(saved[0].settings.bottomStripMode,'both');
+  assert.equal(saved[0].settings.bottomStripEnabled,true);
+  assert.equal(saved[0].settings.bottomStripHeight,18);
   assert.equal(saved[0].settings.stockTickerSpeed,'fast');
   assert.equal(saved[0].settings.stockTickerCharts,false);
   assert.equal(saved[0].settings.stockSymbols,'NCLH,AAPL');
-  // Opening an existing profile does not silently change its layout or rotation.
+  // The unified browser layout reuses legacy native slots and strip choices.
+  // Opening a draft does not write anything to its saved profile.
   change($('profileSelect'),'existing');
-  assert.equal($('profileLayoutMode').value,'desktop');
-  assert.equal($('profileClassicWidgets').hidden,false);
-  assert.equal($('profileLegacyWeather').hidden,false);
-  assert.ok($('profileTVSlots').querySelector('[data-tv-widget="Weather"]'));
-  assert.equal($('profileStripSection').hidden,true);
+  assert.equal($('profileScreenGrid').children.length,5);
   assert.equal($('profileTVSlots').querySelector('[data-tv-rotate]').value,'75');
   assert.equal($('profileBottomStripSeconds').value,'45');
-  assert.equal($('profileScreenGrid').querySelector('.profile-sample-bottom'),null);
-  change($('profileLayoutMode'),'tv');
-  assert.equal($('profileScreenGrid').children.length,4);
-  assert.equal($('profileTVSlots').querySelector('[data-tv-rotate]').value,'75');
+  assert.equal($('profileScreenGrid').querySelector('.profile-sample-bottom strong').textContent,'Random facts');
+  assert.equal(profiles[0].settings.tvBrowserStyle,false);
+  assert.equal(profiles[0].settings.bottomStripEnabled,false);
+  assert.equal(saved.length,1);
   change($('profilePreset'),'balanced');
   assert.deepEqual([...$('profileScreenGrid').querySelectorAll('.profile-card-label')].map(e=>e.textContent),['Clock',"Today's Weather",'Calendar','Photos']);
   $('profilePreviewFull').click();

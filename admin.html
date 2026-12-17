@@ -166,7 +166,7 @@ header small{letter-spacing:.16em;font-size:10px}
 .profile-slot-picks label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);margin:0;padding:5px 0;cursor:pointer;overflow-wrap:anywhere}
 .profile-slot-picks input{width:auto;flex:0 0 auto;margin:0}
 .profile-slot-order{margin:5px 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.profile-bottom-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.profile-bottom-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .profile-bottom-options label{margin:0}
 .profile-bottom-options select{font-size:12px}
 .profile-extra{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
@@ -302,7 +302,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="profile-studio">
 <section class="card profile-controls">
 <h2>Layout &amp; cards</h2>
-<label for="profileLayoutMode">Browser layout</label><select id="profileLayoutMode"><option value="tv">Four cards + optional bottom strip</option><option value="desktop">Classic web dashboard</option></select>
+<p class="subtle">Four equal boxes and a full-width bottom box on every browser dashboard.</p>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
 <option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
@@ -310,16 +310,16 @@ body.profile-preview-open{overflow:hidden}
 <option value="photos">Family · Photos, Calendar, Clock, Weather</option>
 <option value="minimal">Minimal · Clock, Weather</option>
 </select>
-<div class="profile-section" id="profileClassicWidgets" hidden><h3>Classic web widgets</h3><div id="profileWidgetEditor"></div></div>
 <div class="profile-section" id="profileFourCards">
 <h3 id="profileCardEditorTitle">Choose a card to edit</h3>
 <div id="profileTVSlots"></div>
 </div>
 <div class="profile-section" id="profileStripSection">
-<div class="row"><h3>Full-width bottom card</h3><label class="check"><input id="profileBottomStripEnabled" type="checkbox"> Show</label></div>
+<h3>Full-width bottom box</h3>
 <div id="profileStripOptions" class="profile-bottom-options">
 <div><label for="profileBottomStripMode">Content</label><select id="profileBottomStripMode"><option value="stocks">Stocks</option><option value="facts">Random facts</option><option value="both">Stocks + facts</option></select></div>
 <div><label for="profileBottomStripSeconds">Rotate every</label><select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
+<div><label for="profileBottomStripHeight">Height</label><select id="profileBottomStripHeight"><option value="10">Compact</option><option value="14">Balanced</option><option value="18">Large</option></select></div>
 </div>
 <details class="profile-extra" id="profileTickerOptions"><summary>Stock ticker settings</summary>
 <label for="profileTickerSymbols">Stock symbols (up to 8)</label><input id="profileTickerSymbols" placeholder="AAPL, MSFT, NVDA">
@@ -391,4 +391,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/admin.js?v=branding1"></script></body></html>
+</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=fivebox4"></script></body></html>

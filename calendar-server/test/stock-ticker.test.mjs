@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 
 const app=await readFile(new URL('../../app.js',import.meta.url),'utf8');
+const layout=await readFile(new URL('../../dashboard-layout.js',import.meta.url),'utf8');
 const ticker=app.slice(app.indexOf('let bottomFacts=[]'),app.indexOf('const previewParams='));
 const sparkline=app.slice(app.indexOf('function stockSparkline('),app.indexOf('function replaceWidgetOnly('));
 const delay=()=>new Promise(resolve=>setTimeout(resolve,45));
@@ -14,10 +15,11 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
   window.matchMedia=()=>({matches:false,addEventListener(){}});
   Object.defineProperty(window.HTMLElement.prototype,'clientWidth',{get(){return this.classList.contains('ticker-viewport')?450:0}});
   Object.defineProperty(window.HTMLElement.prototype,'scrollWidth',{get(){return this.classList.contains('ticker-group')?this.children.length*218:0}});
+  window.eval(layout);
   window.eval(`const $=id=>document.getElementById(id);
    const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
    let s={bottomStripEnabled:true,bottomStripMode:'stocks',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium'};
-   let marketError='',marketData={quotes:[
+   let isProfilePreview=false,profilePreviewReady=false,marketError='',marketData={quotes:[
     {symbol:'ABC',name:'Example & Co',price:103,previous:100,openPrice:101,dayHigh:104,dayLow:99,currency:'USD',state:'CLOSED',chart:[101,102,103]},
     {symbol:'XYZ',price:18,previous:20,currency:'USD',state:'REGULAR',stale:true},
     {symbol:'NONE',error:'Quote unavailable'}
@@ -56,6 +58,6 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
   assert.match(doc.getElementById('browserBottomStrip').textContent,/DID YOU KNOW/);
   assert.equal(doc.querySelector('#browserBottomStrip a'),null);
   window.changeTicker({bottomStripEnabled:false});
-  assert.equal(doc.getElementById('browserBottomStrip'),null);
+  assert.ok(doc.getElementById('browserBottomStrip'),'the unified browser layout always has a bottom strip');
  }finally{window.close()}
 });

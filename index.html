@@ -527,269 +527,105 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 @media(max-width:640px){.mlb-live-details{padding:10px}.mlb-game-diamond{min-height:145px}.mlb-game-diamond svg{height:165px}}
 header .row button[hidden]{display:none!important}
 
-/* Profile Studio: Apple TV-style browser display for paired Samsung/web TVs.
-   Unpaired desktop dashboards remain completely unchanged. */
+/* One responsive dashboard: four equal main cards and a full-width strip. */
 body.browser-apple-tv{
- --bg:var(--tv-profile-bg,#07111f);
- --text:var(--tv-profile-fg,#edf6ff);
+ --bg:var(--tv-profile-bg,#07111f);--text:var(--tv-profile-fg,#edf6ff);
+ --muted:var(--tv-profile-fg,#edf6ff);
  --muted:color-mix(in srgb,var(--tv-profile-fg,#edf6ff) 72%,transparent);
- background:var(--tv-profile-bg,#07111f)!important;
- color:var(--tv-profile-fg,#edf6ff)!important;
- min-width:0;
+ --tv-fluid-pad:clamp(8px,1.15vmin,22px);
+ background:var(--tv-profile-bg,#07111f)!important;color:var(--text)!important;min-width:0;
 }
 body.browser-apple-tv main{
- box-sizing:border-box;position:relative!important;
- width:100%!important;max-width:none!important;
- min-height:0!important;height:100vh;height:100dvh;
- margin:0!important;padding:clamp(8px,1.2vh,15px) clamp(13px,1.4vw,26px)!important;
- transform:none!important;
- display:flex;flex-direction:column;
- overflow:hidden;
+ box-sizing:border-box;position:relative!important;width:100%!important;max-width:none!important;
+ min-height:0!important;height:100vh;height:100dvh;margin:0!important;padding:12px 20px!important;
+ padding:clamp(8px,1.2vh,18px) clamp(9px,1.25vw,26px)!important;
+ transform:none!important;display:flex;flex-direction:column;overflow:hidden;
 }
-body.browser-apple-tv header{
- flex:0 0 auto;min-height:0;
- padding:0 0 5px!important;gap:12px;
- border-bottom:1px solid #ffffff22;
-}
+body.browser-apple-tv header{flex:0 0 auto;min-height:0;padding:0 0 5px!important;gap:12px;border-bottom:1px solid var(--line)}
 body.browser-apple-tv header h1{font-size:clamp(22px,2.2vw,35px)}
 body.browser-apple-tv header small{font-size:clamp(8px,.8vw,11px);margin-top:2px}
 body.browser-apple-tv header .row{gap:6px}
 body.browser-apple-tv header button{padding:6px 10px;font-size:clamp(12px,.9vw,16px)}
-body.browser-apple-tv #greeting{
- flex:0 0 auto;
- font-size:clamp(18px,1.6vw,29px);
- margin:4px 0 5px!important;
- line-height:1.2;
-}
-body.browser-apple-tv .layout-actions,
-body.browser-apple-tv footer,
-body.browser-apple-tv #remoteClock{display:none!important}
+body.browser-apple-tv #greeting{flex:0 0 auto;font-size:clamp(18px,1.6vw,29px);margin:4px 0 5px!important;line-height:1.2}
+body.browser-apple-tv .layout-actions,body.browser-apple-tv footer{display:none!important}
 body.browser-apple-tv #grid.browser-four-grid{
- flex:1 1 0;min-height:0;max-height:none;
- display:grid!important;
+ flex:1 1 0;min-height:0;width:100%;display:grid!important;
  grid-template-columns:repeat(2,minmax(0,1fr))!important;
  grid-template-rows:repeat(2,minmax(0,1fr))!important;
- grid-auto-rows:minmax(0,1fr)!important;
- grid-auto-flow:row!important;
- gap:clamp(8px,1.3vh,18px)!important;
- margin:5px 0 0!important;
+ grid-auto-flow:row!important;gap:10px!important;gap:clamp(7px,1.1vmin,18px)!important;margin:5px 0 0!important;
  align-items:stretch;
 }
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{
- box-sizing:border-box;
- grid-column:auto!important;
- grid-row:auto!important;
- grid-row-end:auto!important;
- min-height:0!important;min-width:0;
- height:100%!important;
- margin:0!important;
- padding:clamp(12px,1.4vw,24px)!important;
- border-radius:clamp(12px,1.2vw,19px)!important;
- background:linear-gradient(155deg,#ffffff14,#ffffff06);
- border:1px solid #ffffff2b;
- box-shadow:0 6px 20px #0004;
- display:flex;flex-direction:column;overflow:hidden;
+ box-sizing:border-box;grid-column:auto!important;grid-row:auto!important;grid-row-end:auto!important;
+ min-height:0!important;min-width:0;height:100%!important;margin:0!important;
+ padding:12px!important;padding:var(--tv-fluid-pad)!important;border-radius:16px!important;
+ background:linear-gradient(150deg,var(--card),var(--card2));background:color-mix(in srgb,var(--bg) 92%,var(--text));border:1px solid var(--line);border-color:color-mix(in srgb,var(--bg) 80%,var(--text));box-shadow:0 6px 20px #0003;
+ font-size:clamp(12px,1.1vw,19px);display:flex;flex-direction:column;overflow:hidden;
 }
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{
- flex:0 0 auto;
- font-size:clamp(11px,1.05vw,18px)!important;
- margin:0 0 clamp(7px,1vh,14px)!important;
- color:var(--tv-profile-fg,#edf6ff)!important;
- opacity:.83;letter-spacing:.1em;
+ flex:0 0 auto;font-size:clamp(11px,1.05vw,18px)!important;
+ margin:0 0 clamp(7px,1vh,14px)!important;color:var(--text)!important;opacity:.83;letter-spacing:.1em;
 }
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{
- min-height:0;flex:1 1 auto;overflow:auto;
- scrollbar-width:thin;
- scrollbar-color:#ffffff36 transparent;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .big{
- font-size:clamp(40px,4.1vw,86px);
- line-height:1.09;
-}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{min-height:0;min-width:0;flex:1 1 auto;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff36 transparent}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .big{font-size:clamp(30px,4.4vw,82px)!important;line-height:1.09;overflow-wrap:anywhere}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .widget-content{display:flex;flex-direction:column;justify-content:center}
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Calendar"] .entry{padding:5px 0}
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Weather"] .strip{margin-top:5px}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{
- height:100%;min-height:0;aspect-ratio:auto;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage img{
- object-fit:contain;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Sports"] .nfl-heading img{
- width:clamp(35px,4vw,70px);height:auto;
-}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .widget-content{display:flex;flex-direction:column}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{flex:1;min-height:0;aspect-ratio:auto}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage img{object-fit:contain}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-empty{flex:1;min-height:0}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Sports"] .nfl-heading img{width:clamp(35px,4vw,70px);height:auto}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card img{max-width:100%}
 body.browser-apple-tv .optional-nav{display:none!important}
-@media(max-width:700px){
- body.browser-apple-tv main{padding:7px!important}
- body.browser-apple-tv header button{padding:4px 6px;font-size:11px}
- body.browser-apple-tv header h1{font-size:17px}
- body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{padding:9px!important}
- body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{font-size:10px!important}
-}
-
-/* Browser TV adaptive sizing: no manual screen resolution setting required.
-   Landscape TVs fill the viewport; smaller and portrait windows reflow without clipping. */
-body.browser-apple-tv{
-  --tv-fluid-pad:clamp(8px,1.15vmin,22px);
-  --tv-fluid-text:clamp(12px,1.1vw,19px);
-}
-body.browser-apple-tv main{
-  padding:clamp(8px,1.2vh,18px) clamp(9px,1.25vw,26px)!important;
-  min-width:0;
-}
-body.browser-apple-tv #grid.browser-four-grid{
-  gap:clamp(7px,1.1vmin,18px)!important;
-  width:100%;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{
-  padding:var(--tv-fluid-pad)!important;
-  font-size:var(--tv-fluid-text);
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{
-  font-size:clamp(11px,1.05vw,18px)!important;
-  letter-spacing:clamp(.3px,.09vw,1.5px);
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .big{
-  font-size:clamp(30px,4.4vw,82px)!important;
-  overflow-wrap:anywhere;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .stock-line{
-  gap:clamp(5px,1vw,16px);
-  padding:clamp(5px,.8vh,12px) 0;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .strip{
-  max-width:100%;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .photo-stage{
-  max-width:100%;
-}
-body.browser-apple-tv #grid.browser-four-grid>.browser-four-card img{
-  max-width:100%;
-}
-/* Narrow laptop/tablet windows: two columns, natural card height and page scroll. */
-@media (max-width:980px){
-  body.browser-apple-tv{overflow-x:hidden!important;overflow-y:auto!important}
-  body.browser-apple-tv main{
-    min-height:100vh!important;
-    min-height:100dvh!important;
-    height:auto!important;
-    overflow:visible!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid{
-    flex:0 0 auto!important;
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
-    grid-template-rows:repeat(2,minmax(260px,auto))!important;
-    grid-auto-rows:minmax(260px,auto)!important;
-    align-items:stretch;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{
-    min-height:260px!important;
-    height:auto!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{
-    overflow:visible;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .big{
-    font-size:clamp(29px,5vw,58px)!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{
-    height:clamp(210px,32vw,350px);
-  }
-}
-/* Phone, portrait tablet and side-by-side windows: one readable card per row. */
-@media (max-width:650px){
-  body.browser-apple-tv main{
-    padding:10px!important;
-  }
-  body.browser-apple-tv header{
-    flex-wrap:wrap;
-  }
-  body.browser-apple-tv #greeting{
-    font-size:clamp(19px,4.8vw,26px);
-  }
-  body.browser-apple-tv #grid.browser-four-grid{
-    grid-template-columns:minmax(0,1fr)!important;
-    grid-template-rows:none!important;
-    grid-auto-rows:auto!important;
-    gap:10px!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{
-    min-height:230px!important;
-    padding:13px!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .big{
-    font-size:clamp(32px,8vw,52px)!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{
-    height:clamp(230px,75vw,440px);
-  }
-}
-/* Short landscape windows: preserve all four cards and allow access to dense widget data. */
-@media (max-height:540px) and (min-width:981px){
-  body.browser-apple-tv main{
-    height:auto!important;min-height:100vh!important;overflow:visible!important;
-  }
-  body.browser-apple-tv{overflow-y:auto!important}
-  body.browser-apple-tv #grid.browser-four-grid{
-    flex:0 0 auto!important;
-    grid-template-rows:repeat(2,minmax(200px,auto))!important;
-  }
-  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{
-    min-height:200px!important;height:auto!important;
-  }
-}
-
-/* Fifth strip sits underneath the four cards; height scales with screen size. */
-body.browser-apple-tv.browser-has-fifth-strip #grid.browser-four-grid{
-  flex:1 1 0!important;
-  min-height:0;
-}
 body.browser-apple-tv .browser-bottom-strip{
-  display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;
-  gap:clamp(8px,1.5vw,24px);
-  width:100%;min-width:0;height:clamp(54px,9.5vh,94px);
-  margin-top:clamp(7px,1.1vh,14px);
-  padding:clamp(8px,1.3vh,17px) clamp(13px,1.6vw,26px);
-  border-radius:clamp(12px,1.2vw,19px);
-  border:1px solid #ffffff2b;
-  background:linear-gradient(145deg,#ffffff17,#ffffff08);
-  color:var(--tv-profile-fg,#edf6ff);
-  box-sizing:border-box;
-  overflow:hidden;
+ display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:clamp(8px,1.3vw,22px);
+ width:100%;min-width:0;height:110px;height:clamp(88px,var(--bottom-strip-height,14vh),200px);
+ margin-top:clamp(7px,1.1vh,14px);padding:10px 16px;padding:clamp(8px,1.2vh,16px) clamp(12px,1.4vw,24px);
+ border-radius:16px;border:1px solid var(--line);border-color:color-mix(in srgb,var(--bg) 80%,var(--text));background:linear-gradient(150deg,var(--card),var(--card2));background:color-mix(in srgb,var(--bg) 92%,var(--text));
+ color:var(--text);overflow:hidden;
 }
-body.browser-apple-tv .browser-bottom-strip strong{
-  flex:0 0 auto;color:var(--accent,#38bdf8);
-  font-size:clamp(11px,.96vw,17px);letter-spacing:.08em;
-}
-body.browser-apple-tv .browser-bottom-strip>span{
-  flex:1;min-width:0;
-  font-size:clamp(14px,1.6vw,28px);
-  font-weight:650;line-height:1.2;text-align:center;
-  overflow:hidden;text-overflow:ellipsis;
-}
-body.browser-apple-tv .browser-bottom-strip small{
-  flex:0 0 auto;max-width:23%;color:var(--muted,#9cb2ca);
-  text-align:right;font-size:clamp(11px,.9vw,15px);
-}
-@media(max-width:980px){
- body.browser-apple-tv .browser-bottom-strip{
-  flex:0 0 auto;height:auto;min-height:75px;flex-wrap:wrap;
- }
- body.browser-apple-tv .browser-bottom-strip>span{
-  flex:1 1 55%;font-size:clamp(15px,2.2vw,22px);
- }
- body.browser-apple-tv .browser-bottom-strip small{max-width:none}
+.browser-bottom-strip>strong{flex:0 0 auto;color:var(--accent);font-size:clamp(11px,.95vw,17px);letter-spacing:.08em}
+.browser-bottom-strip>small{flex:0 0 auto;max-width:15%;color:var(--muted);text-align:right;font-size:clamp(10px,.85vw,14px)}
+.bottom-quotes{display:flex;align-items:stretch;flex:1;min-width:0;gap:12px;justify-content:space-evenly}
+.bottom-quote{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 8px;border-left:1px solid var(--line)}
+.bottom-quote>span{color:var(--muted);font-size:clamp(11px,1vw,16px);font-weight:700}
+.bottom-quote>b{font-size:clamp(17px,1.65vw,29px);font-variant-numeric:tabular-nums;line-height:1.3}
+.bottom-quote>small{font-size:clamp(10px,.9vw,15px);line-height:1.3}
+.bottom-open{color:var(--muted)}
+.bottom-fact{flex:1;min-width:0;text-align:center;font-size:clamp(14px,1.6vw,28px);font-weight:650;line-height:1.25;overflow-wrap:break-word}
+body.browser-apple-tv.tv-compact main{padding:8px 12px!important}
+body.browser-apple-tv.tv-compact #grid.browser-four-grid{gap:8px!important}
+body.browser-apple-tv.tv-compact #grid.browser-four-grid>.browser-four-card{padding:10px!important}
+/* Small or short browser windows scroll naturally; TVs stay within one viewport. */
+@media(max-width:760px),(max-height:540px){
+ body.browser-apple-tv main{min-height:100vh!important;height:auto!important;overflow:visible!important}
+ body.browser-apple-tv #grid.browser-four-grid{flex:0 0 auto!important;grid-template-rows:repeat(2,minmax(230px,auto))!important}
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{min-height:230px!important;height:auto!important}
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{overflow:visible}
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{flex:none;height:clamp(210px,32vw,350px)}
+ body.browser-apple-tv .browser-bottom-strip{height:auto;min-height:100px;flex-wrap:wrap}
+ .browser-bottom-strip>small{max-width:none}
 }
 @media(max-width:650px){
- body.browser-apple-tv .browser-bottom-strip{gap:7px;padding:13px;align-items:flex-start}
- body.browser-apple-tv .browser-bottom-strip strong{flex:1 1 100%}
- body.browser-apple-tv .browser-bottom-strip>span{flex:1 1 100%;text-align:left}
- body.browser-apple-tv .browser-bottom-strip small{flex:1 1 100%;text-align:left}
+ body.browser-apple-tv main{padding:10px!important}
+ body.browser-apple-tv header h1{font-size:20px}
+ body.browser-apple-tv header button{font-size:11px;padding:5px 8px}
+ body.browser-apple-tv #grid.browser-four-grid{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:auto!important}
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{height:clamp(230px,75vw,440px)}
+ body.browser-apple-tv .browser-bottom-strip{align-items:flex-start}
+ .browser-bottom-strip>strong,.browser-bottom-strip>small{flex:1 1 100%;text-align:left}
+ .bottom-quotes,.bottom-fact{flex:1 1 100%;text-align:left}
 }
+body.browser-apple-tv.remote-night-clock #remoteClock{display:grid!important}
+body.browser-apple-tv.remote-night-clock #greeting,body.browser-apple-tv.remote-night-clock header,body.browser-apple-tv.remote-night-clock #grid.browser-four-grid,body.browser-apple-tv.remote-night-clock #browserBottomStrip{display:none!important}
+body.browser-apple-tv.remote-night-clock main{display:grid!important;place-items:center}
+#adminLink[hidden]{display:none!important}
 /* Detailed market ticker uses the existing fifth-strip height. The track is
    replaced only on quote/settings changes, never on dashboard clock ticks. */
 body.browser-apple-tv .browser-bottom-strip.has-stock-ticker{
  display:flex;flex-wrap:nowrap;align-items:stretch;gap:clamp(8px,1vw,18px);
- height:clamp(72px,9.5vh,94px);padding:5px clamp(7px,.8vw,14px);
+ height:clamp(88px,var(--bottom-strip-height,14vh),200px);padding:5px clamp(7px,.8vw,14px);
 }
 .ticker-heading{flex:0 0 clamp(85px,9vw,158px);display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid #ffffff25;padding-right:7px;min-width:0}
 .ticker-heading>b{color:var(--accent,#38bdf8);font-size:clamp(9px,.9vw,15px);letter-spacing:.08em;line-height:1.1}
@@ -899,7 +735,8 @@ body.browser-apple-tv .tv-current-fit{height:100%;display:flex;flex-direction:co
 body.browser-apple-tv .tv-weather-today{flex:1;display:flex;flex-direction:column;min-height:0}
 body.browser-apple-tv .tv-weather-today .weather-current-summary{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
 body.browser-apple-tv .tv-weather-today .weather-insights{flex:0 0 auto;margin-top:.55em}
-</style></head><body><main><header><div><h1 id="dashboardBrandTitle">DIGITAL<span>OXIDE</span></h1><small id="dashboardBrandSubtitle">HOME COMMAND CENTER</small></div><div class="row"><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions"><button id="syncStatus" type="button" class="sync-state" title="Dashboard synchronization">Local only</button><button id="fitScreen" type="button" aria-pressed="false">▣ Fit to Screen</button><button id="editLayout" type="button" aria-pressed="false">▦ Edit Layout</button><button id="resetLayout" type="button" hidden>↺ Reset Layout</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
+</style></head><body><main><header><div><h1 id="dashboardBrandTitle">DIGITAL<span>OXIDE</span></h1><small id="dashboardBrandSubtitle">HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
+<script src="dashboard-layout.js?v=1"></script>
 <script src="display-heartbeat.js"></script>
 <script>
 (function(){
@@ -907,7 +744,7 @@ body.browser-apple-tv .tv-weather-today .weather-insights{flex:0 0 auto;margin-t
  var legacy=/Tizen|SMART-TV|SamsungBrowser|Samsung\s*TV|HbbTV/i.test(navigator.userAgent||'');
  try{
   // Feature detection is a string so old Samsung engines can parse the loader.
-  if(!legacy)legacy=!(new Function('return ({a:{b:1}}?.a?.b ?? 0')()===1&&
+  if(!legacy)legacy=!(new Function('return ({a:{b:1}}?.a?.b ?? 0)')()===1&&
    typeof Object.hasOwn==='function'&&typeof Array.prototype.at==='function'&&
    typeof String.prototype.replaceAll==='function'&&typeof AbortController!=='undefined');
  }catch(e){legacy=true}
