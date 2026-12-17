@@ -24,7 +24,7 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
     {symbol:'XYZ',price:18,previous:20,currency:'USD',state:'REGULAR',stale:true},
     {symbol:'NONE',error:'Quote unavailable'}
    ]};function browserFourCardActive(){return true}
-   `+sparkline+ticker+`window.changeTicker=(values)=>{Object.assign(s,values);renderBrowserBottomStrip()};window.advanceTicker=()=>{tickerPageLast=0;rotateBrowserBottomStrip()};`);
+   `+sparkline+ticker+`window.changeTicker=(values)=>{Object.assign(s,values);renderBrowserBottomStrip()};window.setQuotes=quotes=>{marketData.quotes=quotes;renderBrowserBottomStrip()};window.advanceTicker=()=>{tickerPageLast=0;rotateBrowserBottomStrip()};`);
   window.eval('renderBrowserBottomStrip()');await delay();
   const track=doc.querySelector('.ticker-track');
   assert.equal(track.classList.contains('ticker-moving'),true);
@@ -40,6 +40,12 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
   assert.doesNotMatch(cards[2].textContent,/\$0.00/);
   window.eval('renderBrowserBottomStrip()');
   assert.equal(doc.querySelector('.ticker-track'),track,'unchanged data must not restart the animation');
+  window.setQuotes([{symbol:"ABC",price:103}]);await delay();
+  const short=doc.querySelector('.ticker-track');
+  assert.equal(short.classList.contains('ticker-moving'),true,'one symbol still scrolls');
+  assert.ok(short.querySelectorAll('.ticker-copy').length>=3,'repeat enough to cover viewport');
+  assert.equal(short.style.getPropertyValue('--ticker-distance'),'-218px');
+  window.setQuotes([{symbol:"ABC",price:103},{symbol:"XYZ",price:18},{symbol:"NONE"}]);await delay();
   window.changeTicker({stockTickerMovement:'rotate'});await delay();
   assert.equal(doc.querySelector('.ticker-copy'),null);
   assert.equal(doc.querySelectorAll('.ticker-card').length,2);
@@ -50,6 +56,7 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
   assert.equal(doc.querySelector('.stock-sparkline'),null);
   window.changeTicker({bottomStripMode:'facts'});
   assert.match(doc.getElementById('browserBottomStrip').textContent,/DID YOU KNOW/);
+  assert.equal(doc.querySelector('#browserBottomStrip a'),null);
   window.changeTicker({bottomStripEnabled:false});
   assert.ok(doc.getElementById('browserBottomStrip'),'the unified browser layout always has a bottom strip');
  }finally{window.close()}

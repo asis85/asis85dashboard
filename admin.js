@@ -522,6 +522,9 @@ function cloneProfileConfig(source){
  const initial=source&&typeof source==='object'?JSON.parse(JSON.stringify(source)):{};
  const order=Array.isArray(initial.widgets)?initial.widgets.map(x=>x==='NFL'?'Sports':x).filter(x=>names.includes(x)):[];
  initial.widgets=[...new Set([...order,...names])];
+ initial.dashboardTitle=typeof initial.dashboardTitle==='string'&&initial.dashboardTitle.trim()?initial.dashboardTitle:'Digitaloxide';
+ initial.dashboardSubtitle=typeof initial.dashboardSubtitle==='string'?initial.dashboardSubtitle:'Home Command Center';
+ initial.dashboardSubtitleVisible=initial.dashboardSubtitleVisible!==false;
  initial.hidden=Array.isArray(initial.hidden)?initial.hidden.filter(x=>names.includes(x)):[];
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
  normalizeFiveBoxConfig(initial);
@@ -618,6 +621,9 @@ function renderProfileStudio(){
   dashboardProfiles.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
  select.value=activeProfileId;
  $('profileName').value=profileDraft.name||'';
+ $('profileBrandTitle').value=profileDraft.settings.dashboardTitle??'Digitaloxide';
+ $('profileBrandSubtitle').value=profileDraft.settings.dashboardSubtitle??'Home Command Center';
+ $('profileBrandSubtitleVisible').checked=profileDraft.settings.dashboardSubtitleVisible!==false;
  $('profileDesc').value=profileDraft.description||'';
  $('profileBg').value=profileDraft.appearance?.backgroundColor||'#07111f';
  $('profileText').value=profileDraft.appearance?.textColor||'#edf6ff';
@@ -751,6 +757,11 @@ $('profileWeatherRotation').onchange=e=>{
 };
 function renderProfileScreen(screen,grid,interactive=false){
  const settings=profileDraft.settings;
+ const brand=screen.querySelector('.profile-screen-header strong');
+ if(brand){const title=settings.dashboardTitle?.trim()||'Digitaloxide';if(title.toLowerCase()==='digitaloxide')brand.innerHTML='DIGITAL<span>OXIDE</span>';else brand.textContent=title.toUpperCase()}
+ let subtitle=screen.querySelector('.profile-preview-subtitle');
+ if(brand&&!subtitle){subtitle=document.createElement('div');subtitle.className='profile-preview-subtitle';brand.after(subtitle)}
+ if(subtitle){subtitle.textContent=settings.dashboardSubtitle??'Home Command Center';subtitle.hidden=settings.dashboardSubtitleVisible===false||!subtitle.textContent.trim()}
  screen.style.background=profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
  const now=new Date(),hour=now.getHours();
@@ -889,6 +900,10 @@ $('profileCopyCurrent').onclick=()=>{
  profileDraft.settings=cloneProfileConfig(config);
  profileSelectedSlot=0;renderProfileStudio();markProfileChanged();
 };
+$('profileBrandTitle').oninput=e=>{profileDraft.settings.dashboardTitle=e.target.value;markProfileChanged()};
+$('profileBrandSubtitle').oninput=e=>{profileDraft.settings.dashboardSubtitle=e.target.value;markProfileChanged()};
+$('profileBrandSubtitleVisible').onchange=e=>{profileDraft.settings.dashboardSubtitleVisible=e.target.checked;markProfileChanged()};
+$('profileResetBrand').onclick=()=>{Object.assign(profileDraft.settings,{dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true});renderProfileStudio();markProfileChanged()};
 $('profileName').oninput=e=>{profileDraft.name=e.target.value;markProfileChanged()};
 $('profileDesc').oninput=e=>{profileDraft.description=e.target.value;markProfileChanged()};
 $('profileBg').oninput=e=>{profileDraft.appearance.backgroundColor=e.target.value;markProfileChanged()};

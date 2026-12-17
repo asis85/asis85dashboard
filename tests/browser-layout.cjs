@@ -11,7 +11,7 @@ const profileId='a'.repeat(24);
 const user={id:'admin',username:'asis85',role:'system-admin'};
 const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
-const config={name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:false,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
+const config={dashboardTitle:'Smouse Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:false,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
 let savedSettings,previewSettings,pairedNight=false;
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
@@ -34,7 +34,7 @@ async function fixtures(page,role='admin'){
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
    else if(p==='/display/devices')body={devices:[]};
    else if(p==='/public/stocks')body={quotes};
-   else if(p==='/public/facts')body={facts:[{text:'Example fact',source:'FactFacts'}]};
+   else if(p==='/public/facts')body={facts:[{text:'Filtered fact',source:'FactFacts'},{text:'Example fact',source:'Useless Facts'}]};
    return route.fulfill({json:body});
   }
   const file=url.pathname==='/'?'index.html':url.pathname==='/admin'?'admin.html':url.pathname.slice(1);
@@ -66,10 +66,14 @@ function landscape(bounds){
   await page.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Andrew'));
   await page.locator('.ticker-card').first().waitFor();await page.waitForFunction(()=>bottomFacts.length>0);
   landscape(await layoutBounds(page));
+  assert.equal(await page.locator('#dashboardBrandTitle').textContent(),'Smouse Home');
+  assert.equal(await page.locator('#dashboardBrandSubtitle').textContent(),'Living room');
   assert.deepEqual(await page.locator('.browser-four-card').evaluateAll(cards=>cards.map(c=>c.dataset.widget)),['Clock','Weather','Calendar','Photos']);
   assert.ok(await page.locator('.ticker-card').count()>=2);
   await page.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});
   assert.match(await page.locator('#browserBottomStrip').innerText(),/Example fact/);
+  assert.doesNotMatch(await page.locator('#browserBottomStrip').innerText(),/Filtered fact/);
+  assert.equal(await page.locator('#browserBottomStrip a').count(),0);
   await page.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});
   const firstPage=await page.locator('.ticker-name b').allTextContents();
   if(firstPage.length<quotes.length){
@@ -80,7 +84,20 @@ function landscape(bounds){
   await page.setViewportSize({width:1024,height:768});landscape(await layoutBounds(page));
   await page.setViewportSize({width:390,height:844});
   const mobile=await layoutBounds(page);assert.equal(mobile.cards[0].x,mobile.cards[1].x);assert.ok(mobile.strip.y>=mobile.cards[3].bottom);assert.ok(mobile.page[0]<=390);
-  assert.deepEqual(errors,[]);console.log('Web dashboard: 1920×1080, 1280×720, 1024×768, mobile and stock/fact rotation passed.');
+  await page.setViewportSize({width:1920,height:1080});
+  await page.evaluate(()=>{
+   s.stockTickerMovement='scroll';s.bottomStripMode='stocks';
+   marketData={quotes:[marketData.quotes[0]]};renderBrowserBottomStrip();
+  });
+  const track=page.locator('.ticker-track.ticker-moving');
+  await track.waitFor();
+  const animation=await track.evaluate(el=>{
+   const style=getComputedStyle(el);
+   return {count:style.animationIterationCount,distance:parseFloat(style.getPropertyValue('--ticker-distance')),copies:el.querySelectorAll('.ticker-copy').length};
+  });
+  assert.equal(animation.count,'infinite');
+  assert.ok(animation.distance<0&&animation.copies>1);
+  assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation and continuous single-symbol ticker passed.');
   await page.close();
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
   await admin.clock.install({time:testTime});
@@ -96,6 +113,7 @@ function landscape(bounds){
   const frame=admin.frameLocator('#profileLiveFrame');
   await frame.locator('#browserBottomStrip').waitFor();
   assert.equal(await frame.locator('.browser-four-card').count(),4);
+  assert.equal(await frame.locator('#dashboardBrandTitle').textContent(),'Smouse Home');
   assert.equal(await admin.locator('#profileLiveFrame').evaluate(f=>f.style.width),'1920px');
   assert.equal(await frame.locator('body').evaluate(()=>innerWidth),1920);
   await frame.locator('#clockInfo').getByText('Calendar test event',{exact:true}).waitFor();

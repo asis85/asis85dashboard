@@ -652,7 +652,7 @@ body.browser-apple-tv .browser-bottom-strip .ticker-heading>small{font-size:clam
 .ticker-stats span{opacity:.8}.ticker-stats b{opacity:1}
 .ticker-quote-status{font-size:clamp(8px,.61vw,10px);opacity:.65;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ticker-moving{animation:ticker-crawl linear infinite}
-@keyframes ticker-crawl{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes ticker-crawl{from{transform:translateX(0)}to{transform:translateX(var(--ticker-distance,0px))}}
 .ticker-empty{margin:0;padding:10px;color:inherit;font-size:14px}
 @media(max-width:650px){
  body.browser-apple-tv .browser-bottom-strip.has-stock-ticker{height:86px;min-height:0;flex-wrap:nowrap;padding:5px 7px}
@@ -726,7 +726,16 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
 .event-reminder-banner h2{font-size:clamp(20px,2.4vw,34px)}
 .event-reminder-banner .experience-dialog>p{font-size:16px}
 .event-reminder-banner .experience-eyebrow{font-size:12px}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
+/* Profile branding and centered current weather (weekly table unchanged). */
+#dashboardBrandTitle{overflow-wrap:anywhere;text-transform:uppercase}
+#dashboardBrandSubtitle{text-transform:uppercase;overflow-wrap:anywhere}
+#dashboardBrandSubtitle[hidden]{display:none!important}
+.weather-current-summary{text-align:center}
+body.browser-apple-tv .tv-current-fit{height:100%;display:flex;flex-direction:column}
+body.browser-apple-tv .tv-weather-today{flex:1;display:flex;flex-direction:column;min-height:0}
+body.browser-apple-tv .tv-weather-today .weather-current-summary{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
+body.browser-apple-tv .tv-weather-today .weather-insights{flex:0 0 auto;margin-top:.55em}
+</style></head><body><main><header><div><h1 id="dashboardBrandTitle">DIGITAL<span>OXIDE</span></h1><small id="dashboardBrandSubtitle">HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="dashboard-layout.js?v=1"></script>
 <script src="display-heartbeat.js"></script>
 <script>

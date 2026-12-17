@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
-const defaults={clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -71,6 +71,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
@@ -90,7 +91,7 @@ let browserTVColors={backgroundColor:null,textColor:null};
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
-let tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=0,tickerMeasureFrame=0;
+let tickerEpoch=Date.now(),tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=0,tickerMeasureFrame=0;
 function bottomStripPresent(){return !isProfilePreview||profilePreviewReady}
 function tickerNumber(value){return value!=null&&Number.isFinite(Number(value))?Number(value):null}
 function tickerMoney(value,currency){
@@ -139,10 +140,14 @@ function measureTicker(){
   }
   track.classList.remove('ticker-moving','ticker-static');track.querySelector('.ticker-copy')?.remove();
   const width=group.scrollWidth;
-  if(width<=viewport.clientWidth+1){track.classList.add('ticker-static');return}
-  const copy=group.cloneNode(true);copy.classList.add('ticker-copy');copy.setAttribute('aria-hidden','true');track.append(copy);
+  track.querySelectorAll('.ticker-copy').forEach(copy=>copy.remove());
+  if(width<=0||viewport.clientWidth<=0)return;
+  const copies=Math.ceil(viewport.clientWidth/width)+1;
+  for(let i=0;i<copies;i++){const copy=group.cloneNode(true);copy.classList.add('ticker-copy');copy.setAttribute('aria-hidden','true');track.append(copy)}
+  track.style.setProperty('--ticker-distance',-width+'px');
   const speed=({slow:32,medium:55,fast:84})[s.stockTickerSpeed]||55;
-  track.style.animationDuration=Math.max(8,width/speed)+'s';
+  const duration=width/speed;track.style.animationDuration=duration+'s';
+  track.style.animationDelay=-(((Date.now()-tickerEpoch)/1000)%duration)+'s';
   track.classList.add('ticker-moving');
  });
 }
@@ -169,14 +174,13 @@ function renderBrowserBottomStrip(){
   measureTicker();return;
  }
  tickerSignature='';node.classList.remove('has-stock-ticker');
- const fact=bottomFacts.length?bottomFacts[bottomFactCursor%bottomFacts.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
- const label=document.createElement('strong'),content=document.createElement('span'),source=document.createElement('small');
- label.textContent='DID YOU KNOW?';content.textContent=fact.text;source.textContent=fact.source||'Fun fact';
- if(source.textContent==='FactFacts'){
-  source.textContent='';const link=document.createElement('a');link.href='https://factfacts.com/';link.target='_blank';link.rel='noopener noreferrer';link.textContent='FactFacts.com';source.append(link);
- }
+ const eligible=bottomFacts.filter(f=>!/^factfacts/i.test(f.source||''));
+ const fact=eligible.length?eligible[bottomFactCursor%eligible.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
+ const label=document.createElement('strong'),content=document.createElement('span');
+ label.textContent='DID YOU KNOW?';content.textContent=fact.text;
+ if(fact.source)content.title=fact.source;
  while(node.firstChild)node.removeChild(node.firstChild);
- node.appendChild(label);node.appendChild(content);node.appendChild(source);
+ node.appendChild(label);node.appendChild(content);
 }
 window.addEventListener('resize',measureTicker);
 const tickerMotionPreference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -742,8 +746,18 @@ function refreshSmartExperience(){
  if(!s.eventReminderEnabled)hideEventReminder();
  refreshGameTakeover();
 }
+function renderDashboardBrand(){
+ const title=$('dashboardBrandTitle'),subtitle=$('dashboardBrandSubtitle');
+ const name=String(s.dashboardTitle||'Digitaloxide').trim()||'Digitaloxide';
+ if(title){
+  if(name.toLowerCase()==='digitaloxide'){if(title.dataset.brand!=='digitaloxide'){const accent=document.createElement('span');accent.textContent='OXIDE';title.textContent='DIGITAL';title.appendChild(accent);title.dataset.brand='digitaloxide'}}
+  else if(title.dataset.brand!==name){title.textContent=name;title.dataset.brand=name}
+ }
+ if(subtitle){subtitle.textContent=s.dashboardSubtitle??'Home Command Center';subtitle.hidden=s.dashboardSubtitleVisible===false||!subtitle.textContent.trim()}
+}
 function render(){
  if(isProfilePreview&&!profilePreviewReady)return;
+ renderDashboardBrand();
  applyTVButtonVisibility();
  browserTVRefreshTheme();
  applyTVLayout();
@@ -854,7 +868,7 @@ function rotateCompactCards(){
 }
 function browserCardHTML(name){
  const content=widget(name);
- return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)?content:'<div class="tv-content-fit">'+content+'</div>';
+ return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
 }
 function fitBrowserCards(){
  if(!browserFourCardActive())return;
@@ -890,9 +904,9 @@ function compactWeatherHTML(name){
  if(weekly)return '<div class="tv-weather-week"><div class="tv-weather-location">'+esc(s.place.name)+'</div>'+
  '<div class="tv-weather-week-head"><span>Day</span><span></span><span>High</span><span>Low</span><span>Rain</span></div>'+
  (d.time||[]).slice(0,7).map((day,i)=>'<div class="tv-weather-day"><strong>'+esc(new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'}))+'</strong><span>'+ (d.weather_code?.[i]!=null?ico(d.weather_code[i]):'—')+'</span><strong>'+number(d.temperature_2m_max?.[i],'°')+'</strong><span>'+number(d.temperature_2m_min?.[i],'°')+'</span><span>'+number(d.precipitation_probability_max?.[i],'%')+'</span></div>').join('')+'</div>'+alert;
- return '<div class="tv-weather-today"><div class="tv-weather-location">'+esc(s.place.name)+'</div><div class="big">'+(c.weather_code!=null?ico(c.weather_code):'')+' '+number(c.temperature_2m,'°'+s.unit)+'</div>'+
+ return '<div class="tv-weather-today"><div class="weather-current-summary"><div class="tv-weather-location">'+esc(s.place.name)+'</div><div class="big">'+(c.weather_code!=null?ico(c.weather_code):'')+' '+number(c.temperature_2m,'°'+s.unit)+'</div>'+
  '<p>Feels like '+number(c.apparent_temperature,'°')+' · Humidity '+number(c.relative_humidity_2m,'%')+'</p><p class="weather-description">'+esc(c.weather_code!=null?weatherDescription(c.weather_code):'Conditions unavailable')+'</p>'+
- '<p><strong>High '+number(d.temperature_2m_max?.[0],'°')+' / Low '+number(d.temperature_2m_min?.[0],'°')+'</strong></p>'+
+ '<p><strong>High '+number(d.temperature_2m_max?.[0],'°')+' / Low '+number(d.temperature_2m_min?.[0],'°')+'</strong></p></div>'+
  '<div class="weather-insights">'+[['☔','Rain chance',number(d.precipitation_probability_max?.[0],'%')],['🌅','Sunrise',time(d.sunrise?.[0])],['🌇','Sunset',time(d.sunset?.[0])]].map(([icon,label,value])=>'<div><span>'+icon+'</span><small>'+label+'</small><strong>'+esc(value)+'</strong></div>').join('')+'</div></div>'+alert;
 }
 
@@ -1683,10 +1697,10 @@ function weatherHTML(){
  const enabled=String(s.weatherRotateInterval??'20')!=='0';
  const canToday=hours.length>0;
  const slide=enabled&&canToday?weatherSlide%2:0;
- return '<small>'+esc(s.place.name)+'</small>'+
+ return '<div class="weather-current-summary"><small>'+esc(s.place.name)+'</small>'+
  '<div class="big">'+ico(c.weather_code)+' '+Math.round(c.temperature_2m)+'°'+s.unit+'</div>'+
  '<p>Feels like '+Math.round(c.apparent_temperature)+'° · Humidity '+c.relative_humidity_2m+'%</p>'+
- '<p class="weather-description">'+esc(currentSummary)+'</p>'+
+ '<p class="weather-description">'+esc(currentSummary)+'</p></div>'+
  '<div class="weather-insights"><div><span>☔</span><small>Rain chance</small><strong>'+rain+'</strong></div>'+
  '<div><span>🌅</span><small>Sunrise</small><strong>'+esc(fmtTime(d.sunrise?.[0]))+'</strong></div>'+
  '<div><span>🌇</span><small>Sunset</small><strong>'+esc(fmtTime(d.sunset?.[0]))+'</strong></div></div>'+

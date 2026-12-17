@@ -561,22 +561,17 @@ async function loadPublicFacts(){
  if(factCache.inflight)return factCache.inflight;
  factCache.inflight=(async()=>{
   const facts=[];
-  const responses=await Promise.allSettled([
-   fetch('https://factfacts.com/api.php?count=8',{signal:AbortSignal.timeout(8000)}),
-   fetch('https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',{signal:AbortSignal.timeout(8000)})
-  ]);
-  for(let i=0;i<responses.length;i++){
-   if(responses[i].status!=='fulfilled'||!responses[i].value.ok)continue;
+  // FactFacts requires a visible linked credit; use the alternative provider instead.
+  const responses=await Promise.allSettled(Array.from({length:4},()=>fetch('https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',{signal:AbortSignal.timeout(8000)})));
+  for(const response of responses){
+   if(response.status!=='fulfilled'||!response.value.ok)continue;
    try{
-    const body=await responses[i].value.json();
-    const entries=i===0?(Array.isArray(body.facts)?body.facts:[body.fact]):[body];
-    for(const item of entries){
-     const factText=String(item?.text||'').trim().replace(/\s+/g,' ');
-     if(factText.length>=25&&factText.length<=230&&!/[<>]/.test(factText))
-      facts.push({text:factText,source:i===0?'FactFacts':'Useless Facts'});
-    }
+    const item=await response.value.json();
+    const factText=String(item?.text||'').trim().replace(/\s+/g,' ');
+    if(factText.length>=25&&factText.length<=230&&!/[<>]/.test(factText))facts.push({text:factText,source:'Useless Facts'});
    }catch{}
   }
+  if(!facts.length&&!factCache.facts.length)facts.push({text:'Octopuses have three hearts.',source:'Offline fact'},{text:'A day on Venus lasts longer than a Venusian year.',source:'Offline fact'});
   if(facts.length){factCache.facts=[...new Map(facts.map(f=>[f.text.toLowerCase(),f])).values()];factCache.updatedAt=Date.now()}
   return factCache.facts;
  })().finally(()=>{factCache.inflight=null});
@@ -1219,6 +1214,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1300,6 +1296,8 @@ function sanitizeDashboardConfig(input){
        !Number.isInteger(slot.seconds)||slot.seconds<0||slot.seconds>3600))
      throw Error('Invalid Apple TV card layout');
   }
+  if(['dashboardTitle','dashboardSubtitle'].includes(key)&&(typeof value!=='string'||value.length>(key==='dashboardTitle'?48:60)||/[\u0000-\u001f\u007f]/.test(value)))throw Error('Invalid dashboard branding text');
+  if(key==='dashboardSubtitleVisible'&&typeof value!=='boolean')throw Error('Invalid dashboard subtitle toggle');
   if(key==='name'&&(typeof value!=='string'||value.length>60))throw Error('Greeting name must be at most 60 characters');
   if(key==='theme'&&!['dark','light','auto'].includes(value))throw Error('Invalid dashboard theme');
   if(key==='place'&&(typeof value!=='object'||!value||Array.isArray(value)))throw Error('Invalid location');
