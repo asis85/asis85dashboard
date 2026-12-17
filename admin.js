@@ -4,12 +4,13 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 let account=null,authMode='login';
-let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(location.search).get('calendar')==='connected'?'calendars':'widgets',dirty=false,devices=[];
+let config=null,revision=0,initialized=false,activeTab=new URLSearchParams(location.search).get('calendar')==='connected'?'calendars':'general',dirty=false,devices=[];
 let dashboardTarget='all',selectedUsesMaster=true;
 let activePage='overview';
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
 let profileSelectedSlot=0,masterSelectedSlot=0;
-const profilePositions=DashboardLayout.positions;
+const profilePositions=DashboardLayout.positions,defaultProfileId='__default__';
+let profileTab='layout',profileSelectSequence=0;
 let draftPreviewSequence=0,previewReturnFocus=null;
 let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
@@ -47,7 +48,7 @@ async function boot(){
   loginView(false);await Promise.all([loadDevices(),loadSettings()]);await loadProfiles();
   const initial=location.hash.replace(/^#\/?/,'');
   const validSettings=['general','widgets','experience','calendars','stocks','sports','weather','photos','voyage'];
-  if(['displays','pair','overview','profiles','account','users'].includes(initial))navigate(initial,null,false);
+  if(['displays','pair','overview','profiles','account','users','plex'].includes(initial))navigate(initial,null,false);
   else if(initial.startsWith('settings/')&&validSettings.includes(initial.slice(9)))navigate('settings',initial.slice(9),false);
   else if(new URLSearchParams(location.search).get('calendar')==='connected')navigate('settings','calendars',false);
   else navigate('overview',null,false);
@@ -92,7 +93,7 @@ function deviceCard(d){
  '<p class="subtle">Last seen: '+esc(age)+(d.dashboardError?' · Dashboard warning: '+esc(d.dashboardError):'')+'</p>'+
  '<details class="device-config"><summary>Manage layout, colors &amp; controls</summary>'+
  '<div class="profile-device-source"><label>Dashboard profile</label><div class="row"><select data-device-profile>'+
- '<option value="master" '+(!d.profileId&&!d.customDashboard?'selected':'')+'>Shared master</option>'+
+ '<option value="master" '+(!d.profileId&&!d.customDashboard?'selected':'')+'>Default Dashboard</option>'+
  (d.customDashboard?'<option value="custom" selected>Custom · this TV</option>':'')+
  dashboardProfiles.map(p=>'<option value="'+esc(p.id)+'" '+(d.profileId===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')+
  '</select><button type="button" data-device="apply-profile">Apply profile</button></div>'+
@@ -135,7 +136,7 @@ function targetPath(){
 function updateDashboardTargets(){
  const select=$('dashboardTarget');if(!select)return;
  const current=dashboardTarget;
- select.innerHTML='<option value="all">🌐 All displays · Shared master</option>'+devices.map(d=>
+ select.innerHTML='<option value="all">🌐 All displays · Default Dashboard</option>'+devices.map(d=>
   '<option value="'+esc(d.id)+'">📺 '+esc(d.name)+(d.customDashboard?' · Custom layout':' · Follows master')+'</option>').join('');
  if(current!=='all'&&!devices.some(d=>d.id===current))dashboardTarget='all';
  select.value=dashboardTarget;
@@ -169,11 +170,11 @@ $('devices').onclick=async e=>{
  try{
   if(action==='apply-profile'){
    const source=card.querySelector('[data-device-profile]')?.value||'master';
-   if(source==='custom')return message('Select a named profile or Shared master.');
+   if(source==='custom')return message('Select a named profile or Default Dashboard.');
    if(!confirm('Change the dashboard on '+old.name+'? Its custom dashboard layout and colors will be replaced.'))return;
    if(source==='master')await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}});
    else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:[id]}});
-   message('Assigned '+old.name+' to '+(source==='master'?'Shared master':dashboardProfiles.find(p=>p.id===source)?.name||'profile')+'.');
+   message('Assigned '+old.name+' to '+(source==='master'?'Default Dashboard':dashboardProfiles.find(p=>p.id===source)?.name||'profile')+'.');
    await Promise.all([loadDevices(),loadProfiles(false)]);
    return;
   }
@@ -240,7 +241,7 @@ async function loadSettings(){
   delete config.tileSizes.NFL;
   normalizeFiveBoxConfig(config);masterSelectedSlot=0;
   $('revision').textContent=initialized?
-   (dashboardTarget==='all'?'Master dashboard':selectedUsesMaster?'Following master':'Custom TV layout')+
+   (dashboardTarget==='all'?'Default Dashboard':selectedUsesMaster?'Following master':'Custom TV layout')+
    ' · last saved '+(doc.updatedAt?new Date(doc.updatedAt).toLocaleString():'Not yet')+
    (dashboardTarget==='all'?' · revision '+revision:''):
    'No shared dashboard has been published yet. Publish the master first.';
@@ -374,8 +375,6 @@ function renderEditor(){
    pickField('clockInfoLeft','Clock information box 1',config.clockInfoLeft||'none',clockInfoOptions)+
    pickField('clockInfoRight','Clock information box 2',config.clockInfoRight||'none',clockInfoOptions)+
    '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
- }else if(activeTab==='widgets'){
-  p.innerHTML='<p>Choose widgets for each of the four main boxes. The fifth box always spans the full dashboard and can show stocks, facts or both.</p><div id="masterTVSlots">'+slotEditorHTML(activeProfileSlots(config),masterSelectedSlot)+'</div>'+bottomEditorHTML(config);
  }else if(activeTab==='experience'){
   p.innerHTML='<p>Smart Experience features are optional and can be configured for each destination. Your existing widget layout and photo rotation are preserved.</p>'+
   '<label class="check"><input type="checkbox" data-bool="experienceBackground" '+(config.experienceBackground?'checked':'')+'> Living backgrounds · time and weather-aware colors</label>'+
@@ -494,7 +493,7 @@ $('saveSettings').onclick=async()=>{
   const data=await api(targetPath(),{method:'PUT',body:{revision,settings:config}});
   revision=data.revision;initialized=true;dirty=false;selectedUsesMaster=data.source!=='device';
   updateDirty();updateTargetMessage();
-  $('revision').textContent=(dashboardTarget==='all'?'Master dashboard':'Custom settings · '+targetName())+
+  $('revision').textContent=(dashboardTarget==='all'?'Default Dashboard':'Custom settings · '+targetName())+
    ' · saved '+new Date(data.updatedAt).toLocaleString();
   message(dashboardTarget==='all'?
    'Saved to the master. All TVs following the master will update automatically.':
@@ -507,10 +506,10 @@ $('saveSettings').onclick=async()=>{
 $('resetTarget').onclick=async()=>{
  if(dashboardTarget==='all')return;
  const name=targetName();
- if(!confirm('Return '+name+' to the shared master? Its custom settings will be cleared.'))return;
+ if(!confirm('Return '+name+' to the Default Dashboard? Its custom settings will be cleared.'))return;
  try{
   await api(targetPath(),{method:'DELETE'});
-  message(name+' now follows the shared master again.');
+  message(name+' now follows the Default Dashboard again.');
   await loadDevices();await loadSettings();
  }catch(e){message('Unable to restore master settings: '+e.message)}
 };
@@ -620,7 +619,7 @@ async function loadProfiles(render=true){
   const data=await api('/dashboard-profiles');
   dashboardProfiles=Array.isArray(data.profiles)?data.profiles:[];
   profilesLoaded=true;
-  if(activeProfileId&&!dashboardProfiles.some(p=>p.id===activeProfileId)){
+  if(activeProfileId&&activeProfileId!==defaultProfileId&&!dashboardProfiles.some(p=>p.id===activeProfileId)){
    activeProfileId='';profileDraft=emptyProfileDraft();profileChanged=false;
   }
   if(render)renderProfileStudio();
@@ -629,10 +628,11 @@ async function loadProfiles(render=true){
 function renderProfileStudio(){
  const select=$('profileSelect');if(!select)return;
  if(!profileDraft)profileDraft=emptyProfileDraft();
- select.innerHTML='<option value="">＋ New profile</option>'+
+ select.innerHTML='<option value="">＋ New profile</option><option value="__default__">Default Dashboard</option>'+
   dashboardProfiles.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
  select.value=activeProfileId;
  $('profileName').value=profileDraft.name||'';
+ $('profileName').disabled=activeProfileId===defaultProfileId;$('profileDesc').disabled=activeProfileId===defaultProfileId;
  $('profileBrandTitle').value=profileDraft.settings.dashboardTitle??'Digitaloxide';
  $('profileBrandSubtitle').value=profileDraft.settings.dashboardSubtitle??'Home Command Center';
  $('profileBrandSubtitleVisible').checked=profileDraft.settings.dashboardSubtitleVisible!==false;
@@ -644,10 +644,14 @@ function renderProfileStudio(){
  $('profileOpacity').value=profileDraft.settings.cardOpacity??10;
  $('profileOpacityValue').textContent=$('profileOpacity').value+'%';
  renderCardAppearance();
- $('profileDelete').disabled=!activeProfileId;
+ $('profileDelete').disabled=!activeProfileId||activeProfileId===defaultProfileId;
  $('profileDuplicate').disabled=!activeProfileId;
  renderTVSlots();
  $('profileOpenLive').disabled=false;
+ $('profilePlexMode').value=profileDraft.settings.plexMode||'off';$('profilePlexSlot').value=String(profileDraft.settings.plexSlot??3);
+ $('profilePlexAccount').value=profileDraft.settings.plexAccount||'';$('profilePlexPlayer').value=profileDraft.settings.plexPlayer||'';
+ $('profilePlexPaused').checked=profileDraft.settings.plexShowPaused!==false;$('profilePlexSummary').checked=profileDraft.settings.plexShowSummary!==false;
+ showProfileTab(profileTab);
  setProfileSelect('profileWeatherRotation',profileDraft.settings.weatherRotateInterval??'20');
  $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
  setProfileSelect('profileBottomStripSeconds',profileDraft.settings.bottomStripSeconds||30);
@@ -684,8 +688,8 @@ function updateProfileDirty(){
  const isSaved=Boolean(activeProfileId&&!profileChanged&&profileDraft?.revision>0);
  $('profileDirty').textContent=profileChanged?'Unsaved profile changes':isSaved?'Saved profile':'New profile · Not saved';
  $('profileDirty').style.color=profileChanged?'#ffd090':'var(--muted)';
- $('profileAssignmentSection').hidden=!isSaved;
- $('profileAssign').disabled=!isSaved;
+ $('profileAssignmentSection').hidden=!isSaved||activeProfileId===defaultProfileId;
+ $('profileAssign').disabled=!isSaved||activeProfileId===defaultProfileId;
  $('profileOpenLive').disabled=!profileDraft;
  $('profilePreviewFull').disabled=!profileDraft;
  $('profileSave').textContent=activeProfileId?'Save changes':'Save dashboard profile';
@@ -907,11 +911,21 @@ function renderProfileDevices(){
  if(!holder)return;
  holder.innerHTML=devices.length?devices.map(d=>
   '<label><input type="checkbox" data-profile-device="'+esc(d.id)+'"> '+esc(d.name)+
-  ' <span class="subtle">('+esc(d.profileId===activeProfileId&&activeProfileId?'Using this profile':d.profileName|| (d.customDashboard?'Custom dashboard':'Shared master'))+')</span></label>'
+  ' <span class="subtle">('+esc(d.profileId===activeProfileId&&activeProfileId?'Using this profile':d.profileName|| (d.customDashboard?'Custom dashboard':'Default Dashboard'))+')</span></label>'
  ).join(''):'<p class="subtle">No TVs paired yet. Pair a display first.</p>';
 }
-function selectProfile(id){
+async function selectProfile(id){
  if(profileChanged&&!confirm('Discard unsaved profile changes?')){ $('profileSelect').value=activeProfileId;return }
+ const seq=++profileSelectSequence;
+ if(id===defaultProfileId){
+  try{
+   const doc=await api('/dashboard-sync/settings');if(seq!==profileSelectSequence)return;
+   const settings=cloneProfileConfig(doc.settings||config||{});
+   activeProfileId=defaultProfileId;profileDraft={name:'Default Dashboard',description:'Inherited by unassigned displays',revision:doc.revision||0,settings,appearance:{backgroundColor:settings.dashboardBackgroundColor||appearanceThemes[settings.appearanceTheme]?.[0]||'#07111F',textColor:settings.dashboardTextColor||'#EDF6FF'}};
+   profileChanged=false;profileSelectedSlot=0;closeTVFullscreen();renderProfileStudio();
+  }catch(error){message('Cannot open Default Dashboard: '+error.message);$('profileSelect').value=activeProfileId}
+  return;
+ }
  const profile=dashboardProfiles.find(p=>p.id===id);
  activeProfileId=profile?.id||'';
  profileDraft=profile?{
@@ -966,7 +980,14 @@ $('profileSave').onclick=async()=>{
  const button=$('profileSave');button.disabled=true;
  try{
   const payload={name,description:profileDraft.description.trim(),settings:profileDraft.settings,appearance:profileDraft.appearance,revision:profileDraft.revision};
-  const route=activeProfileId?'/dashboard-profiles/'+encodeURIComponent(activeProfileId):'/dashboard-profiles';
+  if(activeProfileId===defaultProfileId){
+   const settings={...payload.settings,dashboardBackgroundColor:payload.appearance.backgroundColor,dashboardTextColor:payload.appearance.textColor};
+   const result=await api('/dashboard-sync/settings',{method:'PUT',body:{revision:payload.revision,settings}});
+   profileDraft.revision=result.revision;profileDraft.settings=settings;profileChanged=false;updateProfileDirty();
+   if(dashboardTarget==='all'&&!dirty)await loadSettings();
+   message('Saved Default Dashboard. Existing assigned profiles and custom displays are unchanged.');return;
+  }
+  const route=activeProfileId?'/dashboard-profiles/' +encodeURIComponent(activeProfileId):'/dashboard-profiles';
   const data=await api(route,{method:activeProfileId?'PUT':'POST',body:payload});
   activeProfileId=data.profile.id;profileDraft.revision=data.profile.revision;profileChanged=false;
   await loadProfiles();
@@ -985,7 +1006,7 @@ $('profileDelete').onclick=async()=>{
  }catch(error){message('Cannot delete profile: '+error.message)}
 };
 $('profileAssign').onclick=async()=>{
- if(!activeProfileId||profileChanged)return message('Save this profile before assigning it.');
+ if(!activeProfileId||activeProfileId===defaultProfileId||profileChanged)return message('Save this profile before assigning it.');
  const ids=[...document.querySelectorAll('#profileDeviceChoices input[data-profile-device]:checked')].map(e=>e.dataset.profileDevice);
  if(!ids.length)return message('Choose at least one TV to assign this profile to.');
  const profile=dashboardProfiles.find(p=>p.id===activeProfileId);
@@ -998,9 +1019,35 @@ $('profileAssign').onclick=async()=>{
 };
 $('profileOpenDisplays').onclick=()=>navigate('displays');
 
+function showProfileTab(tab){
+ profileTab=tab;
+ document.querySelectorAll('[data-profile-panel]').forEach(el=>el.hidden=el.dataset.profilePanel!==tab);
+ document.querySelectorAll('[data-profile-tab]').forEach(el=>{el.classList.toggle('active',el.dataset.profileTab===tab);el.setAttribute('aria-pressed',String(el.dataset.profileTab===tab))});
+}
+$('profileTabs').onclick=e=>{const b=e.target.closest('[data-profile-tab]');if(b)showProfileTab(b.dataset.profileTab)};
+$('profileManageDisplays').onclick=()=>navigate('displays');
+for(const [id,field] of [['profilePlexMode','plexMode'],['profilePlexSlot','plexSlot'],['profilePlexAccount','plexAccount'],['profilePlexPlayer','plexPlayer'],['profilePlexPaused','plexShowPaused'],['profilePlexSummary','plexShowSummary']])$(id).onchange=e=>{
+ if(!profileDraft)return;profileDraft.settings[field]=e.target.type==='checkbox'?e.target.checked:field==='plexSlot'?Number(e.target.value):e.target.value.trim();markProfileChanged();
+};
+async function loadPlexAdmin(){
+ try{
+  const data=await api('/integrations/plex');
+  $('plexConnectionStatus').textContent=data.configured?'Webhook enabled · waiting for Plex events':'No webhook configured';
+  $('plexRotate').textContent=data.configured?'Regenerate URL':'Generate webhook URL';
+  $('plexDisconnect').disabled=!data.configured;
+  $('plexSessions').innerHTML=(data.sessions||[]).map(p=>'<p>'+esc(p.title)+' · '+esc(p.status)+' · '+esc(p.player)+' · '+esc(p.account)+'</p>').join('')||'<p class="subtle">No recent playback.</p>';
+  $('plexHistory').innerHTML=(data.history||[]).map(p=>'<p>'+esc(p.event)+' · '+esc(new Date(p.time).toLocaleString())+'</p>').join('')||'<p class="subtle">No events yet.</p>';
+ }catch(error){message('Plex status unavailable: '+error.message)}
+}
+$('plexRotate').onclick=async()=>{
+ if($('plexRotate').textContent==='Regenerate URL'&&!confirm('Revoke the old URL? Update Plex with the new URL.'))return;
+ try{const data=await api('/integrations/plex/rotate',{method:'POST'});$('plexSecret').value=data.url;$('plexSecretBox').hidden=false;await loadPlexAdmin();message('Copy the private URL into Plex Webhooks.')}catch(error){message('Unable to create webhook: '+error.message)}
+};
+$('plexDisconnect').onclick=async()=>{if(!confirm('Disable Plex webhook and clear current playback?'))return;try{await api('/integrations/plex',{method:'DELETE'});$('plexSecret').value='';$('plexSecretBox').hidden=true;await loadPlexAdmin()}catch(error){message(error.message)}};
+$('plexCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('plexSecret').value);message('Copied private Plex URL.')}catch{$('plexSecret').select();message('Copy the selected URL manually.')}};
+$('plexRefresh').onclick=loadPlexAdmin;$('plexOpenProfiles').onclick=()=>navigate('profiles');
 const sectionInfo={
  general:['General','Set the greeting name, dashboard theme and clock display.'],
- widgets:['Widgets & layout','Choose which cards appear, their order and how much space each gets.'],
  experience:['Smart Experience','Configure ambient backgrounds, Game Day, and daily briefings.'],
  sports:['Live Sports','NFL, MLB, automatic seasons and rotation settings.'],
  weather:['Weather','Change forecast location, temperature units, and rotation.'],
@@ -1015,13 +1062,16 @@ function updateOverview(){
  if(statOnline)statOnline.textContent=String(devices.filter(d=>d.online).length);
  if(statMode)statMode.textContent=initialized?'Active':'Not set';
  const ctx=$('settingsContext');
- if(ctx)ctx.textContent=dashboardTarget==='all'?'Shared master':targetName();
+ if(ctx)ctx.textContent=dashboardTarget==='all'?'Default Dashboard':targetName();
 }
 function navigate(page,setting=null,writeHash=true){
- if(!['overview','displays','pair','settings','profiles','account','users'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
+ if(page==='settings'&&setting==='widgets'){navigate('profiles',null,writeHash);selectProfile(defaultProfileId);return}
+ if(!['overview','displays','pair','settings','profiles','account','users','plex'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  if(page==='users')loadUsers();
+ if(page==='plex')loadPlexAdmin();
+ else {$('plexSecret').value='';$('plexSecretBox').hidden=true;}
  if(page==='settings'){
-  if(!sectionInfo[setting])setting=sectionInfo[activeTab]?activeTab:'widgets';
+  if(!sectionInfo[setting])setting=sectionInfo[activeTab]?activeTab:'general';
   activeTab=setting;
   const [title,description]=sectionInfo[setting];
   $('settingsPageTitle').textContent=title;

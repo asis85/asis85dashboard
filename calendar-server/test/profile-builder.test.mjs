@@ -16,13 +16,14 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  const errors=[],console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error.message));
  const dom=new JSDOM(html,{url:'https://dashboard.test/admin#profiles',runScripts:'outside-only',virtualConsole:console});
  const {window}=dom,doc=window.document,$=id=>doc.getElementById(id);
- const profiles=[structuredClone(profile)],saved=[],drafts=[];
+ const profiles=[structuredClone(profile)],saved=[],drafts=[],masterSaved=[];
  window.confirm=()=>true;
  window.fetch=async(url,options={})=>{
   const route=url.replace('/api/calendar','');
   let data;
   if(route==='/status')data={authenticated:true,user:{id:'admin',username:'asis85',role:'system-admin'}};
   else if(route==='/display/devices')data={devices:[]};
+  else if(route==='/dashboard-sync/settings'&&options.method==='PUT'){masterSaved.push(JSON.parse(options.body));data={revision:3,settings:masterSaved.at(-1).settings}}
   else if(route==='/dashboard-sync/settings')data={initialized:true,revision:2,settings:structuredClone(settings)};
   else if(route==='/dashboard-profiles/draft-preview'){drafts.push(JSON.parse(options.body));data={previewId:'draft-1'}}
   else if(route==='/dashboard-profiles'&&options.method==='POST'){
@@ -43,6 +44,11 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileClassicWidgets'),null);
   assert.equal($('profileTickerStyle').value,'detailed');
   assert.equal($('profileTickerMovement').value,'scroll');
+  $('profileTabs').querySelector('[data-profile-tab="widgets"]').click();
+  assert.equal(doc.querySelector('[data-profile-panel="layout"]').hidden,true);
+  assert.equal(doc.querySelector('[data-profile-panel="widgets"]').hidden,false);
+  $('profileTabs').querySelector('[data-profile-tab="smart"]').click();
+  change($('profilePlexMode'),'takeover');change($('profilePlexSlot'),'2');change($('profilePlexPlayer'),'Living room');
   change($('profileTickerSpeed'),'fast');
   change($('profileTheme'),'ocean');input($('profileOpacity'),'35');
   change($('profileAppearanceSlot'),'4');
@@ -107,6 +113,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileSave').click();
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
   assert.equal(saved[0].settings.tvBrowserStyle,true);assert.equal(saved[0].settings.dashboardTitle,'Smouse Home');assert.equal(saved[0].settings.dashboardSubtitle,'Living Room');assert.equal(saved[0].settings.dashboardSubtitleVisible,false);
+  assert.equal(saved[0].settings.plexMode,'takeover');assert.equal(saved[0].settings.plexSlot,2);assert.equal(saved[0].settings.plexPlayer,'Living room');
   assert.equal(saved[0].settings.clockInfoLeft,'event');assert.equal(saved[0].settings.clockInfoRight,'voyage');
   assert.equal(saved[0].settings.eventReminderEnabled,true);assert.equal(saved[0].settings.eventReminderLead,'15');
   assert.deepEqual(saved[0].settings.tvSlots[2],{id:2,widgets:['Calendar','Sports'],seconds:60});
@@ -136,6 +143,15 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   await eventually(()=>$('profileLiveFrame').getAttribute('src')==='/?previewDraft=draft-1&fitPreview=1');
   $('profileClosePreview').click();
   assert.equal($('profileDiagram').hidden,false);
+  change($('profileSelect'),'__default__');
+  await eventually(()=>$('profileName').disabled);
+  change($('profileLayoutMode'),'five');change($('profileBottomStripHeight'),'18');
+  $('profileSave').click();
+  await eventually(()=>masterSaved.length===1&&$('profileDirty').textContent==='Saved profile');
+  assert.equal(masterSaved[0].settings.bottomStripHeight,18);
+  assert.equal(masterSaved[0].revision,2);
+  assert.equal(saved.length,1);
+  assert.equal($('profileAssignmentSection').hidden,true);
   assert.deepEqual(errors,[]);
  }finally{window.close()}
 });

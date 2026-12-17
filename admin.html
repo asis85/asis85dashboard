@@ -224,7 +224,7 @@ body.profile-preview-open{overflow:hidden}
 @media(max-width:1120px){.profile-studio{grid-template-columns:1fr}.profile-preview-card{position:static}}
 @media(max-width:600px){.profile-top{grid-template-columns:1fr}.profile-studio .card{padding:15px}.profile-preview-date{display:none}.profile-tv-modal-top{font-size:10px}.profile-bottom-options{grid-template-columns:1fr}}
 .profile-preview-subtitle{font-size:9px;opacity:.75;text-transform:uppercase;overflow-wrap:anywhere}.profile-preview-subtitle[hidden]{display:none!important}
-.profile-tv-slot,.profile-sample-bottom{background:var(--slot-bg,#ffffff1a)!important;color:var(--slot-fg,inherit)!important;border-color:var(--slot-border,#ffffff2b)!important}.profile-tv-slot .profile-card-label,.profile-sample-bottom strong{color:var(--slot-title,inherit)!important}.profile-tv-slot .profile-card-value{color:var(--slot-fg,inherit)!important}.profile-tv-slot .profile-card-detail{color:var(--slot-accent,inherit)!important}.profile-tv-slot.active-slot{outline:2px solid #38bdf8;outline-offset:-2px} #profileOpacity,#cardSlotOpacity{width:100%}</style></head><body><main>
+.profile-tv-slot,.profile-sample-bottom{background:var(--slot-bg,#ffffff1a)!important;color:var(--slot-fg,inherit)!important;border-color:var(--slot-border,#ffffff2b)!important}.profile-tv-slot .profile-card-label,.profile-sample-bottom strong{color:var(--slot-title,inherit)!important}.profile-tv-slot .profile-card-value{color:var(--slot-fg,inherit)!important}.profile-tv-slot .profile-card-detail{color:var(--slot-accent,inherit)!important}.profile-tv-slot.active-slot{outline:2px solid #38bdf8;outline-offset:-2px} #profileOpacity,#cardSlotOpacity{width:100%}.profile-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}.profile-tabs button{padding:8px 10px;font-size:13px}.profile-tabs button.active{background:#075d98;border-color:#38bdf8}[data-profile-panel][hidden]{display:none!important}</style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
@@ -248,14 +248,14 @@ body.profile-preview-open{overflow:hidden}
 <button type="button" data-page="pair"><span class="nav-ico">＋</span> Pair a display</button>
 <div class="nav-group">Dashboard</div>
 <button type="button" data-page="settings" data-setting="general"><span class="nav-ico">⚙</span> General</button>
-<button type="button" data-page="settings" data-setting="widgets"><span class="nav-ico">▦</span> Widgets &amp; layout</button>
+
 <button type="button" data-page="settings" data-setting="experience"><span class="nav-ico">✧</span> Smart Experience</button>
 <button type="button" data-page="settings" data-setting="sports"><span class="nav-ico">🏈</span> Sports</button>
 <button type="button" data-page="settings" data-setting="weather"><span class="nav-ico">☀</span> Weather</button>
 <button type="button" data-page="settings" data-setting="photos"><span class="nav-ico">▧</span> Photos</button>
 <button type="button" data-page="settings" data-setting="stocks"><span class="nav-ico">↗</span> Stocks</button>
 <div class="nav-group">Account</div><button type="button" data-page="account">My account</button><button type="button" data-page="users" id="usersNav" hidden>Users &amp; invitations</button>
-<div class="nav-group">Connected services</div>
+<div class="nav-group">Connected services</div><button type="button" data-page="plex"><span class="nav-ico">▣</span> Plex &amp; webhooks</button>
 <button type="button" data-page="settings" data-setting="calendars"><span class="nav-ico">▤</span> Calendars</button>
 <button type="button" data-page="settings" data-setting="voyage"><span class="nav-ico">⚓</span> MyVoyageBoard</button>
 <div class="sidebar-foot">Choose a section to work on. Your other settings stay hidden until needed.</div>
@@ -271,7 +271,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="overview-grid">
 <button type="button" class="overview-tile" data-quick-page="profiles"><span class="tile-icon">◫</span><strong>Dashboard Profile Studio</strong><span>Design a layout, preview it at TV size, and assign it to connected displays.</span></button>
 <button type="button" class="overview-tile" data-quick-page="displays"><span class="tile-icon">📺</span><strong>Connected displays</strong><span>Rename, refresh, customize colors, and manage each screen.</span></button>
-<button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="widgets"><span class="tile-icon">▦</span><strong>Dashboard layout</strong><span>Choose cards, their order, size, and individual display targets.</span></button>
+<button type="button" class="overview-tile" data-quick-page="profiles"><span class="tile-icon">▦</span><strong>Dashboard layout</strong><span>Choose cards, their order, size, and individual display targets.</span></button>
 <button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="sports"><span class="tile-icon">🏈</span><strong>Live Sports</strong><span>Manage your NFL and MLB teams and live Game Day settings.</span></button>
 <button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="calendars"><span class="tile-icon">▤</span><strong>Calendar Connect</strong><span>Connect iCloud, Google Calendar, or Microsoft Outlook.</span></button>
 <button type="button" class="overview-tile" data-quick-page="settings" data-quick-setting="experience"><span class="tile-icon">✧</span><strong>Smart Experience</strong><span>Control briefings, live backgrounds, and Game Day takeover.</span></button>
@@ -301,7 +301,8 @@ body.profile-preview-open{overflow:hidden}
 </div>
 <div class="profile-studio">
 <section class="card profile-controls">
-<h2>Layout &amp; cards</h2>
+<nav id="profileTabs" class="profile-tabs" aria-label="Profile settings"><button type="button" data-profile-tab="layout">Layout</button><button type="button" data-profile-tab="appearance">Appearance</button><button type="button" data-profile-tab="widgets">Widgets</button><button type="button" data-profile-tab="smart">Smart Takeover</button><button type="button" data-profile-tab="displays">Displays</button></nav>
+<div data-profile-panel="layout"><h2>Layout &amp; cards</h2>
 <label for="profileLayoutMode">Browser layout</label><select id="profileLayoutMode"><option value="five">Five cards · Full-width bottom card</option><option value="four">Four cards</option></select>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
@@ -321,7 +322,10 @@ body.profile-preview-open{overflow:hidden}
 <div><label for="profileBottomStripSeconds">Rotate every</label><select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
 <div><label for="profileBottomStripHeight">Height</label><select id="profileBottomStripHeight"><option value="10">Compact</option><option value="14">Balanced</option><option value="18">Large</option></select></div>
 </div>
-<details class="profile-extra" id="profileTickerOptions"><summary>Stock ticker settings</summary>
+
+<p class="subtle">Browser displays only. Apple TV uses the four main cards.</p>
+</div>
+</div><div data-profile-panel="widgets" hidden><h2>Widget settings</h2><details class="profile-extra" id="profileTickerOptions"><summary>Stock ticker settings</summary>
 <label for="profileTickerSymbols">Stock symbols (up to 8)</label><input id="profileTickerSymbols" placeholder="AAPL, MSFT, NVDA">
 <div class="profile-bottom-options">
 <div><label for="profileTickerStyle">Style</label><select id="profileTickerStyle"><option value="detailed">Detailed</option><option value="compact">Compact</option></select></div>
@@ -331,11 +335,15 @@ body.profile-preview-open{overflow:hidden}
 </div>
 <label class="check"><input id="profileTickerNames" type="checkbox"> Company names</label>
 <div id="profileTickerDetails"><label class="check"><input id="profileTickerCharts" type="checkbox"> Mini intraday charts</label><label class="check"><input id="profileTickerOpen" type="checkbox"> Opening price</label><label class="check"><input id="profileTickerRange" type="checkbox"> Daily high and low</label></div>
-</details>
-<p class="subtle">Browser displays only. Apple TV uses the four main cards.</p>
-</div>
-<details class="profile-extra"><summary>Clock card</summary><div class="profile-bottom-options"><div><label for="profileClockLeft">Information box 1</label><select id="profileClockLeft"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div><div><label for="profileClockRight">Information box 2</label><select id="profileClockRight"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div></div><p class="subtle">Choose two different items, one item, or a large centered clock only. Browser displays only.</p></details><details class="profile-extra"><summary>Briefing &amp; calendar reminders</summary><label class="check"><input id="profileMorning" type="checkbox"> Morning briefing</label><label for="profileMorningSeconds">Briefing duration</label><select id="profileMorningSeconds"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select><label class="check"><input id="profileReminderEnabled" type="checkbox"> Enable calendar reminders</label><div id="profileReminderControls" hidden><div class="profile-bottom-options"><div><label for="profileReminderLead">Remind before event</label><select id="profileReminderLead"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></div><div><label for="profileReminderSeconds">Show for</label><select id="profileReminderSeconds"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></div><div><label for="profileReminderStyle">Appearance</label><select id="profileReminderStyle"><option value="full">Full-screen popup</option><option value="banner">Compact banner</option></select></div></div><label class="check"><input id="profileReminderSound" type="checkbox"> Play a chime (when browser permits)</label><label class="check"><input id="profileReminderAllDay" type="checkbox"> Include all-day events at 8 AM</label><label class="check"><input id="profileReminderRepeat" type="checkbox"> Repeat 5 minutes before timed events</label></div><p class="subtle">Browser displays return automatically. Reminders never interrupt a live preview or active Game Day screen. Native Apple TV is unchanged.</p></details>
-<details class="profile-extra"><summary>Appearance</summary>
+</details><details class="profile-extra" open><summary>Clock card</summary><div class="profile-bottom-options"><div><label for="profileClockLeft">Information box 1</label><select id="profileClockLeft"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div><div><label for="profileClockRight">Information box 2</label><select id="profileClockRight"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div></div><p class="subtle">Choose two different items, one item, or a large centered clock only. Browser displays only.</p></details></div><div data-profile-panel="smart" hidden><h2>Smart Takeover</h2>
+<label for="profilePlexMode">Plex display mode</label><select id="profilePlexMode"><option value="off">Off</option><option value="card">Dedicated Now Playing card</option><option value="takeover">Replace a card while playing</option><option value="full">Full-screen cinema mode</option></select>
+<label for="profilePlexSlot">Takeover position</label><select id="profilePlexSlot"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option></select>
+<label for="profilePlexAccount">Plex account name or ID (optional)</label><input id="profilePlexAccount" maxlength="100" placeholder="Any account">
+<label for="profilePlexPlayer">Plex player name or ID (optional)</label><input id="profilePlexPlayer" maxlength="100" placeholder="Any player">
+<label class="check"><input type="checkbox" id="profilePlexPaused">Keep artwork visible when paused</label><label class="check"><input type="checkbox" id="profilePlexSummary">Show synopsis in cinema mode</label>
+<p class="subtle">For dedicated mode choose Now Playing in Layout. Smart takeover restores the original card when playback stops. Connect Plex under Plex &amp; webhooks first.</p>
+<details class="profile-extra"><summary>Briefing &amp; calendar reminders</summary><label class="check"><input id="profileMorning" type="checkbox"> Morning briefing</label><label for="profileMorningSeconds">Briefing duration</label><select id="profileMorningSeconds"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select><label class="check"><input id="profileReminderEnabled" type="checkbox"> Enable calendar reminders</label><div id="profileReminderControls" hidden><div class="profile-bottom-options"><div><label for="profileReminderLead">Remind before event</label><select id="profileReminderLead"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></div><div><label for="profileReminderSeconds">Show for</label><select id="profileReminderSeconds"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></div><div><label for="profileReminderStyle">Appearance</label><select id="profileReminderStyle"><option value="full">Full-screen popup</option><option value="banner">Compact banner</option></select></div></div><label class="check"><input id="profileReminderSound" type="checkbox"> Play a chime (when browser permits)</label><label class="check"><input id="profileReminderAllDay" type="checkbox"> Include all-day events at 8 AM</label><label class="check"><input id="profileReminderRepeat" type="checkbox"> Repeat 5 minutes before timed events</label></div><p class="subtle">Browser displays return automatically. Reminders never interrupt a live preview or active Game Day screen. Native Apple TV is unchanged.</p></details>
+</div><div data-profile-panel="appearance" hidden><h2>Appearance</h2><details class="profile-extra" open><summary>Dashboard branding &amp; theme</summary>
 <label for="profileBrandTitle">Dashboard title</label><input id="profileBrandTitle" maxlength="48" placeholder="Digitaloxide">
 <label for="profileBrandSubtitle">Dashboard subtitle</label><input id="profileBrandSubtitle" maxlength="60" placeholder="Home Command Center">
 <label class="check"><input id="profileBrandSubtitleVisible" type="checkbox"> Show subtitle</label>
@@ -347,8 +355,8 @@ body.profile-preview-open{overflow:hidden}
 <select id="profileWeatherRotation"><option value="0">7-day only</option><option value="10">Every 10 seconds</option><option value="20">Every 20 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option></select></div>
 <p class="subtle">Choose Today’s Weather and 7-Day Forecast in a card to rotate them using its rotation interval. Display-specific color overrides take precedence.</p>
 </details>
-<details class="profile-extra"><summary>Individual card appearance</summary><label for="profileAppearanceSlot">Card position</label><select id="profileAppearanceSlot"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option><option value="4">Full-width bottom card</option></select><div id="profileCardColors"></div><button type="button" id="profileResetCard">Reset this card</button></details>
-</section>
+<details class="profile-extra" open><summary>Individual card appearance</summary><label for="profileAppearanceSlot">Card position</label><select id="profileAppearanceSlot"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option><option value="4">Full-width bottom card</option></select><div id="profileCardColors"></div><button type="button" id="profileResetCard">Reset this card</button></details>
+</div><div data-profile-panel="displays" hidden><h2>Displays</h2><p>Save this dashboard and use the assignment controls beside the preview to select connected TVs. The Default Dashboard is inherited by displays without an assigned profile.</p><button type="button" id="profileManageDisplays">Manage displays</button></div></section>
 <section class="card profile-preview-card">
 <div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Layout map</span></div>
 <div id="profileDiagram">
@@ -364,6 +372,14 @@ body.profile-preview-open{overflow:hidden}
 </div>
 </section>
 </div></section>
+<section class="workspace" id="page-plex" hidden>
+<div class="workspace-head"><div><h2>Plex &amp; webhooks</h2><p>Connect Plex playback to your dashboard profiles.</p></div></div>
+<section class="card full"><h2>Incoming Plex webhook</h2><p id="plexConnectionStatus" aria-live="polite">Loading…</p>
+<p>Generate a private URL, then add it under Plex Account settings → Webhooks. Plex Pass is required. The URL is shown only when generated; keep it private.</p>
+<div class="actions"><button type="button" class="primary" id="plexRotate">Generate webhook URL</button><button type="button" id="plexDisconnect">Disable webhook</button><button type="button" id="plexRefresh">Refresh status</button></div>
+<div id="plexSecretBox" hidden><label for="plexSecret">Private webhook URL</label><input id="plexSecret" readonly autocomplete="off"><button type="button" id="plexCopy">Copy URL</button></div>
+<h3>Recent playback</h3><div id="plexSessions"></div><h3>Recent accepted events</h3><div id="plexHistory"></div><p class="subtle">Playback and event history are temporary and clear on server restart. Choose the playback mode and filters for each dashboard under Smart Takeover.</p>
+<button type="button" id="plexOpenProfiles">Open Dashboard Profiles</button></section></section>
 <section class="workspace" id="page-pair" hidden>
 <div class="workspace-head"><div><h2>Pair a display</h2><p>Connect a new TV without changing any of your current dashboard settings.</p></div></div>
 <section class="card full"><h2>Add a new display</h2><p>On your TV, open <strong>dashboard.digitaloxide.online/pair</strong>, then enter the temporary six-digit code below.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><div class="actions"><button class="primary">Approve TV</button></div></form></section>
@@ -376,7 +392,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="actions"><button id="reloadSettings">Reload layout</button><button class="primary" id="saveSettings">Save to all displays</button><button id="resetTarget" hidden>Use shared master for this TV</button></div>
 </section></div>
 <section class="card full settings-editor"><div class="editor-heading"><h2 id="editorTitle">Widget settings</h2><span class="pill" id="settingsContext">Selected destination</span></div>
-<nav class="section-tabs" id="editTabs" hidden><button data-tab="general">General</button><button data-tab="widgets" class="active">Widgets &amp; layout</button><button data-tab="experience">Smart Experience</button><button data-tab="calendars">Calendars</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
+<nav class="section-tabs" id="editTabs" hidden><button data-tab="general">General</button><button data-tab="experience">Smart Experience</button><button data-tab="calendars">Calendars</button><button data-tab="stocks">Stocks</button><button data-tab="sports">Sports</button><button data-tab="weather">Weather</button><button data-tab="photos">Photos</button><button data-tab="voyage">MyVoyageBoard</button></nav>
 <div id="editor"></div></section>
 </section>
 </div></div></section>
@@ -394,4 +410,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=personalization43"></script></body></html>
+</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=plex44"></script></body></html>

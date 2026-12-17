@@ -44,8 +44,8 @@ async function launch(dir,env={}){
   await new Promise(r=>setTimeout(r,30));
  }
  assert.match(logs,/Calendar Connect listening/);
- async function req(route,{method='GET',cookie,body,headers={},status=200,withOrigin=true}={}){
-  const r=await fetch('http://127.0.0.1:'+port+route,{method,headers:{...(withOrigin?{Origin:origin}:{}),'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+ async function req(route,{method='GET',cookie,body,rawBody,headers={},status=200,withOrigin=true}={}){
+  const r=await fetch('http://127.0.0.1:'+port+route,{method,headers:{...(withOrigin?{Origin:origin}:{}),'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...headers},...(rawBody!==undefined?{body:rawBody}:body!==undefined?{body:JSON.stringify(body)}:{})});
   const data=await r.json();
   assert.equal(r.status,status,route+': '+JSON.stringify(data));
   return {data,cookie:r.headers.get('set-cookie')?.split(';')[0],rawCookie:r.headers.get('set-cookie')};
@@ -60,9 +60,9 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await writeFile(join(dir,'store.enc'),encrypt({
    settings:{passwordHash:salt+':'+crypto.scryptSync(password,salt,64).toString('hex'),google:{id:'legacy-client',secret:'legacy-secret'}},
    accounts:{google:{token:{access_token:'private-token',expires_at:Date.now()+3600000},calendars:[{id:'legacy',name:'Private calendar'}],selected:['legacy']}},
-   dashboardSync:{config:{name:'Andrew',theme:'dark',widgets:['Clock','Calendar'],events:[{title:'Private imported event'}]},revision:4,updatedAt:1,displayKeyHash:digest(displayKey)},
+   dashboardSync:{config:{name:'Andrew',theme:'dark',plexMode:'takeover',widgets:['Clock','Calendar'],events:[{title:'Private imported event'}]},revision:4,updatedAt:1,displayKeyHash:digest(displayKey)},
    displayDevices:{[deviceId]:{id:deviceId,name:'Living Room TV',tokenHash:digest(token),createdAt:1,controls:{revision:1,layoutMode:'tv'},profileId}},
-   dashboardProfiles:{[profileId]:{id:profileId,name:'Living room',settings:{name:'Andrew TV',theme:'dark'},appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1,updatedAt:1}},
+   dashboardProfiles:{[profileId]:{id:profileId,name:'Living room',settings:{name:'Andrew TV',theme:'dark',plexMode:'card'},appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1,updatedAt:1}},
    ecoflow:{accessKey:'private-key',secretKey:'private-secret',devices:[],fields:{}}
   }));
   server=await launch(dir);let {req}=server;
@@ -87,6 +87,35 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const {cookie:user,data:registered}=await req('/register',{method:'POST',body:{username:'guest',password,invite:invite.code}});
   await req('/register',{method:'POST',body:{username:'other',password,invite:invite.code},status:401});
   assert.equal(registered.user.role,'user');
+  // The URL is independently revocable and playback stays in the owner's tenant.
+  await req('/dashboard-sync/plex',{status:401});
+  const hook=(await req('/integrations/plex/rotate',{cookie:admin,method:'POST'})).data.url;
+  const hookPath=new URL(hook).pathname.replace('/api/calendar','');
+  assert.equal((await req('/integrations/plex',{cookie:admin})).data.configured,true);
+  assert.equal((await req('/integrations/plex',{cookie:user})).data.configured,false);
+  const event={event:'media.play',Account:{id:12,title:'Andrew'},Player:{uuid:'player',title:'Living room'},Server:{uuid:'server'},Metadata:{ratingKey:'123',type:'movie',title:'Movie night'}};
+  async function send(eventName,path=hookPath,status=200){
+   const form=new FormData();form.set('payload',JSON.stringify({...event,event:eventName}));
+   const request=new Request('https://example.test',{method:'POST',body:form});
+   return req(path,{method:'POST',withOrigin:false,rawBody:Buffer.from(await request.arrayBuffer()),headers:{'Content-Type':request.headers.get('content-type')},status});
+  }
+  await send('media.play','/webhooks/plex/'+'0'.repeat(64),404);
+  await send('media.play');
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback.title,'Movie night');
+  assert.equal((await req('/dashboard-sync/plex',{cookie:user})).data.playback,null);
+  assert.equal((await req('/dashboard-sync/plex',{cookie:user,headers:tvHeaders})).data.playback.title,'Movie night');
+  const plexDraft=(await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{plexMode:'full'}},status:201})).data;
+  assert.equal((await req('/dashboard-profiles/draft-preview/'+plexDraft.previewId+'/plex',{cookie:admin})).data.playback.title,'Movie night');
+  await req('/dashboard-profiles/draft-preview/'+plexDraft.previewId+'/plex',{cookie:user,status:404});
+  await send('media.pause');
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback.status,'paused');
+  await send('media.resume');
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback.status,'playing');
+  await send('media.stop');
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback,null);
+  await req('/integrations/plex',{method:'DELETE',cookie:admin});
+  await send('media.play',hookPath,404);
+
   assert.equal((await req('/dashboard-sync/settings',{cookie:user})).data.initialized,false);
   assert.deepEqual((await req('/display/devices',{cookie:user})).data.devices,[]);
   assert.deepEqual((await req('/dashboard-profiles',{cookie:user})).data.profiles,[]);

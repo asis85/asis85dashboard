@@ -739,8 +739,22 @@ body.browser-apple-tv{background:var(--dashboard-surface,var(--tv-profile-bg))!i
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card,body.browser-apple-tv .browser-bottom-strip{background:var(--slot-bg,#ffffff1a)!important;border-color:var(--slot-border,#ffffff2b)!important;color:var(--slot-fg,#edf6ff)!important;--text:var(--slot-fg,#edf6ff);--tv-profile-fg:var(--slot-fg,#edf6ff);--accent:var(--slot-accent,#38bdf8);--muted:var(--slot-fg,#edf6ff)}
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{color:var(--slot-title,#edf6ff)!important}
 body.browser-apple-tv .browser-bottom-strip .ticker-heading>b,body.browser-apple-tv .browser-bottom-strip>strong{color:var(--slot-title,#edf6ff)!important}
+
+/* Plex artwork and cinema takeover: artwork never stretches or scrolls. */
+.plex-media{display:flex;align-items:center;gap:clamp(10px,1.6vw,28px);width:100%;height:100%;min-height:0;overflow:hidden}
+.plex-media img,.plex-no-art{width:36%;height:100%;min-height:0;object-fit:contain;flex-shrink:0;border-radius:12px;background:#0b1421}
+.plex-no-art{display:grid;place-items:center;color:#99afc4;font-size:2em}
+.plex-meta{flex:1;min-width:0;max-height:100%;overflow:hidden;display:flex;flex-direction:column;gap:.35em;justify-content:center}
+.plex-meta h3{font-size:clamp(18px,2.4vw,52px);line-height:1.1;overflow-wrap:anywhere;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.plex-meta p{margin:0;overflow-wrap:anywhere}.plex-meta small,.plex-player{opacity:.73}.plex-status{font-weight:800;letter-spacing:.09em;font-size:.8em}
+.plex-status.playing{color:#4ade80}.plex-status.paused{color:#fbbf24}
+#plexOverlay{position:fixed;inset:0;background:linear-gradient(125deg,#111b2c,#080e18);color:#edf6ff;z-index:900;display:flex;flex-direction:column;gap:2vh;padding:4vh 5vw;box-sizing:border-box}
+#plexOverlay[hidden]{display:none!important}#plexOverlay .plex-header{display:flex;align-items:center;justify-content:space-between;font-weight:800;letter-spacing:.12em;color:#e5a00d}
+#plexOverlay .plex-content{flex:1;min-height:0}.plex-full-media img,.plex-full-media .plex-no-art{width:40%}.plex-full-media h3{font-size:clamp(30px,5vw,100px)}.plex-full-media .plex-meta{font-size:clamp(16px,1.7vw,36px)}
+.plex-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+@media(max-width:650px){#plexOverlay .plex-media{flex-direction:column}#plexOverlay .plex-media img,#plexOverlay .plex-no-art{width:100%;height:50%}}
 </style></head><body><main><header><div><h1 id="dashboardBrandTitle">DIGITAL<span>OXIDE</span></h1><small id="dashboardBrandSubtitle">HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
-<script src="dashboard-layout.js?v=1"></script>
+<div id="plexOverlay" hidden><div class="plex-header"><span>PLEX · NOW PLAYING</span><button id="plexDismiss" type="button">Dashboard</button></div><div class="plex-content"></div></div><script src="dashboard-layout.js?v=1"></script>
 <script src="display-heartbeat.js"></script>
 <script>
 (function(){

@@ -4,7 +4,7 @@ COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund \
     && mkdir -p /data \
     && chown node:node /data
-COPY server.js ./
+COPY server.js plex.mjs ./
 ENV NODE_ENV=production
 USER node
 EXPOSE 3001

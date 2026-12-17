@@ -5,6 +5,7 @@ import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
+import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
 
 const app=express();
 app.set('trust proxy',1);
@@ -128,7 +129,8 @@ app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-
  // Some Samsung TV browsers omit Origin on same-origin XHR requests.
  // Only the device-token-authenticated heartbeat may use this exception.
  const legacyHeartbeat=req.method==='POST'&&req.path==='/display/heartbeat'&&!req.headers.origin&&!!deviceFromRequest(req);
- if(!legacyHeartbeat)return res.status(403).json({error:'Invalid origin'});
+ const plexHook=req.method==='POST'&&/^\/webhooks\/plex\/[a-f0-9]{64}$/.test(req.path)&&!req.headers.origin;
+ if(!legacyHeartbeat&&!plexHook)return res.status(403).json({error:'Invalid origin'});
 }next()});
 const setupCode=ready()?null:crypto.randomBytes(18).toString('base64url');
 if(setupCode)console.log('\nDIGITALOXIDE CALENDAR FIRST SETUP CODE: '+setupCode+'\nEnter this code in Dashboard > Settings > Calendars; do not share it.\n');
@@ -1214,7 +1216,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','dashboardBackgroundColor','dashboardTextColor',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1277,6 +1279,11 @@ function sanitizeDashboardConfig(input){
   if(key==='eventReminderSeconds'&&!['10','15','30','60'].includes(value))throw Error('Invalid reminder duration');
   if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
   if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
+  if(['dashboardBackgroundColor','dashboardTextColor'].includes(key)&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))throw Error('Invalid dashboard color');
+  if(key==='plexMode'&&!['off','card','takeover','full'].includes(value))throw Error('Invalid Plex mode');
+  if(key==='plexSlot'&&(!Number.isInteger(value)||value<0||value>3))throw Error('Invalid Plex card position');
+  if(['plexAccount','plexPlayer'].includes(key)&&(typeof value!=='string'||value.length>100))throw Error('Invalid Plex filter');
+  if(['plexShowPaused','plexShowSummary'].includes(key)&&typeof value!=='boolean')throw Error('Invalid Plex toggle');
   if(key==='appearanceTheme'&&!['digitaloxide','midnight','ocean','aurora','sunset','forest','custom'].includes(value))throw Error('Invalid appearance theme');
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardAppearance'){
@@ -1649,6 +1656,63 @@ app.get('/dashboard-sync/energy',async(req,res)=>{
  }catch(e){res.json({...status,readings:ecoCache.payload||null,stale:true,error:'Energy service unavailable'})}
 });
 
+// Incoming hooks use an independent, high-entropy, revocable capability URL.
+function plexRuntime(tenant){if(!runtime.has(tenant))runtime.set(tenant,{cache:{time:0,events:[]},ecoCache:{time:0,selected:'',payload:null},previews:new Map()});const r=runtime.get(tenant);return r.plex||=( {sessions:new Map(),history:[],rate:0,window:0} )}
+app.get('/integrations/plex',guard,(req,res)=>{
+ const cfg=state.plexHook,r=plexRuntime(req.account.tenant);
+ currentPlex(r.sessions);
+ const sessions=[...r.sessions.values()].map(({art,summary,ratingKey,...p})=>p);
+ res.json({configured:!!cfg?.hash,history:r.history,sessions});
+});
+app.post('/integrations/plex/rotate',guard,(req,res)=>{
+ const secret=crypto.randomBytes(32).toString('hex');state.plexHook={hash:digest(secret)};
+ const r=plexRuntime(req.account.tenant);r.sessions.clear();r.history=[];persist();
+ res.json({url:base+'/api/calendar/webhooks/plex/'+secret});
+});
+app.delete('/integrations/plex',guard,(req,res)=>{
+ delete state.plexHook;const r=plexRuntime(req.account.tenant);r.sessions.clear();r.history=[];persist();res.json({ok:true});
+});
+function authorizePlex(req,res,next){
+ const token=req.params.token;
+ if(!/^[a-f0-9]{64}$/.test(token))return res.status(404).json({error:'Not found'});
+ const hashed=digest(token),owner=Object.values(database.users).find(u=>u.tenant.plexHook?.hash&&equal(u.tenant.plexHook.hash,hashed));
+ if(!owner)return res.status(404).json({error:'Not found'});
+ const r=plexRuntime(owner.tenant),now=Date.now();
+ if(now-r.window>=60000){r.window=now;r.rate=0}
+ if(++r.rate>120)return res.status(429).json({error:'Too many events'});
+ req.plexOwner=owner;next();
+}
+app.post('/webhooks/plex/:token',authorizePlex,express.raw({type:'multipart/form-data',limit:'768kb'}),(req,res)=>{
+ try{
+  const {payload,art}=parsePlex(req.body,req.get('Content-Type')),r=plexRuntime(req.plexOwner.tenant);
+  currentPlex(r.sessions);
+  if(applyPlex(r.sessions,payload,art)){r.history.unshift({event:payload.event,time:Date.now()});r.history=r.history.slice(0,30)}
+  res.json({ok:true});
+ }catch{return res.status(400).json({error:'Invalid Plex webhook'})}
+});
+app.get('/dashboard-sync/plex',(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in'});
+ // The resolved display profile is authoritative; never accept arbitrary target/filter queries.
+ const doc=scopedDashboardDocument(req);
+ if(doc.error)return res.status(doc.error).json({error:doc.message});
+ res.json({playback:visiblePlex(req.owner.tenant,doc.settings||{})});
+});
+function visiblePlex(tenant,settings){
+ if(!tenant.plexHook?.hash||!['card','takeover','full'].includes(settings.plexMode))return null;
+ const playback=currentPlex(plexRuntime(tenant).sessions,settings);
+ if(!playback||playback.status==='paused'&&settings.plexShowPaused===false)return null;
+ const {accountId,serverId,playerId,ratingKey,account,...safe}=playback;return safe;
+}
+app.get('/dashboard-profiles/draft-preview/:id/plex',guard,(req,res)=>{
+ const draft=tenantRuntime().previews.get(req.params.id);
+ if(!draft||draft.expiresAt<Date.now())return res.status(404).json({error:'Preview expired'});
+ res.json({playback:visiblePlex(req.account.tenant,draft.settings)});
+});
+app.get('/dashboard-profiles/:id/plex',guard,(req,res)=>{
+ const profile=state.dashboardProfiles[req.params.id];
+ if(!profile)return res.status(404).json({error:'Profile not found'});
+ res.json({playback:visiblePlex(req.account.tenant,profile.settings)});
+});
 app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
  const doc=scopedDashboardDocument(req);
