@@ -73,6 +73,7 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const login=await req('/login',{method:'POST',body:{username:'asis85',password}});
   const admin=login.cookie;assert.match(login.rawCookie,/HttpOnly/i);assert.match(login.rawCookie,/Secure/i);
   assert.equal(login.data.user.role,'system-admin');
+
   assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
   assert.equal((await req('/provider-config',{cookie:admin})).data.google.id,'legacy-client');
   assert.equal((await req('/calendars',{cookie:admin})).data.google.calendars[0].name,'Private calendar');
@@ -100,12 +101,14 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await req('/dashboard-sync/settings?deviceId='+deviceId,{headers:tvHeaders,status:403});
   await req('/dashboard-sync/settings',{method:'PUT',headers:tvHeaders,body:{revision:4,settings:{}},status:401});
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,headers:{'X-Digitaloxide-Account':'admin'},body:{revision:0,settings:{}},status:409});
-  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',widgets:['Clock'],tvSlots:[{id:0,widgets:['Weather'],seconds:30},{id:1,widgets:[],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:[],seconds:0}],tvBrowserSlots:[{id:0,widgets:["Today's Weather",'7-Day Forecast'],seconds:30},{id:1,widgets:[],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:[],seconds:0}],stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'fast',stockTickerCharts:false,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,appearanceTheme:'ocean',cardOpacity:35,cardAppearance:{'4':{opacity:0,textColor:'#f4d78a'}}}}});
+  await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{bottomStripHeight:99}},status:400});
+  const save=await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest',theme:'light',bottomStripHeight:18,widgets:['Clock'],tvSlots:[{id:0,widgets:['Weather'],seconds:30},{id:1,widgets:[],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:[],seconds:0}],tvBrowserSlots:[{id:0,widgets:["Today's Weather",'7-Day Forecast'],seconds:30},{id:1,widgets:[],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:[],seconds:0}],stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'fast',stockTickerCharts:false,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,appearanceTheme:'ocean',cardOpacity:35,cardAppearance:{'4':{opacity:0,textColor:'#f4d78a'}}}}});
   assert.deepEqual(save.data.settings.tvBrowserSlots[0].widgets,["Today's Weather",'7-Day Forecast']);assert.deepEqual(save.data.settings.tvSlots[0].widgets,['Weather']);
-  assert.equal(save.data.settings.theme,'light');assert.equal(save.data.settings.stockTickerSpeed,'fast');assert.equal(save.data.settings.stockTickerCharts,false);
-  await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:1,settings:{stockTickerSpeed:'nonsense'}},status:400});
+  assert.equal(save.data.settings.bottomStripHeight,18);
   assert.equal(save.data.settings.appearanceTheme,'ocean');assert.equal(save.data.settings.cardOpacity,35);assert.equal(save.data.settings.cardAppearance['4'].opacity,0);
   for(const settings of [{appearanceTheme:'invalid'},{cardOpacity:101},{cardAppearance:{'5':{opacity:10}}},{cardAppearance:{'1':{backgroundColor:'url(evil)'}}},{cardAppearance:{'0':{opacity:-1}}}])await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:1,settings},status:400});
+  assert.equal(save.data.settings.theme,'light');assert.equal(save.data.settings.stockTickerSpeed,'fast');assert.equal(save.data.settings.stockTickerCharts,false);
+  await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:1,settings:{stockTickerSpeed:'nonsense'}},status:400});
   assert.equal((await req('/dashboard-sync/settings',{cookie:admin})).data.settings.name,'Andrew');
   // A wall display's token keeps it in its original tenant despite another user's cookie.
   assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders,cookie:user})).data.settings.name,'Andrew TV');
@@ -118,7 +121,10 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const approval=(await req('/display/pair/approve',{method:'POST',cookie:user,body:{code:pair.code,name:'Guest TV'}})).data;
   const claim=(await req('/display/pair/status/'+pair.pairId,{headers:{'X-Digitaloxide-Pair-Secret':pair.pairSecret}})).data;
   assert.equal(claim.deviceId,approval.device.id);
-  assert.equal((await req('/dashboard-sync/settings',{headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}})).data.settings.name,'Guest');
+  const guestDisplay=(await req('/dashboard-sync/settings',{headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}})).data.settings;
+  assert.equal(guestDisplay.name,'Guest');
+  assert.equal(guestDisplay.bottomStripHeight,18);
+  assert.deepEqual(guestDisplay.tvSlots,save.data.settings.tvSlots);
   assert.equal((await req('/display/devices',{cookie:admin})).data.devices.length,1);
   await req('/account',{method:'PATCH',cookie:user,body:{username:'guest-renamed',password}});
   await req('/logout',{method:'POST',cookie:user,body:{}});

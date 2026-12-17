@@ -132,13 +132,7 @@ If the built-in browser continues showing a blank page, first try reloading/clea
 
 ## v3.8 — 1920 × 1080 Living Room TV layout and browser wake option
 
-The per-display **Connected displays** controls now include **Screen layout**, **Reduce margins & spacing**, **Fill available space**, and **Keep browser awake (if supported)**.
-
-**Living Room TV** defaults to **TV Optimized**, with compact spacing and automatic empty-space expansion enabled. Other paired TVs default to the existing **Standard** layout until selected in Admin. Existing displays do not need to be paired again. These visual preferences belong to the display itself; the normal desktop dashboard and its master configuration are unchanged.
-
-TV Optimized makes the content use the full 1920 × 1080 screen width, increases the clock's prominence, uses a two-column TV-focused layout, limits extra padding, and lets the final visible card fill gaps when off-season Sports is hidden. **Minimal** is an alternate layout showing only Clock, Weather and Photos without changing which widgets are enabled in the master dashboard. Switching back to **Standard** restores the previous layout.
-
-From **/admin → Connected displays → Living Room TV**, select TV Optimized, enable the two spacing settings, and click **Save device**. Changes are applied through the paired TV heartbeat without rebuilding the shared master layout.
+**Updated by the unified five-box layout:** the old Standard, TV Optimized and Minimal browser layouts are replaced by a single viewport-responsive dashboard with four main cards and a full-width stocks/facts box. Manage the widgets in **Admin → Widgets & layout** or **Dashboard Profile Studio**. The old layout mode fields remain accepted for existing native clients and stored devices. **Reduce margins & spacing**, **Keep browser awake**, wall mode, clock-only mode and header visibility remain per-display preferences. Existing paired displays do not need to re-pair.
 
 ### Samsung built-in browser screensaver
 

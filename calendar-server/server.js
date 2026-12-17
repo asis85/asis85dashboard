@@ -1217,7 +1217,7 @@ const dashboardConfigKeys=new Set([
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1230,31 +1230,9 @@ function displayAccess(req){
   &&typeof expected==='string'&&equal(crypto.createHash('sha256').update(supplied).digest('hex'),expected);
 }
 function dashboardRole(req){return logged(req)?'admin':displayAccess(req)?'display':'none'}
-function migrateCardLayout(config){
- const known=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
- const weather=["Today's Weather",'7-Day Forecast'];
- const valid=slots=>Array.isArray(slots)&&slots.length===4&&slots.every(slot=>slot&&Array.isArray(slot.widgets));
- if(!valid(config.tvBrowserSlots)||config.tvBrowserStyle===false){
-  const existing=valid(config.tvBrowserSlots)?config.tvBrowserSlots:valid(config.tvSlots)?config.tvSlots:null;
-  const order=Array.isArray(config.widgets)?config.widgets:['Clock','Weather','Calendar','Photos'];
-  const visible=[...new Set(order.map(w=>w==='NFL'?'Sports':w).filter(w=>known.includes(w)&&!(config.hidden||[]).includes(w)))];
-  const slots=Array.from({length:4},(_,id)=>({id,widgets:[],seconds:30}));
-  // Classic browser order is authoritative when it was explicitly selected.
-  if(config.tvBrowserStyle===false&&Array.isArray(config.widgets))visible.forEach((w,i)=>slots[i%4].widgets.push(w));
-  else if(existing)existing.forEach((slot,i)=>{slots[i]={id:i,widgets:[...slot.widgets],seconds:slot.seconds??30}});
-  else visible.forEach((w,i)=>slots[i%4].widgets.push(w));
-  config.tvBrowserSlots=slots.map(slot=>({...slot,widgets:[...new Set(slot.widgets.flatMap(w=>w==='Weather'?(Number(config.weatherRotateInterval)===0?[weather[1]]:weather):[w]))],seconds:slot.widgets.length===1&&slot.widgets[0]==='Weather'&&Number(config.weatherRotateInterval)>0?Number(config.weatherRotateInterval):slot.seconds}));
- }
- if(!config.tvBrowserSlots)config.tvBrowserSlots=config.tvSlots;
- config.tvSlots=config.tvBrowserSlots.map((slot,id)=>({...slot,id,widgets:[...new Set(slot.widgets.map(w=>weather.includes(w)?'Weather':w))]}));
- config.tvBrowserStyle=true;
- if(typeof config.bottomStripEnabled!=='boolean')config.bottomStripEnabled=true;
- return config;
-}
 function upgradeSportsSettings(input){
  if(!input||typeof input!=='object')return input;
  const out={...input};
- if(['tvSlots','tvBrowserSlots'].some(key=>key in out&&(!Array.isArray(out[key])||out[key].length!==4||out[key].some((slot,i)=>!slot||slot.id!==i||!Array.isArray(slot.widgets)||!Number.isInteger(slot.seconds)||slot.seconds<0||slot.seconds>3600))))return out;
  if(Array.isArray(out.widgets)){
   const index=out.widgets.indexOf('NFL');
   out.widgets=out.widgets.filter(n=>n!=='NFL');
@@ -1274,7 +1252,7 @@ function upgradeSportsSettings(input){
  if(out.sportsRotateInterval==null)out.sportsRotateInterval='20';
  if(out.sportsNFL==null)out.sportsNFL=true;
  if(out.sportsMLB==null)out.sportsMLB=true;
- return migrateCardLayout(out);
+ return out;
 }
 function dashboardDocument(){
  const data=state.dashboardSync||{};
@@ -1311,6 +1289,7 @@ function sanitizeDashboardConfig(input){
   if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
   if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
   if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');
+  if(key==='bottomStripHeight'&&![10,14,18].includes(value))throw Error('Invalid bottom strip height');
   if(key==='bottomStripSeconds'&&(!Number.isInteger(value)||value<10||value>3600))throw Error('Invalid bottom strip rotation interval');
   if(key==='stockTickerStyle'&&!['detailed','compact'].includes(value))throw Error('Invalid stock ticker style');
   if(key==='stockTickerMovement'&&!['scroll','rotate'].includes(value))throw Error('Invalid stock ticker movement');
@@ -1363,7 +1342,7 @@ function deviceEffectiveControls(device){
 function publicDashboardProfile(profile){
  const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
  return {id:profile.id,name:profile.name,description:profile.description||'',
-  settings:upgradeSportsSettings(profile.settings),appearance:profile.appearance,
+  settings:profile.settings,appearance:profile.appearance,
   revision:profile.revision,updatedAt:profile.updatedAt,
   assignedDevices:usedBy.map(d=>({id:d.id,name:d.name}))};
 }
