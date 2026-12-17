@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
-const defaults={dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:['Clock','Weather','Calendar','Photos'],hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -11,11 +11,43 @@ let s;try{s=previewRequested?{...defaults}:{...defaults,...JSON.parse(localStora
 if(!previewRequested&&!dedicatedDisplay){localStorage.removeItem('dxhome');try{sessionStorage.removeItem('dx-calendar-lastgood')}catch{}}
 // Preserve existing widget ordering when new widgets are introduced.
 // Upgrade prior NFL widget position, size and visibility without losing layout.
+function migrateCardLayout(config){
+ const known=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+ const weather=["Today's Weather",'7-Day Forecast'];
+ const valid=slots=>Array.isArray(slots)&&slots.length===4&&slots.every(slot=>slot&&Array.isArray(slot.widgets));
+ if(!valid(config.tvBrowserSlots)||config.tvBrowserStyle===false){
+  const existing=valid(config.tvBrowserSlots)?config.tvBrowserSlots:valid(config.tvSlots)?config.tvSlots:null;
+  const order=Array.isArray(config.widgets)?config.widgets:['Clock','Weather','Calendar','Photos'];
+  const visible=[...new Set(order.map(w=>w==='NFL'?'Sports':w).filter(w=>known.includes(w)&&!(config.hidden||[]).includes(w)))];
+  const slots=Array.from({length:4},(_,id)=>({id,widgets:[],seconds:30}));
+  // Classic browser order is authoritative when it was explicitly selected.
+  if(config.tvBrowserStyle===false&&Array.isArray(config.widgets))visible.forEach((w,i)=>slots[i%4].widgets.push(w));
+  else if(existing)existing.forEach((slot,i)=>{slots[i]={id:i,widgets:[...slot.widgets],seconds:slot.seconds??30}});
+  else visible.forEach((w,i)=>slots[i%4].widgets.push(w));
+  config.tvBrowserSlots=slots.map(slot=>({...slot,widgets:[...new Set(slot.widgets.flatMap(w=>w==='Weather'?(Number(config.weatherRotateInterval)===0?[weather[1]]:weather):[w]))],seconds:slot.widgets.length===1&&slot.widgets[0]==='Weather'&&Number(config.weatherRotateInterval)>0?Number(config.weatherRotateInterval):slot.seconds}));
+ }
+ if(!config.tvBrowserSlots)config.tvBrowserSlots=config.tvSlots;
+ config.tvSlots=config.tvBrowserSlots.map((slot,id)=>({...slot,id,widgets:[...new Set(slot.widgets.map(w=>weather.includes(w)?'Weather':w))]}));
+ config.tvBrowserStyle=true;
+ if(typeof config.bottomStripEnabled!=='boolean')config.bottomStripEnabled=true;
+ return config;
+}
+const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
+const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
+ const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
+ const alpha=Math.round(Math.max(0,Math.min(100,style.opacity??opacity))*2.55).toString(16).padStart(2,'0');
+ const fg=validCardHex(style.textColor)?style.textColor:text;
+ const ac=validCardHex(style.accentColor)?style.accentColor:accent;
+ el.style.setProperty('--slot-bg',bg+alpha);el.style.setProperty('--slot-fg',fg);
+ el.style.setProperty('--slot-title',validCardHex(style.titleColor)?style.titleColor:fg);
+ el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
+}
 function migrateSportsLayout(config){
  if(!config||typeof config!=='object')return;
  if(Array.isArray(config.widgets)){
   config.widgets=config.widgets.map(n=>n==='NFL'?'Sports':n);
-  config.widgets=[...new Set([...config.widgets.filter(n=>names.includes(n)),...names.filter(n=>!config.widgets.includes(n))])];
+  config.widgets=[...new Set(config.widgets.filter(n=>names.includes(n)))];
  }
  if(Array.isArray(config.hidden)){
   config.hidden=[...new Set(config.hidden.map(n=>n==='NFL'?'Sports':n))];
@@ -24,6 +56,7 @@ function migrateSportsLayout(config){
   config.tileSizes={...config.tileSizes,Sports:config.tileSizes.NFL};
  }
  if(config.tileSizes)delete config.tileSizes.NFL;
+ migrateCardLayout(config);
 }
 migrateSportsLayout(s);
 let token='',weather=null,remote={},tab='General',seq=0;
@@ -71,7 +104,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
@@ -156,6 +189,7 @@ function renderBrowserBottomStrip(){
  let node=$('browserBottomStrip');
  if(!active){if(node)node.remove();tickerSignature='';return}
  if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';$('grid').insertAdjacentElement('afterend',node);tickerSignature=''}
+ applySlotAppearance(node,4);
  const quotes=marketData?.quotes||[];
  const mode=['stocks','facts','both'].includes(s.bottomStripMode)?s.bottomStripMode:'stocks';
  const showFact=mode==='facts'||(mode==='both'&&bottomStripFace%2===1);
@@ -247,7 +281,7 @@ async function loadProfileBrowserPreview(){
 }
 
 function browserFourCardActive(){
- return Boolean((profilePreviewReady||(pairedDeviceToken&&syncInitialized))&&s.tvBrowserStyle===true&&Array.isArray(s.tvSlots)&&s.tvSlots.length===4);
+ return Boolean(s.tvBrowserStyle===true&&Array.isArray(s.tvSlots)&&s.tvSlots.length===4);
 }
 function browserTVSlots(){
  const slots=s.tvBrowserSlots||s.tvSlots;
@@ -264,6 +298,10 @@ function browserTVRefreshTheme(){
  const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
  document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor||(light?'#F4F7FB':'#07111F'));
  document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor||(light?'#172435':'#EDF6FF'));
+ const theme=appearanceThemes[s.appearanceTheme],base=browserTVColors.backgroundColor||(theme?.[0]||(light?'#F4F7FB':'#07111F'));
+ document.body.style.setProperty('--tv-profile-bg',base);
+ document.body.style.setProperty('--dashboard-surface',theme&&base.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':base);
+ document.body.style.setProperty('--dashboard-accent',theme?.[2]||(light?'#0878bd':'#38bdf8'));
 }
 function browserTVChooseCards(){
  const slots=browserTVSlots(),used=new Set();
@@ -864,6 +902,7 @@ function render(){
  scheduleGridLayout();
 }
 
+function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8')}
 function renderBrowserFourCards(grid){
  grid.classList.add('browser-four-grid');
  const selected=browserTVChooseCards();
@@ -872,6 +911,7 @@ function renderBrowserFourCards(grid){
   // Update content in-place; leave photos loaded when another widget refreshes.
   for(let i=0;i<4;i++){
    const card=grid.children[i],name=selected[i];
+   applySlotAppearance(card,i);
    if(!name||card.dataset.widget!==name)continue;
    const contentNode=card.querySelector('.widget-content');
    if(contentNode&&name!=='Photos'){
@@ -903,6 +943,7 @@ function renderBrowserFourCards(grid){
   card.className='card browser-four-card';
   card.dataset.widget=name||'';
   card.dataset.tvSlot=String(idx);
+  applySlotAppearance(card,idx);
   card.style.gridColumn='';card.style.gridRowEnd='';
   card.removeAttribute('data-tile-size');
   return card;
@@ -2025,7 +2066,7 @@ if(tab==='Sports')p.innerHTML='<h3>Sports tracker — NFL & MLB</h3><p class="st
  '<p><button id="refreshSports">Refresh sports status</button></p><p class="status">'+esc(nflError||'NFL data: ESPN public feed')+' · '+esc(mlbError||'MLB data: ESPN public feed')+'</p>'+
  '<p class="status">Live scores check about once per minute. Data may be delayed. When enabled, the Sports card skips off-season leagues. If neither selected team is active, the card hides until games approach.</p>';
 if(tab==='Services')p.innerHTML='<label>Name|URL on each line</label><textarea data-key="services">'+esc(s.services)+'</textarea>';
-if(tab==='Widgets')p.innerHTML='<p class="status">Use Edit Layout on the dashboard to drag and resize cards. You can also change their order and size here.</p>'+s.widgets.map((n,i)=>'<div class="row entry widget-sort-row" draggable="true" data-sort-index="'+i+'"><span class="sort-grip" title="Drag to reorder">⠿</span><label><input type="checkbox" data-widget="'+esc(n)+'" '+(!s.hidden.includes(n)?'checked':'')+'> '+esc(n)+'</label><select aria-label="Size for '+esc(n)+'" data-size-widget="'+esc(n)+'" class="widget-size-picker">'+Object.keys(tileWidths).map(size=>'<option value="'+size+'" '+(tileSize(n)===size?'selected':'')+'>'+sizeLabels[size]+'</option>').join('')+'</select><div><button type="button" aria-label="Move '+esc(n)+' up" data-move="'+i+',-1" '+(!i?'disabled':'')+'>↑</button> <button type="button" aria-label="Move '+esc(n)+' down" data-move="'+i+',1" '+(i===s.widgets.length-1?'disabled':'')+'>↓</button></div></div>').join('');
+if(tab==='Widgets')p.innerHTML='<p>Configure the four cards and optional fifth card in <a href="/admin#profiles">Dashboard Profiles</a>.</p>';
 if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
 if(tab==='Backup')p.innerHTML='<button id="export">Export settings</button><label>Restore settings</label><input id="restore" type="file" accept=".json">';
 if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.key==='fitScreen'||el.dataset.key==='displayMode')return;el.disabled=true;});

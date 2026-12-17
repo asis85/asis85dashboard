@@ -383,8 +383,7 @@ function renderEditor(){
    pickField('clockInfoRight','Clock information box 2',config.clockInfoRight||'none',clockInfoOptions)+
    '<p class="subtle">To customize one screen, select its destination above before saving. Named profiles have their own appearance colors in Dashboard Profile Studio.</p>';
  }else if(activeTab==='widgets'){
-  p.innerHTML='<p>Toggle visibility, choose tile size, or use arrows to change the shared display order.</p>'+
-  config.widgets.map((n,i)=>'<div class="widget-item" data-widget="'+esc(n)+'"><label><input type="checkbox" data-visible="'+esc(n)+'" '+(!config.hidden.includes(n)?'checked':'')+'>'+esc(n)+'</label><select data-size="'+esc(n)+'">'+sizes.map(size=>'<option value="'+size+'" '+((config.tileSizes[n]||'medium')===size?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[size])+'</option>').join('')+'</select><button data-move="-1" aria-label="Move up">↑</button><button data-move="1" aria-label="Move down">↓</button></div>').join('');
+  p.innerHTML='<p>All displays now use four cards and an optional bottom card. Configure layouts and appearance in <a href="#profiles">Dashboard Profiles</a>.</p>';
  }else if(activeTab==='experience'){
   p.innerHTML='<p>Smart Experience features are optional and can be configured for each destination. Your existing widget layout and photo rotation are preserved.</p>'+
   '<label class="check"><input type="checkbox" data-bool="experienceBackground" '+(config.experienceBackground?'checked':'')+'> Living backgrounds · time and weather-aware colors</label>'+
@@ -530,15 +529,48 @@ $('resetTarget').onclick=async()=>{
 
 /* Dashboard Profile Studio — no new TV app required. Profiles share the
    existing dashboard config schema and are stored by the calendar service. */
+function migrateCardLayout(config){
+ const known=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+ const weather=["Today's Weather",'7-Day Forecast'];
+ const valid=slots=>Array.isArray(slots)&&slots.length===4&&slots.every(slot=>slot&&Array.isArray(slot.widgets));
+ if(!valid(config.tvBrowserSlots)||config.tvBrowserStyle===false){
+  const existing=valid(config.tvBrowserSlots)?config.tvBrowserSlots:valid(config.tvSlots)?config.tvSlots:null;
+  const order=Array.isArray(config.widgets)?config.widgets:['Clock','Weather','Calendar','Photos'];
+  const visible=[...new Set(order.map(w=>w==='NFL'?'Sports':w).filter(w=>known.includes(w)&&!(config.hidden||[]).includes(w)))];
+  const slots=Array.from({length:4},(_,id)=>({id,widgets:[],seconds:30}));
+  // Classic browser order is authoritative when it was explicitly selected.
+  if(config.tvBrowserStyle===false&&Array.isArray(config.widgets))visible.forEach((w,i)=>slots[i%4].widgets.push(w));
+  else if(existing)existing.forEach((slot,i)=>{slots[i]={id:i,widgets:[...slot.widgets],seconds:slot.seconds??30}});
+  else visible.forEach((w,i)=>slots[i%4].widgets.push(w));
+  config.tvBrowserSlots=slots.map(slot=>({...slot,widgets:[...new Set(slot.widgets.flatMap(w=>w==='Weather'?(Number(config.weatherRotateInterval)===0?[weather[1]]:weather):[w]))],seconds:slot.widgets.length===1&&slot.widgets[0]==='Weather'&&Number(config.weatherRotateInterval)>0?Number(config.weatherRotateInterval):slot.seconds}));
+ }
+ if(!config.tvBrowserSlots)config.tvBrowserSlots=config.tvSlots;
+ config.tvSlots=config.tvBrowserSlots.map((slot,id)=>({...slot,id,widgets:[...new Set(slot.widgets.map(w=>weather.includes(w)?'Weather':w))]}));
+ config.tvBrowserStyle=true;
+ if(typeof config.bottomStripEnabled!=='boolean')config.bottomStripEnabled=true;
+ return config;
+}
+const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
+const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
+ const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
+ const alpha=Math.round(Math.max(0,Math.min(100,style.opacity??opacity))*2.55).toString(16).padStart(2,'0');
+ const fg=validCardHex(style.textColor)?style.textColor:text;
+ const ac=validCardHex(style.accentColor)?style.accentColor:accent;
+ el.style.setProperty('--slot-bg',bg+alpha);el.style.setProperty('--slot-fg',fg);
+ el.style.setProperty('--slot-title',validCardHex(style.titleColor)?style.titleColor:fg);
+ el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
+}
 function cloneProfileConfig(source){
  const initial=source&&typeof source==='object'?JSON.parse(JSON.stringify(source)):{};
  const order=Array.isArray(initial.widgets)?initial.widgets.map(x=>x==='NFL'?'Sports':x).filter(x=>names.includes(x)):[];
- initial.widgets=[...new Set([...order,...names])];
+ initial.widgets=order.length?order:['Clock','Weather','Calendar','Photos'];
  initial.dashboardTitle=typeof initial.dashboardTitle==='string'&&initial.dashboardTitle.trim()?initial.dashboardTitle:'Digitaloxide';
  initial.dashboardSubtitle=typeof initial.dashboardSubtitle==='string'?initial.dashboardSubtitle:'Home Command Center';
  initial.dashboardSubtitleVisible=initial.dashboardSubtitleVisible!==false;
  initial.hidden=Array.isArray(initial.hidden)?initial.hidden.filter(x=>names.includes(x)):[];
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
+ migrateCardLayout(initial);
  initial.tvSlots=normalizedTVSlots(initial.tvSlots);
  initial.tvBrowserStyle=initial.tvBrowserStyle===true;
  if(initial.tvBrowserStyle)initial.tvBrowserSlots=splitLegacyWeather(normalizedTVSlots(initial.tvBrowserSlots||initial.tvSlots,true),initial.weatherRotateInterval);
@@ -600,6 +632,7 @@ function emptyProfileDraft(){
  base.tvBrowserSlots=splitLegacyWeather(base.tvSlots,20);
  base.tvBrowserStyle=true;
  base.bottomStripEnabled=true;
+ base.appearanceTheme='digitaloxide';base.cardOpacity=10;base.cardAppearance={};
  base.bottomStripMode='stocks';
  base.bottomStripSeconds=30;
  base.weatherRotateInterval='20';
@@ -649,11 +682,13 @@ function renderProfileStudio(){
  $('profileText').value=profileDraft.appearance?.textColor||'#edf6ff';
  $('profileDelete').disabled=!activeProfileId;
  $('profileDuplicate').disabled=!activeProfileId;
- renderProfileWidgets();
  renderTVSlots();
  $('profileOpenLive').disabled=false;
- $('profileLayoutMode').value=profileDraft.settings.tvBrowserStyle===true?'tv':'desktop';
- setProfileSelect('profileWeatherRotation',profileDraft.settings.weatherRotateInterval??'20');
+ $('profileLayoutMode').value=profileDraft.settings.bottomStripEnabled?'five':'four';
+ $('profileTheme').value=profileDraft.settings.appearanceTheme||'custom';
+ $('profileOpacity').value=profileDraft.settings.cardOpacity??10;
+ $('profileOpacityValue').textContent=$('profileOpacity').value+'%';
+ renderCardAppearance();
  $('profileBottomStripEnabled').checked=profileDraft.settings.bottomStripEnabled===true;
  $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
  setProfileSelect('profileBottomStripSeconds',profileDraft.settings.bottomStripSeconds||30);
@@ -676,17 +711,16 @@ function setProfileSelect(id,value){
  select.value=v;
 }
 function updateProfileLayoutControls(){
- const four=profileDraft.settings.tvBrowserStyle===true;
+ const four=true;
+ $('profileLayoutMode').value=profileDraft.settings.bottomStripEnabled?'five':'four';
  $('profileReminderControls').hidden=!profileDraft.settings.eventReminderEnabled;
  $('profileReminderRepeat').disabled=Number(profileDraft.settings.eventReminderLead)<=5;
- $('profileClassicWidgets').hidden=four;
  $('profileStripSection').hidden=!four;
  $('profileStripOptions').hidden=!profileDraft.settings.bottomStripEnabled;
  $('profileTickerOptions').hidden=!four||!profileDraft.settings.bottomStripEnabled||profileDraft.settings.bottomStripMode==='facts';
  $('profileTickerDetails').hidden=profileDraft.settings.stockTickerStyle==='compact';
  $('profileTickerRotationRow').hidden=profileDraft.settings.stockTickerMovement!=='rotate';
  $('profileTickerSpeed').disabled=profileDraft.settings.stockTickerMovement==='rotate';
- $('profileLegacyWeather').hidden=four;
  $('profileCardEditorTitle').textContent=four?'Choose a card to edit':'Native Apple TV cards';
 }
 function updateProfileDirty(){
@@ -703,20 +737,6 @@ function markProfileChanged(){
  profileChanged=true;
  updateProfileLayoutControls();updateProfileDirty();renderProfilePreview();
 
-}
-function renderProfileWidgets(){
- const holder=$('profileWidgetEditor');
- if(!profileDraft||!holder)return;
- const settings=profileDraft.settings;
- holder.innerHTML=settings.widgets.map((widget,i)=>{
-  const visible=!settings.hidden.includes(widget),size=settings.tileSizes[widget]||'medium';
-  return '<div class="profile-widget" data-profile-widget="'+esc(widget)+'">'+
-   '<label class="'+(visible?'':'inactive')+'"><input type="checkbox" data-profile-visible="'+esc(widget)+'" '+(visible?'checked':'')+'>'+esc(widget)+'</label>'+
-   '<select data-profile-size="'+esc(widget)+'" aria-label="Size of '+esc(widget)+'">'+sizes.map(n=>
-    '<option value="'+n+'" '+(size===n?'selected':'')+'>'+({small:'Small',medium:'Medium',large:'Wide'}[n])+'</option>').join('')+'</select>'+
-   '<button type="button" data-profile-move="-1" '+(i===0?'disabled':'')+' aria-label="Move '+esc(widget)+' up">↑</button>'+
-   '<button type="button" data-profile-move="1" '+(i===settings.widgets.length-1?'disabled':'')+' aria-label="Move '+esc(widget)+' down">↓</button></div>';
- }).join('');
 }
 function renderTVSlots(){
  const holder=$('profileTVSlots');
@@ -737,7 +757,7 @@ function renderTVSlots(){
 }
 function selectProfileSlot(index,focus=false){
  if(!profileDraft||!Number.isInteger(index)||index<0||index>3)return;
- profileSelectedSlot=index;renderTVSlots();renderProfilePreview();
+ profileSelectedSlot=index;$('profileAppearanceSlot').value=String(index);renderCardAppearance();renderTVSlots();renderProfilePreview();
  if(focus)$('profileTVSlots').querySelector('[data-select-slot="'+index+'"]')?.focus();
 }
 $('profileTVSlots').onclick=e=>{
@@ -757,12 +777,20 @@ $('profileTVSlots').onchange=e=>{
  const replacement=widget?[...$('profileTVSlots').querySelectorAll('[data-tv-widget]')].find(input=>input.dataset.tvWidget===widget):$('profileTVSlots').querySelector('[data-tv-rotate]');
  replacement?.focus();markProfileChanged();
 };
-$('profileLayoutMode').onchange=e=>{
- if(!profileDraft)return;
- profileDraft.settings.tvBrowserStyle=e.target.value==='tv';
- if(profileDraft.settings.tvBrowserStyle)profileDraft.settings.tvBrowserSlots=activeProfileSlots(profileDraft.settings);
- renderTVSlots();markProfileChanged();
-};
+$('profileLayoutMode').onchange=e=>{if(!profileDraft)return;profileDraft.settings.bottomStripEnabled=e.target.value==='five';$('profileBottomStripEnabled').checked=profileDraft.settings.bottomStripEnabled;markProfileChanged()};
+function renderCardAppearance(){
+ const index=$('profileAppearanceSlot').value||'0', values=profileDraft.settings.cardAppearance?.[index]||{};
+ const colors={backgroundColor:'#ffffff',textColor:profileDraft.appearance.textColor,titleColor:profileDraft.appearance.textColor,accentColor:appearanceThemes[profileDraft.settings.appearanceTheme]?.[2]||'#38bdf8',borderColor:'#ffffff'};
+ $('profileCardColors').innerHTML=Object.entries(colors).map(([key,fallback])=>'<div class="tv-color-row"><label>'+({backgroundColor:'Background',textColor:'Text',titleColor:'Title',accentColor:'Accent',borderColor:'Border'}[key])+' <input type="color" data-card-color="'+key+'" value="'+esc(validCardHex(values[key])?values[key]:fallback)+'"></label><label><input type="checkbox" data-card-inherit="'+key+'" '+(!values[key]?'checked':'')+'> Inherit</label></div>').join('')+'<label><input type="checkbox" id="cardInheritOpacity" '+(values.opacity==null?'checked':'')+'> Inherit dashboard opacity</label><input type="range" id="cardSlotOpacity" min="0" max="100" value="'+(values.opacity??profileDraft.settings.cardOpacity??10)+'"><output id="cardSlotOpacityValue">'+(values.opacity??profileDraft.settings.cardOpacity??10)+'%</output>';
+ $('cardSlotOpacity').disabled=values.opacity==null;
+}
+function selectedCardAppearance(){const settings=profileDraft.settings;settings.cardAppearance??={};return settings.cardAppearance[$('profileAppearanceSlot').value]??={};}
+$('profileAppearanceSlot').onchange=renderCardAppearance;
+$('profileCardColors').oninput=e=>{const t=e.target,v=selectedCardAppearance();if(t.dataset.cardColor){v[t.dataset.cardColor]=t.value;const box=$('profileCardColors').querySelector('[data-card-inherit="'+t.dataset.cardColor+'"]');box.checked=false}else if(t.id==='cardSlotOpacity'){v.opacity=Number(t.value);$('cardSlotOpacityValue').textContent=t.value+'%'}else return;markProfileChanged()};
+$('profileCardColors').onchange=e=>{const t=e.target,v=selectedCardAppearance();if(t.dataset.cardInherit){if(t.checked)delete v[t.dataset.cardInherit];else v[t.dataset.cardInherit]=$('profileCardColors').querySelector('[data-card-color="'+t.dataset.cardInherit+'"]').value}else if(t.id==='cardInheritOpacity'){if(t.checked)delete v.opacity;else v.opacity=Number($('cardSlotOpacity').value)}else return;renderCardAppearance();markProfileChanged()};
+$('profileResetCard').onclick=()=>{if(profileDraft.settings.cardAppearance)delete profileDraft.settings.cardAppearance[$('profileAppearanceSlot').value];renderCardAppearance();markProfileChanged()};
+$('profileTheme').onchange=e=>{const theme=appearanceThemes[e.target.value];profileDraft.settings.appearanceTheme=e.target.value;if(theme){profileDraft.appearance.backgroundColor=theme[0];profileDraft.appearance.textColor='#edf6ff';$('profileBg').value=theme[0];$('profileText').value='#edf6ff'}renderCardAppearance();markProfileChanged()};
+$('profileOpacity').oninput=e=>{profileDraft.settings.cardOpacity=Number(e.target.value);$('profileOpacityValue').textContent=e.target.value+'%';renderCardAppearance();markProfileChanged()};
 $('profileScreenGrid').onclick=e=>{
  const card=e.target.closest('[data-preview-slot]');
  if(card)selectProfileSlot(Number(card.dataset.previewSlot),true);
@@ -779,19 +807,15 @@ for(const [id,key] of [['profileTickerStyle','stockTickerStyle'],['profileTicker
 }
 $('profileTickerSymbols').oninput=e=>{if(!profileDraft)return;profileDraft.settings.stockSymbols=e.target.value;markProfileChanged()};
 for(const [id,key] of profileExperienceFields)$(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;markProfileChanged()};
-$('profileWeatherRotation').onchange=e=>{
- if(!profileDraft)return;
- profileDraft.settings.weatherRotateInterval=e.target.value;
- markProfileChanged();
-};
 function renderProfileScreen(screen,grid,interactive=false){
- const settings=profileDraft.settings,fourCard=settings.tvBrowserStyle===true;
+ const settings=profileDraft.settings,fourCard=true;
  const brand=screen.querySelector('.profile-screen-header strong');
  if(brand){const title=settings.dashboardTitle?.trim()||'Digitaloxide';if(title.toLowerCase()==='digitaloxide')brand.innerHTML='DIGITAL<span>OXIDE</span>';else brand.textContent=title.toUpperCase()}
  let subtitle=screen.querySelector('.profile-preview-subtitle');
  if(brand&&!subtitle){subtitle=document.createElement('div');subtitle.className='profile-preview-subtitle';brand.after(subtitle)}
  if(subtitle){subtitle.textContent=settings.dashboardSubtitle??'Home Command Center';subtitle.hidden=settings.dashboardSubtitleVisible===false||!subtitle.textContent.trim()}
- screen.style.background=profileDraft.appearance.backgroundColor;
+ const theme=appearanceThemes[settings.appearanceTheme];
+ screen.style.background=theme?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
  const now=new Date(),hour=now.getHours();
  screen.querySelector('.profile-preview-greeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+(settings.name?', '+settings.name:'');
@@ -809,22 +833,15 @@ function renderProfileScreen(screen,grid,interactive=false){
     '<span class="profile-card-label">'+esc(widget||profilePositions[i])+'</span><strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
     '<span class="profile-card-detail">'+esc(details)+'</span></'+tag+'>';
   }).join('')+(strip?'<div class="profile-sample-bottom"><strong>'+esc(settings.bottomStripMode==='both'?'Stocks + facts':settings.bottomStripMode==='facts'?'Random facts':'Stocks')+'</strong><span>'+esc(settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></div>':'');
+  Array.from(grid.children).forEach((el,i)=>cardStyle(el,settings.cardAppearance?.[String(i)]||{},settings.cardOpacity??10,profileDraft.appearance.textColor,theme?.[2]||'#38bdf8'));
   grid.style.gridTemplateRows=strip?'repeat(2,minmax(0,1fr)) minmax(0,.36fr)':'repeat(2,minmax(0,1fr))';
   return;
  }
- const visible=settings.widgets.filter(w=>!settings.hidden.includes(w));
- grid.innerHTML=visible.length?visible.map(widget=>{
-  const [icon,title,detail]=profileSample(widget),size=settings.tileSizes[widget]==='large'?'wide':settings.tileSizes[widget]==='small'?'small':'medium';
-  return '<div class="profile-sample-tile '+size+'"><span class="profile-card-label">'+esc(widget)+'</span><strong class="profile-card-value">'+esc(icon+' '+title)+'</strong><span class="profile-card-detail">'+esc(detail)+'</span></div>';
- }).join(''):'<div class="profile-sample-tile wide">No widgets selected</div>';
- let rows=1,used=0;
- for(const widget of visible){const span=settings.tileSizes[widget]==='large'?2:1;if(used+span>3){rows++;used=0}used+=span}
- grid.style.gridTemplateRows='repeat('+rows+',minmax(0,1fr))';
 }
 function renderProfilePreview(){
  if(!profileDraft)return;
- const four=profileDraft.settings.tvBrowserStyle===true;
- $('profilePreviewStatus').textContent=four?'4 cards'+(profileDraft.settings.bottomStripEnabled?' + bottom card':''):'Classic web';
+ const four=true;
+ $('profilePreviewStatus').textContent=profileDraft.settings.bottomStripEnabled?'5 cards':'4 cards';
  $('profilePreviewHint').textContent=four?'Select a card to edit it. Open the live TV preview to see actual data.':'Layout map. Open the live TV preview to see actual data.';
  renderProfileScreen($('profileScreen'),$('profileScreenGrid'),four);
 }
@@ -949,8 +966,8 @@ $('profileBrandSubtitleVisible').onchange=e=>{profileDraft.settings.dashboardSub
 $('profileResetBrand').onclick=()=>{Object.assign(profileDraft.settings,{dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true});renderProfileStudio();markProfileChanged()};
 $('profileName').oninput=e=>{profileDraft.name=e.target.value;markProfileChanged()};
 $('profileDesc').oninput=e=>{profileDraft.description=e.target.value;markProfileChanged()};
-$('profileBg').oninput=e=>{profileDraft.appearance.backgroundColor=e.target.value;markProfileChanged()};
-$('profileText').oninput=e=>{profileDraft.appearance.textColor=e.target.value;markProfileChanged()};
+$('profileBg').oninput=e=>{profileDraft.appearance.backgroundColor=e.target.value;profileDraft.settings.appearanceTheme='custom';$('profileTheme').value='custom';markProfileChanged()};
+$('profileText').oninput=e=>{profileDraft.appearance.textColor=e.target.value;renderCardAppearance();markProfileChanged()};
 $('profilePreset').onchange=e=>{
  const chosen={
   balanced:['Clock','Weather','Calendar','Photos'],
@@ -960,36 +977,8 @@ $('profilePreset').onchange=e=>{
  }[e.target.value];
  if(!chosen||!profileDraft)return;
  const settings=profileDraft.settings;
- if(settings.tvBrowserStyle){
-  storeProfileSlots(settings,splitLegacyWeather(Array.from({length:4},(_,i)=>({id:i,widgets:chosen[i]?[chosen[i]]:[],seconds:30})),settings.weatherRotateInterval));
-  profileSelectedSlot=0;renderTVSlots();markProfileChanged();e.target.value='';return;
- }
- settings.widgets=[...chosen,...names.filter(x=>!chosen.includes(x))];
- settings.hidden=names.filter(x=>!chosen.includes(x));
- settings.tileSizes={...settings.tileSizes};
- for(const w of names)settings.tileSizes[w]='medium';
- if(chosen.length>=4){settings.tileSizes[chosen[2]]='large';settings.tileSizes[chosen[3]]='large'}
- if(chosen.length===2){settings.tileSizes[chosen[0]]='large';settings.tileSizes[chosen[1]]='large'}
- renderProfileWidgets();markProfileChanged();
- e.target.value='';
-};
-$('profileWidgetEditor').onchange=e=>{
- if(!profileDraft)return;
- const settings=profileDraft.settings,t=e.target;
- if(t.dataset.profileVisible){
-  settings.hidden=settings.hidden.filter(w=>w!==t.dataset.profileVisible);
-  if(!t.checked)settings.hidden.push(t.dataset.profileVisible);
- }else if(t.dataset.profileSize){settings.tileSizes[t.dataset.profileSize]=t.value}
- else return;
- renderProfileWidgets();markProfileChanged();
-};
-$('profileWidgetEditor').onclick=e=>{
- const button=e.target.closest('[data-profile-move]');if(!button||!profileDraft)return;
- const widget=button.closest('[data-profile-widget]')?.dataset.profileWidget;
- const order=profileDraft.settings.widgets,i=order.indexOf(widget),to=i+Number(button.dataset.profileMove);
- if(i<0||to<0||to>=order.length)return;
- [order[i],order[to]]=[order[to],order[i]];
- renderProfileWidgets();markProfileChanged();
+ storeProfileSlots(settings,splitLegacyWeather(Array.from({length:4},(_,i)=>({id:i,widgets:chosen[i]?[chosen[i]]:[],seconds:30})),settings.weatherRotateInterval));
+ profileSelectedSlot=0;renderTVSlots();markProfileChanged();e.target.value='';
 };
 $('profileSave').onclick=async()=>{
  if(!profileDraft)return;

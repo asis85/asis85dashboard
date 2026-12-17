@@ -224,7 +224,7 @@ body.profile-preview-open{overflow:hidden}
 @media(max-width:1120px){.profile-studio{grid-template-columns:1fr}.profile-preview-card{position:static}}
 @media(max-width:600px){.profile-top{grid-template-columns:1fr}.profile-studio .card{padding:15px}.profile-preview-date{display:none}.profile-tv-modal-top{font-size:10px}.profile-bottom-options{grid-template-columns:1fr}}
 .profile-preview-subtitle{font-size:9px;opacity:.75;text-transform:uppercase;overflow-wrap:anywhere}.profile-preview-subtitle[hidden]{display:none!important}
-</style></head><body><main>
+.profile-tv-slot,.profile-sample-bottom{background:var(--slot-bg,#ffffff1a)!important;color:var(--slot-fg,inherit)!important;border-color:var(--slot-border,#ffffff2b)!important}.profile-tv-slot .profile-card-label,.profile-sample-bottom strong{color:var(--slot-title,inherit)!important}.profile-tv-slot .profile-card-value{color:var(--slot-fg,inherit)!important}.profile-tv-slot .profile-card-detail{color:var(--slot-accent,inherit)!important}.profile-tv-slot.active-slot{outline:2px solid #38bdf8;outline-offset:-2px} #profileOpacity,#cardSlotOpacity{width:100%}</style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
@@ -302,7 +302,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="profile-studio">
 <section class="card profile-controls">
 <h2>Layout &amp; cards</h2>
-<label for="profileLayoutMode">Browser layout</label><select id="profileLayoutMode"><option value="tv">Four cards + optional bottom strip</option><option value="desktop">Classic web dashboard</option></select>
+<label for="profileLayoutMode">Browser layout</label><select id="profileLayoutMode"><option value="five">Five cards · Full-width bottom card</option><option value="four">Four cards</option></select>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
 <option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
@@ -310,7 +310,6 @@ body.profile-preview-open{overflow:hidden}
 <option value="photos">Family · Photos, Calendar, Clock, Weather</option>
 <option value="minimal">Minimal · Clock, Weather</option>
 </select>
-<div class="profile-section" id="profileClassicWidgets" hidden><h3>Classic web widgets</h3><div id="profileWidgetEditor"></div></div>
 <div class="profile-section" id="profileFourCards">
 <h3 id="profileCardEditorTitle">Choose a card to edit</h3>
 <div id="profileTVSlots"></div>
@@ -332,19 +331,20 @@ body.profile-preview-open{overflow:hidden}
 <label class="check"><input id="profileTickerNames" type="checkbox"> Company names</label>
 <div id="profileTickerDetails"><label class="check"><input id="profileTickerCharts" type="checkbox"> Mini intraday charts</label><label class="check"><input id="profileTickerOpen" type="checkbox"> Opening price</label><label class="check"><input id="profileTickerRange" type="checkbox"> Daily high and low</label></div>
 </details>
-<p class="subtle">Browser displays only. Apple TV uses the four main cards.</p>
+<p class="subtle">Available on web and updated Apple TV and iPad apps.</p>
 </div>
 <details class="profile-extra"><summary>Clock card</summary><div class="profile-bottom-options"><div><label for="profileClockLeft">Information box 1</label><select id="profileClockLeft"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div><div><label for="profileClockRight">Information box 2</label><select id="profileClockRight"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div></div><p class="subtle">Choose two different items, one item, or a large centered clock only. Browser displays only.</p></details><details class="profile-extra"><summary>Briefing &amp; calendar reminders</summary><label class="check"><input id="profileMorning" type="checkbox"> Morning briefing</label><label for="profileMorningSeconds">Briefing duration</label><select id="profileMorningSeconds"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select><label class="check"><input id="profileReminderEnabled" type="checkbox"> Enable calendar reminders</label><div id="profileReminderControls" hidden><div class="profile-bottom-options"><div><label for="profileReminderLead">Remind before event</label><select id="profileReminderLead"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></div><div><label for="profileReminderSeconds">Show for</label><select id="profileReminderSeconds"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></div><div><label for="profileReminderStyle">Appearance</label><select id="profileReminderStyle"><option value="full">Full-screen popup</option><option value="banner">Compact banner</option></select></div></div><label class="check"><input id="profileReminderSound" type="checkbox"> Play a chime (when browser permits)</label><label class="check"><input id="profileReminderAllDay" type="checkbox"> Include all-day events at 8 AM</label><label class="check"><input id="profileReminderRepeat" type="checkbox"> Repeat 5 minutes before timed events</label></div><p class="subtle">Browser displays return automatically. Reminders never interrupt a live preview or active Game Day screen. Native Apple TV is unchanged.</p></details>
-<details class="profile-extra"><summary>Appearance</summary>
+<details class="profile-extra"><summary>Branding &amp; dashboard appearance</summary>
 <label for="profileBrandTitle">Dashboard title</label><input id="profileBrandTitle" maxlength="48" placeholder="Digitaloxide">
 <label for="profileBrandSubtitle">Dashboard subtitle</label><input id="profileBrandSubtitle" maxlength="60" placeholder="Home Command Center">
 <label class="check"><input id="profileBrandSubtitleVisible" type="checkbox"> Show subtitle</label>
 <button type="button" id="profileResetBrand">Reset branding</button>
+<label for="profileTheme">Dashboard theme</label><select id="profileTheme"><option value="digitaloxide">Digitaloxide</option><option value="midnight">Midnight</option><option value="ocean">Ocean</option><option value="aurora">Aurora</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="custom">Custom solid color</option></select>
+<label for="profileOpacity">Card background opacity <output id="profileOpacityValue">10%</output></label><input type="range" id="profileOpacity" min="0" max="100" value="10">
 <div class="tv-color-row"><label>Background <input type="color" id="profileBg" value="#07111f"></label><label>Text <input type="color" id="profileText" value="#edf6ff"></label></div>
-<div id="profileLegacyWeather" hidden><label for="profileWeatherRotation">Weather view rotation (classic / native)</label>
-<select id="profileWeatherRotation"><option value="0">7-day only</option><option value="10">Every 10 seconds</option><option value="20">Every 20 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option></select></div>
 <p class="subtle">Choose Today’s Weather and 7-Day Forecast in a card to rotate them using its rotation interval. Display-specific color overrides take precedence.</p>
 </details>
+<details class="profile-extra"><summary>Individual card appearance</summary><label for="profileAppearanceSlot">Card position</label><select id="profileAppearanceSlot"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option><option value="4">Full-width bottom card</option></select><div id="profileCardColors"></div><button type="button" id="profileResetCard">Reset this card</button></details>
 </section>
 <section class="card profile-preview-card">
 <div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Layout map</span></div>
@@ -391,4 +391,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/admin.js?v=branding1"></script></body></html>
+</main><script src="/admin.js?v=personalization1"></script></body></html>

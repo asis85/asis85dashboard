@@ -1214,7 +1214,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1230,9 +1230,31 @@ function displayAccess(req){
   &&typeof expected==='string'&&equal(crypto.createHash('sha256').update(supplied).digest('hex'),expected);
 }
 function dashboardRole(req){return logged(req)?'admin':displayAccess(req)?'display':'none'}
+function migrateCardLayout(config){
+ const known=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+ const weather=["Today's Weather",'7-Day Forecast'];
+ const valid=slots=>Array.isArray(slots)&&slots.length===4&&slots.every(slot=>slot&&Array.isArray(slot.widgets));
+ if(!valid(config.tvBrowserSlots)||config.tvBrowserStyle===false){
+  const existing=valid(config.tvBrowserSlots)?config.tvBrowserSlots:valid(config.tvSlots)?config.tvSlots:null;
+  const order=Array.isArray(config.widgets)?config.widgets:['Clock','Weather','Calendar','Photos'];
+  const visible=[...new Set(order.map(w=>w==='NFL'?'Sports':w).filter(w=>known.includes(w)&&!(config.hidden||[]).includes(w)))];
+  const slots=Array.from({length:4},(_,id)=>({id,widgets:[],seconds:30}));
+  // Classic browser order is authoritative when it was explicitly selected.
+  if(config.tvBrowserStyle===false&&Array.isArray(config.widgets))visible.forEach((w,i)=>slots[i%4].widgets.push(w));
+  else if(existing)existing.forEach((slot,i)=>{slots[i]={id:i,widgets:[...slot.widgets],seconds:slot.seconds??30}});
+  else visible.forEach((w,i)=>slots[i%4].widgets.push(w));
+  config.tvBrowserSlots=slots.map(slot=>({...slot,widgets:[...new Set(slot.widgets.flatMap(w=>w==='Weather'?(Number(config.weatherRotateInterval)===0?[weather[1]]:weather):[w]))],seconds:slot.widgets.length===1&&slot.widgets[0]==='Weather'&&Number(config.weatherRotateInterval)>0?Number(config.weatherRotateInterval):slot.seconds}));
+ }
+ if(!config.tvBrowserSlots)config.tvBrowserSlots=config.tvSlots;
+ config.tvSlots=config.tvBrowserSlots.map((slot,id)=>({...slot,id,widgets:[...new Set(slot.widgets.map(w=>weather.includes(w)?'Weather':w))]}));
+ config.tvBrowserStyle=true;
+ if(typeof config.bottomStripEnabled!=='boolean')config.bottomStripEnabled=true;
+ return config;
+}
 function upgradeSportsSettings(input){
  if(!input||typeof input!=='object')return input;
  const out={...input};
+ if(['tvSlots','tvBrowserSlots'].some(key=>key in out&&(!Array.isArray(out[key])||out[key].length!==4||out[key].some((slot,i)=>!slot||slot.id!==i||!Array.isArray(slot.widgets)||!Number.isInteger(slot.seconds)||slot.seconds<0||slot.seconds>3600))))return out;
  if(Array.isArray(out.widgets)){
   const index=out.widgets.indexOf('NFL');
   out.widgets=out.widgets.filter(n=>n!=='NFL');
@@ -1252,7 +1274,7 @@ function upgradeSportsSettings(input){
  if(out.sportsRotateInterval==null)out.sportsRotateInterval='20';
  if(out.sportsNFL==null)out.sportsNFL=true;
  if(out.sportsMLB==null)out.sportsMLB=true;
- return out;
+ return migrateCardLayout(out);
 }
 function dashboardDocument(){
  const data=state.dashboardSync||{};
@@ -1277,6 +1299,15 @@ function sanitizeDashboardConfig(input){
   if(key==='eventReminderSeconds'&&!['10','15','30','60'].includes(value))throw Error('Invalid reminder duration');
   if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
   if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
+  if(key==='appearanceTheme'&&!['digitaloxide','midnight','ocean','aurora','sunset','forest','custom'].includes(value))throw Error('Invalid appearance theme');
+  if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
+  if(key==='cardAppearance'){
+   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['0','1','2','3','4'].includes(k)))throw Error('Invalid card appearance');
+   for(const entry of Object.values(value)){
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))throw Error('Invalid card appearance');
+    for(const [field,v] of Object.entries(entry))if(field==='opacity'?(!Number.isInteger(v)||v<0||v>100):(!['backgroundColor','textColor','titleColor','accentColor','borderColor'].includes(field)||typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v)))throw Error('Invalid card appearance value');
+   }
+  }
   if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
   if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
   if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');
@@ -1332,7 +1363,7 @@ function deviceEffectiveControls(device){
 function publicDashboardProfile(profile){
  const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
  return {id:profile.id,name:profile.name,description:profile.description||'',
-  settings:profile.settings,appearance:profile.appearance,
+  settings:upgradeSportsSettings(profile.settings),appearance:profile.appearance,
   revision:profile.revision,updatedAt:profile.updatedAt,
   assignedDevices:usedBy.map(d=>({id:d.id,name:d.name}))};
 }
