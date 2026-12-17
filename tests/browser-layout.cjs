@@ -13,7 +13,7 @@ const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
 const config={dashboardTitle:'Smouse Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
-let savedSettings,previewSettings,pairedNight=false;
+let savedSettings,previewSettings,plexPlayback=null,pairedNight=false;
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
 async function fixtures(page,role='admin'){
  const errors=[];page.on('pageerror',err=>errors.push(String(err)));
@@ -28,7 +28,8 @@ async function fixtures(page,role='admin'){
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config};
-   }else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
+   }else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
+   else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
@@ -100,14 +101,27 @@ function landscape(bounds){
   await page.evaluate(()=>{s.bottomStripEnabled=false;render()});
   assert.equal(await page.locator('#browserBottomStrip').count(),0);
   assert.equal(await page.locator('.browser-four-card').count(),4);
+  plexPlayback={title:'Movie night',type:'movie',status:'playing',player:'TV',summary:'A movie',year:2026};
+  await page.evaluate(async()=>{s.plexMode='takeover';s.plexSlot=3;await refreshPlex()});
+  await page.locator('.browser-four-card[data-widget="Plex Now Playing"]').getByText('Movie night').waitFor();
+  plexPlayback={...plexPlayback,status:'paused'};
+  await page.evaluate(()=>refreshPlex());
+  await page.locator('.plex-status.paused').waitFor();
+  plexPlayback=null;await page.evaluate(()=>refreshPlex());
+  assert.equal(await page.locator('.browser-four-card[data-widget="Photos"]').count(),1);
+  plexPlayback={title:'Movie night',type:'movie',status:'playing',player:'TV'};
+  await page.evaluate(async()=>{s.plexMode='full';await refreshPlex()});
+  await page.locator('#plexOverlay').waitFor();
+  plexPlayback=null;await page.evaluate(()=>refreshPlex());
+  assert.equal(await page.locator('#plexOverlay').isVisible(),false);
   assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation and continuous single-symbol ticker passed.');
   await page.close();
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
   await admin.clock.install({time:testTime});
-  await admin.goto(base+'/admin#settings/widgets');await admin.locator('#masterTVSlots [data-select-slot]').first().waitFor();
-  assert.equal(await admin.locator('#masterTVSlots [data-select-slot]').count(),4);
-  await admin.locator('#editor [data-bottom-field="bottomStripHeight"]').selectOption('18');
-  await admin.locator('#saveSettings').click();await admin.waitForFunction(()=>document.getElementById('pendingState').textContent==='All changes saved');
+  await admin.goto(base+'/admin#settings/widgets');await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');await admin.locator('#profileTVSlots [data-select-slot]').first().waitFor();
+  assert.equal(await admin.locator('#profileTVSlots [data-select-slot]').count(),4);
+  await admin.locator('#profileBottomStripHeight').selectOption('18');
+  await admin.locator('#profileSave').click();await admin.waitForFunction(()=>document.getElementById('profileDirty').textContent==='Saved profile');
   assert.equal(savedSettings.bottomStripHeight,18);assert.equal(savedSettings.tvSlots.length,4);assert.equal(savedSettings.bottomStripEnabled,true);
   await admin.locator('[data-page="profiles"]').first().click();await admin.locator('#profileSelect').selectOption(profileId);
   assert.equal(await admin.locator('#profileScreenGrid .profile-tv-slot').count(),4);

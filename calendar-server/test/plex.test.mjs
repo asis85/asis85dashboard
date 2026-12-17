@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {parsePlex, applyPlex,currentPlex} from '../plex.mjs';
+const payload={event:'media.play',Account:{id:1,title:'Viewer'},Player:{uuid:'player',title:'TV'},Server:{uuid:'server'},Metadata:{ratingKey:'a',type:'episode',grandparentTitle:'The Show',title:'Pilot',index:1,parentIndex:2,summary:'Description'}};
+test('Plex multipart payload and bounded JPEG, session matching, pause, resume, stop and expiry',async()=>{
+ const form=new FormData();form.set('payload',JSON.stringify(payload));form.set('thumb',new Blob([Uint8Array.of(255,216,255,217)],{type:'image/jpeg'}),'thumb.jpg');
+ const req=new Request('https://example.test',{method:'POST',body:form});
+ const parsed=parsePlex(Buffer.from(await req.arrayBuffer()),req.headers.get('content-type'));
+ assert.deepEqual(parsed.payload,payload);assert.match(parsed.art,/^data:image\/jpeg;base64,/);
+ assert.throws(()=>parsePlex(Buffer.from('bad'),'multipart/form-data; boundary=x'));
+ const sessions=new Map();assert.equal(applyPlex(sessions,payload,parsed.art,100),true);
+ assert.equal(currentPlex(sessions,{plexPlayer:'tv',plexAccount:'Viewer'},100).title,'The Show');
+ assert.equal(currentPlex(sessions,{plexPlayer:'other'},100),null);
+ assert.equal(applyPlex(sessions,{...payload,event:'media.pause'},'',101),true);
+ assert.equal(currentPlex(sessions,{},101).status,'paused');
+ assert.equal(currentPlex(sessions,{},101).art,parsed.art);
+ assert.equal(applyPlex(sessions,{...payload,event:'media.resume'},'',102),true);
+ assert.equal(applyPlex(sessions,{...payload,event:'media.stop',Metadata:{...payload.Metadata,ratingKey:'old'}},'',103),false);
+ assert.equal(currentPlex(sessions,{},103).status,'playing');
+ assert.equal(applyPlex(sessions,{...payload,event:'media.stop'},'',104),true);
+ assert.equal(currentPlex(sessions,{},104),null);
+ applyPlex(sessions,payload,'',105);assert.equal(currentPlex(sessions,{},105+9*3600000),null);
+});
