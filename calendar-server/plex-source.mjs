@@ -1,0 +1,78 @@
+// Outbound Plex requests are restricted to configured public HTTPS hosts, with
+// pinned IPv4 DNS resolution, no redirects, bounded responses and timeouts.
+import https from 'node:https';
+import {lookup} from 'node:dns/promises';
+import {isIP} from 'node:net';
+export function publicIPv4(ip){
+ if(isIP(ip)!==4)return false;
+ const [a,b,c]=ip.split('.').map(Number);
+ return !(a===0||a===10||a===127||a>=224||a===169&&b===254||a===172&&b>=16&&b<=31||a===192&&b===168||a===100&&b>=64&&b<=127||a===198&&(b===18||b===19)||a===192&&b===0||a===192&&b===2||a===198&&b===51&&c===100||a===203&&b===0&&c===113);
+}
+export function plexOrigin(value){
+ const u=new URL(value);
+ if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash||!['','443','32400'].includes(u.port)||!u.hostname.includes('.')||isIP(u.hostname)&&!publicIPv4(u.hostname))throw Error('Use a public HTTPS Plex server address (port 443 or 32400).');
+ return u.origin;
+}
+export async function boundedHTTPS(url,headers={},limit=2*1024*1024){
+ const u=new URL(url);
+ if(u.protocol!=='https:'||u.username||u.password)throw Error('HTTPS required');
+ let timer;const addresses=await Promise.race([lookup(u.hostname,{all:true,family:4}),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('DNS timeout')),3500))]).finally(()=>clearTimeout(timer));
+ if(!addresses.length||addresses.some(x=>!publicIPv4(x.address)))throw Error('Public server required');
+ const ip=addresses[0].address;
+ return new Promise((resolve,reject)=>{
+  const req=https.request(u,{headers,agent:false,autoSelectFamily:false,family:4,lookup:(_h,_o,cb)=>cb(null,ip,4)},res=>{
+   if(res.statusCode!==200){res.resume();req.destroy();reject(Error('HTTP '+res.statusCode));return}
+   const chunks=[];let size=0;
+   res.on('data',b=>{size+=b.length;if(size>limit)req.destroy(Error('Response too large'));else chunks.push(b)});
+   res.on('error',reject);res.on('end',()=>resolve(Buffer.concat(chunks)));
+  });
+  const deadline=setTimeout(()=>req.destroy(Error('Request timeout')),6000);
+  req.on('error',reject);req.on('close',()=>clearTimeout(deadline));req.end();
+ });
+}
+export const plexJSON=async(cfg,path,read=boundedHTTPS)=>JSON.parse((await read(cfg.origin+path,{'X-Plex-Token':cfg.token,Accept:'application/json'})).toString('utf8'));
+export function imageData(buf,max=1024*1024){
+ if(!Buffer.isBuffer(buf)||buf.length>max||buf.length<4)return '';
+ const mime=buf[0]===255&&buf[1]===216&&buf[2]===255?'jpeg':buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':'';
+ return mime?'data:image/'+mime+';base64,'+buf.toString('base64'):'';
+}
+export function mediaPath(v){return typeof v==='string'&&/^\/library\/metadata\/\d+\/(?:thumb|art)(?:\/-?\d+)?$/.test(v)?v:''}
+export function findSession(doc,p){
+ return (Array.isArray(doc?.MediaContainer?.Metadata)?doc.MediaContainer.Metadata:[]).find(m=>String(m.ratingKey)===p.ratingKey&&String(m.User?.id)===p.accountId&&String(m.Player?.machineIdentifier??m.Player?.uuid)===p.playerId);
+}
+export function playbackProgress(m,now=Date.now()){
+ const duration=m?.duration,offset=m?.viewOffset;
+ if(!Number.isFinite(duration)||duration<=0||duration>86400000||!Number.isFinite(offset)||offset<0||offset>duration)return null;
+ return {duration,offset,sampledAt:now};
+}
+export function progressAt(p,now=Date.now()){
+ if(!p?.progress)return null;
+ const {duration,offset,sampledAt}=p.progress;
+ return {duration,offset:Math.min(duration,offset+(p.status==='playing'?Math.max(0,now-sampledAt):0)),sampledAt:now};
+}
+const normal=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+export function tmdbMatch(results,p){
+ const exact=(Array.isArray(results)?results:[]).filter(v=>{
+  if(v.adult===true)return false;
+  const title=p.type==='movie'?v.title:v.name,date=p.type==='movie'?v.release_date:v.first_air_date;
+  return [title,p.type==='movie'?v.original_title:v.original_name].some(t=>normal(t)===normal(p.title))&&(!p.year||p.type==='episode'||String(date||'').startsWith(String(p.year)));
+ });
+ return exact.length===1?exact[0]:null;
+}
+export const tmdbImagePath=v=>typeof v==='string'&&/^\/[a-zA-Z0-9_-]+\.(?:jpg|png)$/.test(v)?v:'';
+export async function tmdbArtwork(token,p,read=boundedHTTPS){
+ const type=p.type==='episode'?'tv':'movie';
+ const query=new URLSearchParams({query:p.title,include_adult:'false'});
+ if(type==='movie'&&p.year)query.set('year',String(p.year));
+ const doc=JSON.parse((await read('https://api.themoviedb.org/3/search/'+type+'?'+query,{'Authorization':'Bearer '+token,Accept:'application/json'},512*1024)).toString('utf8'));
+ const m=tmdbMatch(doc.results,p);if(!m)return {};
+ const load=async(path,size)=>{const safe=tmdbImagePath(path);if(!safe)return '';try{return imageData(await read('https://image.tmdb.org/t/p/'+size+safe,{},1024*1024))}catch{return ''}};
+ const [poster,backdrop]=await Promise.all([load(m.poster_path,'w500'),load(m.backdrop_path,'w1280')]);
+ return {poster,backdrop};
+}
+export async function plexArtwork(cfg,m,read=boundedHTTPS){
+ const load=async(path,width=600,height=900)=>{const safe=mediaPath(path);if(!safe)return '';const headers={'X-Plex-Token':cfg.token};try{const resized=imageData(await read(cfg.origin+'/photo/:/transcode?width='+width+'&height='+height+'&minSize=1&url='+encodeURIComponent(safe),headers,1024*1024));if(resized)return resized}catch{}try{return imageData(await read(cfg.origin+safe,headers,1024*1024))}catch{return ''}};
+ const episode=m.type==='episode';
+ const [poster,backdrop,episodeArt,seasonArt]=await Promise.all([load(episode?m.grandparentThumb||m.parentThumb||m.thumb:m.thumb),load(episode?m.grandparentArt||m.art:m.art,1280,720),episode?load(m.thumb,800,450):'',episode?load(m.parentThumb):'']);
+ return {poster,backdrop,episodeArt,seasonArt};
+}

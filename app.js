@@ -83,7 +83,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','dashboardBackgroundColor','dashboardTextColor',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
@@ -377,7 +377,7 @@ async function refreshSharedSync(){
  try{
   const status=await syncRequest('status');
   if(syncIdentityKnown&&(syncAccountId!==status.accountId||syncRole!==status.role)){
-   plexPlayback=null;plexDismissed='';refreshPlexOverlay();
+   plexPlayback=null;plexDismissed='';refreshPlexOverlay();updatePlexTiming();
    if(pairedDeviceToken||syncKey){localStorage.removeItem('dxhome')}
    location.reload();return;
   }
@@ -778,16 +778,41 @@ function renderDashboardBrand(){
 }
 function plexScopeKey(){return JSON.stringify([isProfilePreview?draftPreviewId||profilePreviewId:syncAccountId,syncRole,syncConfigTag,pairedDeviceToken,syncKey,s.plexMode,s.plexAccount,s.plexPlayer,s.plexShowPaused])}
 function plexActive(){return plexScope===plexScopeKey()&&plexPlayback&&Date.now()-plexLastSuccess<30000&&(plexPlayback.status!=='paused'||s.plexShowPaused!==false)}
+function plexImage(value){return typeof value==='string'&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(value)?value:''}
+function plexTiming(p,now=Date.now()){
+ const q=p?.progress;if(!q||!Number.isFinite(q.duration)||q.duration<=0||!Number.isFinite(q.offset)||!Number.isFinite(q.sampledAt))return null;
+ const offset=Math.max(0,Math.min(q.duration,q.offset+(p.status==='playing'?Math.max(0,now-q.sampledAt):0)));
+ return {duration:q.duration,offset,left:q.duration-offset,estimated:p.progressSource!=='server'||now-q.sampledAt>30000,finish:p.status==='playing'?now+q.duration-offset:null};
+}
+function plexTime(ms){
+ const seconds=Math.ceil(ms/1000),h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),sec=seconds%60;
+ return (h?h+':'+String(m).padStart(2,'0'):String(m))+':'+String(sec).padStart(2,'0');
+}
+function updatePlexTiming(){
+ const p=plexActive()?plexPlayback:null,t=plexTiming(p);
+ document.querySelectorAll('.plex-timing').forEach(el=>{
+  el.hidden=!t||s.plexProgress===false;if(el.hidden)return;
+  const minutes=Math.ceil(t.left/60000),remaining=minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min';
+  el.querySelector('.plex-left').textContent=(t.estimated?'~ ':'')+remaining+' left';
+  const bar=el.querySelector('progress');bar.max=t.duration;bar.value=t.offset;
+  el.querySelector('.plex-elapsed').textContent=plexTime(t.offset);
+  el.querySelector('.plex-duration').textContent=plexTime(t.duration);
+  const finish=el.querySelector('.plex-finish');finish.hidden=s.plexFinish===false||!t.finish;
+  if(!finish.hidden)finish.textContent='Est. finish '+new Date(t.finish).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+ });
+}
 function plexMediaHTML(full=false){
  const p=plexActive()?plexPlayback:null;
  if(!p)return '<p class="muted">No Plex playback</p>';
  const episode=p.type==='episode'?[p.season!=null?'Season '+p.season:'',p.episodeNumber!=null?'Episode '+p.episodeNumber:''].filter(Boolean).join(' · '):'';
- const art=typeof p.art==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.art)?'<img alt="Media artwork" src="'+esc(p.art)+'">':'<div class="plex-no-art" aria-hidden="true">▣</div>';
+ const image=s.plexPoster===false?'':plexImage(p.art);
+ const art=s.plexPoster===false?'':image?'<img alt="Media artwork" src="'+esc(image)+'">':'<div class="plex-no-art" aria-label="Artwork unavailable">▣</div>';
+ const timing=s.plexProgress!==false&&p.progress?'<div class="plex-timing"><strong class="plex-left"></strong><progress aria-label="Playback progress" max="100" value="0"></progress><div class="plex-time-row"><span class="plex-elapsed"></span><span class="plex-duration"></span></div><small class="plex-finish"></small></div>':'';
  return '<div class="plex-media'+(full?' plex-full-media':'')+'">'+art+'<div class="plex-meta"><div class="plex-status '+(p.status==='paused'?'paused':'playing')+'">'+(p.status==='paused'?'Ⅱ PAUSED':'▶ NOW PLAYING')+'</div><h3>'+esc(p.title)+'</h3>'+
  (episode?'<p>'+esc(episode)+'</p>':'')+(p.episode?'<p>'+esc(p.episode)+'</p>':'')+
  '<small>'+esc([p.year,p.rating].filter(Boolean).join(' · '))+'</small>'+
- (full&&s.plexShowSummary!==false&&p.summary?'<p class="plex-summary">'+esc(p.summary)+'</p>':'')+
- '<p class="plex-player">'+esc(p.player||'Plex')+'</p></div></div>';
+ (full&&s.plexShowSummary!==false&&p.summary?'<p class="plex-summary">'+esc(p.summary)+'</p>':'')+timing+
+ '<p class="plex-player">'+esc(p.player||'Plex')+(p.artSource==='TMDB'?' · Artwork: TMDB':'')+'</p></div></div>';
 }
 function refreshPlexOverlay(){
  const overlay=$('plexOverlay');if(!overlay)return;
@@ -795,8 +820,11 @@ function refreshPlexOverlay(){
  const key=plexPlayback?JSON.stringify([plexPlayback.title,plexPlayback.episode,plexPlayback.player]):'';
  if(!visible||key===plexDismissed){overlay.hidden=true;return}
  const contents=plexMediaHTML(true);
- if(overlay.querySelector('.plex-content').innerHTML!==contents)overlay.querySelector('.plex-content').innerHTML=contents;
- overlay.hidden=false;
+ if(overlay._plexHTML!==contents){overlay.querySelector('.plex-content').innerHTML=contents;overlay._plexHTML=contents}
+ const backdrop=s.plexBackdrop!==false?plexImage(plexPlayback.backdrop):'';
+ if(overlay._plexBackdrop!==backdrop){overlay.style.setProperty('--plex-backdrop',backdrop?'url("'+backdrop+'")':'none');overlay._plexBackdrop=backdrop}
+ overlay.style.setProperty('--plex-dim',String(Math.max(0,Math.min(100,Number(s.plexDimming??65)))/100));
+ overlay.hidden=false;updatePlexTiming();
 }
 async function refreshPlex(){
  if(plexRequestBusy)return;
@@ -833,7 +861,7 @@ function render(){
  $('adminLink').hidden=Boolean(dedicatedDisplay||isProfilePreview||s.displayMode);
  renderBrowserFourCards($('grid'));
  renderBrowserBottomStrip();
- refreshPlexOverlay();
+ refreshPlexOverlay();updatePlexTiming();
  tick();updatePhotoSlide();scheduleGridLayout();
 }
 function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||s.dashboardTextColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8')}
@@ -850,7 +878,7 @@ function renderBrowserFourCards(grid){
    const contentNode=card.querySelector('.widget-content');
    if(contentNode&&(name!=='Photos'||!photoData?.photos?.length||!contentNode.querySelector('#photoSlide'))){
     const next=browserCardHTML(name);
-    if(contentNode.innerHTML!==next)contentNode.innerHTML=next;
+    if(name==='Plex Now Playing'||name==='Now Playing'&&s.plexMode==='card'){if(contentNode._plexHTML!==next){contentNode.innerHTML=next;contentNode._plexHTML=next}}else{contentNode._plexHTML=null;if(contentNode.innerHTML!==next)contentNode.innerHTML=next;}
    }
   }
   return;
@@ -2101,7 +2129,7 @@ $('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismis
 $('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;$('gameTakeover').hidden=true}});
 $('eventReminderOverlay').addEventListener('click',e=>{if(e.target.id==='reminderDismiss')hideEventReminder()});
 setInterval(maybeShowEventReminder,1000);
-setInterval(refreshPlex,5000);setInterval(refreshPlexOverlay,1000);
+setInterval(refreshPlex,5000);setInterval(()=>{refreshPlexOverlay();updatePlexTiming()},1000);
 $('plexDismiss').onclick=()=>{if(plexPlayback)plexDismissed=JSON.stringify([plexPlayback.title,plexPlayback.episode,plexPlayback.player]);refreshPlexOverlay()};
 setInterval(()=>{maybeShowMorningBriefing();if(s.experienceGameDay)refreshGameTakeover()},10000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

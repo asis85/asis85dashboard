@@ -1,7 +1,8 @@
 // Plex sends JSON metadata and optional JPEG as multipart/form-data.
-// No media URLs, network requests, player IPs or Plex credentials are retained.
+// Webhook metadata cannot direct outbound network requests.
+import {imageData,playbackProgress,progressAt} from "./plex-source.mjs";
 const clean=(v,n=180)=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,'').slice(0,n):'';
-const maxArt=512*1024;
+const maxArt=1024*1024;
 export function parsePlex(body,type){
  if(!Buffer.isBuffer(body))throw Error('Expected multipart body');
  const m=/^multipart\/form-data\s*;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(type||'');
@@ -25,15 +26,15 @@ export function parsePlex(body,type){
    if(payload||bytes.length>128*1024)throw Error('Invalid payload');
    payload=JSON.parse(bytes.toString('utf8'));
    if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Invalid payload');
-  }else if(/content-type:\s*image\/jpeg\s*$/im.test(headers)&&bytes.length>=4&&bytes.length<=maxArt&&bytes[0]===255&&bytes[1]===216&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217){
-   art='data:image/jpeg;base64,'+bytes.toString('base64');
+  }else if(/content-disposition:[^\r\n]*;\s*name="(?:thumb|poster|art)"(?:;|\r|$)/im.test(headers)||/content-type:\s*image\/(?:jpeg|jpg|png)(?:[;\s]|$)/im.test(headers)){
+   art=imageData(bytes,maxArt)||art;
   }
   pos=next+delim.length;
  }
  throw Error('Too many parts');
 }
 export function currentPlex(sessions,settings={},now=Date.now()){
- for(const [key,item] of sessions)if(now-item.updatedAt>(item.status==='paused'?2:8)*3600000)sessions.delete(key);
+ for(const [key,item] of sessions)if(now-Math.max(item.updatedAt,item.confirmedAt||0)>(item.status==='paused'?2:8)*3600000)sessions.delete(key);
  const matches=(filter,id,name)=>!filter||filter.toLowerCase()===id.toLowerCase()||filter.toLowerCase()===name.toLowerCase();
  return [...sessions.values()].filter(p=>matches(settings.plexAccount,p.accountId,p.account)&&matches(settings.plexPlayer,p.playerId,p.player)).sort((a,b)=>b.updatedAt-a.updatedAt)[0]||null;
 }
@@ -49,10 +50,11 @@ export function applyPlex(sessions,payload,art='',now=Date.now()){
  }
  if(event==='media.pause'&&old&&old.ratingKey!==ratingKey)return false;
  const same=old?.ratingKey===ratingKey;
+ const progress=playbackProgress(m,now)||(same?progressAt(old,now):null);
  const title=clean(m.type==='episode'?m.grandparentTitle:m.title)||clean(m.title)||'Unknown title';
  const item={ratingKey,playerId,accountId,serverId,player:clean(player.title),account:clean(account.title),title,
   episode:m.type==='episode'?clean(m.title):'',type:m.type,season:Number.isInteger(m.parentIndex)?m.parentIndex:null,episodeNumber:Number.isInteger(m.index)?m.index:null,
-  year:Number.isInteger(m.year)?m.year:null,rating:clean(m.contentRating,24),summary:clean(m.summary,600),status:event==='media.pause'?'paused':'playing',art:art||(same?old.art:''),updatedAt:now};
+  year:Number.isInteger(m.year)?m.year:null,rating:clean(m.contentRating,24),summary:clean(m.summary,600),status:event==='media.pause'?'paused':'playing',art:art||(same?old.art:''),progress,progressSource:progress?'webhook':null,updatedAt:now};
  sessions.set(key,item);
  if(sessions.size>12)sessions.delete([...sessions.entries()].sort((a,b)=>a[1].updatedAt-b[1].updatedAt)[0][0]);
  return true;

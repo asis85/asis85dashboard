@@ -651,6 +651,8 @@ function renderProfileStudio(){
  $('profilePlexMode').value=profileDraft.settings.plexMode||'off';$('profilePlexSlot').value=String(profileDraft.settings.plexSlot??3);
  $('profilePlexAccount').value=profileDraft.settings.plexAccount||'';$('profilePlexPlayer').value=profileDraft.settings.plexPlayer||'';
  $('profilePlexPaused').checked=profileDraft.settings.plexShowPaused!==false;$('profilePlexSummary').checked=profileDraft.settings.plexShowSummary!==false;
+ $('profilePlexArtworkSource').value=profileDraft.settings.plexArtworkSource||'auto';$('profilePlexEpisodeArt').value=profileDraft.settings.plexEpisodeArt||'series';$('profilePlexDimming').value=profileDraft.settings.plexDimming??65;
+ for(const [id,k] of [['profilePlexPoster','plexPoster'],['profilePlexBackdrop','plexBackdrop'],['profilePlexProgress','plexProgress'],['profilePlexFinish','plexFinish']])$(id).checked=profileDraft.settings[k]!==false;
  showProfileTab(profileTab);
  setProfileSelect('profileWeatherRotation',profileDraft.settings.weatherRotateInterval??'20');
  $('profileBottomStripMode').value=profileDraft.settings.bottomStripMode||'stocks';
@@ -1026,12 +1028,13 @@ function showProfileTab(tab){
 }
 $('profileTabs').onclick=e=>{const b=e.target.closest('[data-profile-tab]');if(b)showProfileTab(b.dataset.profileTab)};
 $('profileManageDisplays').onclick=()=>navigate('displays');
-for(const [id,field] of [['profilePlexMode','plexMode'],['profilePlexSlot','plexSlot'],['profilePlexAccount','plexAccount'],['profilePlexPlayer','plexPlayer'],['profilePlexPaused','plexShowPaused'],['profilePlexSummary','plexShowSummary']])$(id).onchange=e=>{
- if(!profileDraft)return;profileDraft.settings[field]=e.target.type==='checkbox'?e.target.checked:field==='plexSlot'?Number(e.target.value):e.target.value.trim();markProfileChanged();
+for(const [id,field] of [['profilePlexMode','plexMode'],['profilePlexSlot','plexSlot'],['profilePlexAccount','plexAccount'],['profilePlexPlayer','plexPlayer'],['profilePlexPaused','plexShowPaused'],['profilePlexSummary','plexShowSummary'],['profilePlexArtworkSource','plexArtworkSource'],['profilePlexEpisodeArt','plexEpisodeArt'],['profilePlexDimming','plexDimming'],['profilePlexPoster','plexPoster'],['profilePlexBackdrop','plexBackdrop'],['profilePlexProgress','plexProgress'],['profilePlexFinish','plexFinish']])$(id).onchange=e=>{
+ if(!profileDraft)return;profileDraft.settings[field]=e.target.type==='checkbox'?e.target.checked:['plexSlot','plexDimming'].includes(field)?Math.max(0,Math.min(field==='plexSlot'?3:100,Number(e.target.value)||0)):e.target.value.trim();markProfileChanged();
 };
 async function loadPlexAdmin(){
  try{
   const data=await api('/integrations/plex');
+  const source=data.source||{};$('plexServerOrigin').value=source.origin||'';$('plexSourceStatus').textContent=(source.plexConfigured?'Plex server configured':'No direct Plex server connection')+' · '+(source.tmdbConfigured?'TMDB enabled':'TMDB disabled')+(source.connection?' · '+source.connection:'');
   $('plexConnectionStatus').textContent=data.configured?'Webhook enabled · waiting for Plex events':'No webhook configured';
   $('plexRotate').textContent=data.configured?'Regenerate URL':'Generate webhook URL';
   $('plexDisconnect').disabled=!data.configured;
@@ -1045,6 +1048,15 @@ $('plexRotate').onclick=async()=>{
 };
 $('plexDisconnect').onclick=async()=>{if(!confirm('Disable Plex webhook and clear current playback?'))return;try{await api('/integrations/plex',{method:'DELETE'});$('plexSecret').value='';$('plexSecretBox').hidden=true;await loadPlexAdmin()}catch(error){message(error.message)}};
 $('plexCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('plexSecret').value);message('Copied private Plex URL.')}catch{$('plexSecret').select();message('Copy the selected URL manually.')}};
+async function savePlexSource(body,button){
+ button.disabled=true;
+ try{await api('/integrations/plex/source',{method:'PUT',body});$('plexServerToken').value='';$('plexTMDBToken').value='';await loadPlexAdmin();message('Plex artwork settings saved.')}
+ catch(error){message(error.message)}finally{button.disabled=false}
+}
+$('plexSaveSource').onclick=e=>savePlexSource({origin:$('plexServerOrigin').value.trim(),token:$('plexServerToken').value.trim()},e.currentTarget);
+$('plexClearSource').onclick=e=>savePlexSource({clearPlex:true},e.currentTarget);
+$('plexSaveTMDB').onclick=e=>{if(!$('plexTMDBToken').value.trim())return message('Enter your TMDB read access token');savePlexSource({tmdbToken:$('plexTMDBToken').value.trim()},e.currentTarget)};
+$('plexClearTMDB').onclick=e=>savePlexSource({clearTMDB:true},e.currentTarget);
 $('plexRefresh').onclick=loadPlexAdmin;$('plexOpenProfiles').onclick=()=>navigate('profiles');
 const sectionInfo={
  general:['General','Set the greeting name, dashboard theme and clock display.'],
@@ -1069,7 +1081,7 @@ function navigate(page,setting=null,writeHash=true){
  if(!['overview','displays','pair','settings','profiles','account','users','plex'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  if(page==='users')loadUsers();
  if(page==='plex')loadPlexAdmin();
- else {$('plexSecret').value='';$('plexSecretBox').hidden=true;}
+ else {$('plexSecret').value='';$('plexSecretBox').hidden=true;$('plexServerToken').value='';$('plexTMDBToken').value='';}
  if(page==='settings'){
   if(!sectionInfo[setting])setting=sectionInfo[activeTab]?activeTab:'general';
   activeTab=setting;
