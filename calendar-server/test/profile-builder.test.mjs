@@ -40,6 +40,11 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileTickerStyle').value,'detailed');
   assert.equal($('profileTickerMovement').value,'scroll');
   change($('profileTickerSpeed'),'fast');
+  assert.equal($('profileBrandTitle').value,'Digitaloxide');
+  input($('profileBrandTitle'),'Smouse Home');input($('profileBrandSubtitle'),'Living Room');
+  $('profileBrandSubtitleVisible').click();
+  assert.equal($('profileScreen').querySelector('.profile-screen-header strong').textContent,'SMOUSE HOME');
+  assert.equal($('profileScreen').querySelector('.profile-preview-subtitle').hidden,true);
   change($('profileClockLeft'),'event');change($('profileClockRight'),'voyage');
   $('profileReminderEnabled').click();change($('profileReminderLead'),'15');
   $('profileTickerCharts').click();
@@ -95,7 +100,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   input($('profileName'),'Living Room');
   $('profileSave').click();
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
-  assert.equal(saved[0].settings.tvBrowserStyle,true);
+  assert.equal(saved[0].settings.tvBrowserStyle,true);assert.equal(saved[0].settings.dashboardTitle,'Smouse Home');assert.equal(saved[0].settings.dashboardSubtitle,'Living Room');assert.equal(saved[0].settings.dashboardSubtitleVisible,false);
   assert.equal(saved[0].settings.clockInfoLeft,'event');assert.equal(saved[0].settings.clockInfoRight,'voyage');
   assert.equal(saved[0].settings.eventReminderEnabled,true);assert.equal(saved[0].settings.eventReminderLead,'15');
   assert.deepEqual(saved[0].settings.tvSlots[2],{id:2,widgets:['Calendar','Sports'],seconds:60});
