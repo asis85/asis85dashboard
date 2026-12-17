@@ -29,9 +29,19 @@
   result.forEach(function(s){if(s.widgets.length>1)s.seconds=60});
   return result;
  }
+ function browserSlots(config){
+  var saved=config&&config.tvBrowserSlots;
+  if(!Array.isArray(saved)||saved.length!==4||!saved.every(function(s){return s&&Array.isArray(s.widgets)}))return slots(config);
+  var browserNames=names.concat(["Today's Weather","7-Day Forecast"]);
+  return saved.map(function(s,i){
+   var seconds=Number(s.seconds);
+   return {id:i,widgets:s.widgets.filter(function(n,j){return browserNames.indexOf(n)!==-1&&s.widgets.indexOf(n)===j}),
+    seconds:isFinite(seconds)&&seconds>=0&&seconds<=3600?Math.floor(seconds):30};
+  });
+ }
  function choose(config,slide,excluded){
   var used=[];
-  return slots(config).map(function(slot,i){
+  return browserSlots(config).map(function(slot,i){
    var items=slot.widgets.filter(function(w){return !excluded||excluded.indexOf(w)===-1});
    if(!items.length)return null;
    var start=((slide&&slide[i])||0)%items.length;
@@ -57,7 +67,7 @@
   var pages=Math.ceil(quotes.length/pageSize),start=(cursor%pages)*pageSize;
   return quotes.slice(start,start+pageSize);
  }
- var api={names:names,positions:positions,slots:slots,choose:choose,bottomMode:bottomMode,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage};
+ var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,bottomMode:bottomMode,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

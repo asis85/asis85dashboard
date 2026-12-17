@@ -204,13 +204,22 @@ button.profile-tv-slot{cursor:pointer}
 .profile-save-footer #profileSave{flex:1;padding:12px;background:#0876c9;border-color:#29b0f7}
 .profile-assign{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
 .profile-assign label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--text)}
-#profileLivePanel{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:12px;background:#07172a}
-#profileLiveFrame{display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0;border-radius:8px;background:#07111f}
-.profile-tv-modal{position:fixed;inset:0;background:#020811ed;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
-.profile-tv-modal-top{color:#c5e6fc;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(100%,calc((100vh - 95px)*16/9));font-size:13px}
-.profile-tv-fullscreen{width:min(100%,calc((100vh - 100px)*16/9));max-height:calc(100vh - 100px);margin:0;flex:0 1 auto}
-.profile-tv-fullscreen .profile-card-value{font-size:clamp(18px,3.8cqw,52px)}
-.profile-tv-fullscreen .profile-card-label,.profile-tv-fullscreen .profile-card-detail{font-size:clamp(11px,2cqw,26px)}
+/* Render the real dashboard at its chosen TV viewport size, then scale the
+   entire iframe as one surface. The iframe never inherits the modal width. */
+.profile-tv-modal{position:fixed;inset:0;background:#020811f5;z-index:1000;display:flex;flex-direction:column;align-items:center;gap:12px;padding:clamp(8px,2vw,24px);box-sizing:border-box}
+.profile-tv-modal-top{color:var(--text);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;width:100%;font-size:13px}
+.profile-tv-modal-top h2{margin:0;font-size:20px}
+.profile-tv-modal-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.profile-tv-modal-tools label{margin:0}
+.profile-tv-modal-tools select,.profile-tv-modal-tools input{width:auto;padding:8px 10px}
+.profile-tv-modal-tools input{width:90px}
+.profile-tv-modal-tools [hidden]{display:none!important}
+#profilePreviewAvailable{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#profilePreviewStage{position:relative;flex:none;overflow:hidden;background:#07111f;box-shadow:0 0 0 1px #34536c,0 10px 45px #0008}
+#profileLiveFrame{position:absolute;top:0;left:0;display:block;border:0;background:#07111f;transform-origin:top left;pointer-events:none;max-width:none;max-height:none}
+#profilePreviewLoading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#07111f;color:var(--muted);text-align:center;padding:12px}
+#profilePreviewLoading[hidden]{display:none}
+#profilePreviewDimensions{margin:0;text-align:center;color:var(--muted);font-size:12px}
 body.profile-preview-open{overflow:hidden}
 @media(max-width:1120px){.profile-studio{grid-template-columns:1fr}.profile-preview-card{position:static}}
 @media(max-width:600px){.profile-top{grid-template-columns:1fr}.profile-studio .card{padding:15px}.profile-preview-date{display:none}.profile-tv-modal-top{font-size:10px}.profile-bottom-options{grid-template-columns:1fr}}
@@ -311,23 +320,34 @@ body.profile-preview-open{overflow:hidden}
 <div><label for="profileBottomStripSeconds">Rotate every</label><select id="profileBottomStripSeconds"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
 <div><label for="profileBottomStripHeight">Height</label><select id="profileBottomStripHeight"><option value="10">Compact</option><option value="14">Balanced</option><option value="18">Large</option></select></div>
 </div>
-<p class="subtle">The bottom box is always visible on browser dashboards. Native Apple TV clients keep their four main cards.</p>
+<details class="profile-extra" id="profileTickerOptions"><summary>Stock ticker settings</summary>
+<label for="profileTickerSymbols">Stock symbols (up to 8)</label><input id="profileTickerSymbols" placeholder="AAPL, MSFT, NVDA">
+<div class="profile-bottom-options">
+<div><label for="profileTickerStyle">Style</label><select id="profileTickerStyle"><option value="detailed">Detailed</option><option value="compact">Compact</option></select></div>
+<div><label for="profileTickerMovement">Movement</label><select id="profileTickerMovement"><option value="scroll">Continuous scrolling</option><option value="rotate">Timed rotation</option></select></div>
+<div><label for="profileTickerSpeed">Scroll speed</label><select id="profileTickerSpeed"><option value="slow">Slow</option><option value="medium">Medium</option><option value="fast">Fast</option></select></div>
+<div id="profileTickerRotationRow"><label for="profileTickerRotation">Stock rotation</label><select id="profileTickerRotation"><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></div>
 </div>
-<details class="profile-extra"><summary>Appearance &amp; weather</summary>
+<label class="check"><input id="profileTickerNames" type="checkbox"> Company names</label>
+<div id="profileTickerDetails"><label class="check"><input id="profileTickerCharts" type="checkbox"> Mini intraday charts</label><label class="check"><input id="profileTickerOpen" type="checkbox"> Opening price</label><label class="check"><input id="profileTickerRange" type="checkbox"> Daily high and low</label></div>
+</details>
+<p class="subtle">Browser displays only. Apple TV uses the four main cards.</p>
+</div>
+<details class="profile-extra"><summary>Clock card</summary><div class="profile-bottom-options"><div><label for="profileClockLeft">Information box 1</label><select id="profileClockLeft"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div><div><label for="profileClockRight">Information box 2</label><select id="profileClockRight"><option value="none">None (clock only)</option><option value="event">Next event</option><option value="voyage">Voyage countdown</option><option value="occasion">Next birthday or holiday</option></select></div></div><p class="subtle">Choose two different items, one item, or a large centered clock only. Browser displays only.</p></details><details class="profile-extra"><summary>Briefing &amp; calendar reminders</summary><label class="check"><input id="profileMorning" type="checkbox"> Morning briefing</label><label for="profileMorningSeconds">Briefing duration</label><select id="profileMorningSeconds"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select><label class="check"><input id="profileReminderEnabled" type="checkbox"> Enable calendar reminders</label><div id="profileReminderControls" hidden><div class="profile-bottom-options"><div><label for="profileReminderLead">Remind before event</label><select id="profileReminderLead"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></div><div><label for="profileReminderSeconds">Show for</label><select id="profileReminderSeconds"><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></div><div><label for="profileReminderStyle">Appearance</label><select id="profileReminderStyle"><option value="full">Full-screen popup</option><option value="banner">Compact banner</option></select></div></div><label class="check"><input id="profileReminderSound" type="checkbox"> Play a chime (when browser permits)</label><label class="check"><input id="profileReminderAllDay" type="checkbox"> Include all-day events at 8 AM</label><label class="check"><input id="profileReminderRepeat" type="checkbox"> Repeat 5 minutes before timed events</label></div><p class="subtle">Browser displays return automatically. Reminders never interrupt a live preview or active Game Day screen. Native Apple TV is unchanged.</p></details>
+<details class="profile-extra"><summary>Appearance</summary>
 <div class="tv-color-row"><label>Background <input type="color" id="profileBg" value="#07111f"></label><label>Text <input type="color" id="profileText" value="#edf6ff"></label></div>
-<label for="profileWeatherRotation">Weather view rotation</label>
-<select id="profileWeatherRotation"><option value="0">7-day only</option><option value="10">Every 10 seconds</option><option value="20">Every 20 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option></select>
-<p class="subtle">Display-specific color overrides take precedence.</p>
+<div id="profileLegacyWeather" hidden><label for="profileWeatherRotation">Weather view rotation (classic / native)</label>
+<select id="profileWeatherRotation"><option value="0">7-day only</option><option value="10">Every 10 seconds</option><option value="20">Every 20 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option></select></div>
+<p class="subtle">Choose Today’s Weather and 7-Day Forecast in a card to rotate them using its rotation interval. Display-specific color overrides take precedence.</p>
 </details>
 </section>
 <section class="card profile-preview-card">
-<div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Sample layout</span></div>
+<div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Layout map</span></div>
 <div id="profileDiagram">
 <div class="profile-screen" id="profileScreen"><div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><div class="profile-preview-greeting"></div></div><div class="profile-preview-date"></div></div><div class="profile-screen-grid" id="profileScreenGrid"></div></div>
-<p class="subtle" id="profilePreviewHint">Select a card to edit it. Sample data only.</p>
+<p class="subtle" id="profilePreviewHint">Select a card to edit it. Open the live TV preview to see actual data.</p>
 </div>
-<div id="profileLivePanel" hidden><div class="row"><strong>Live draft</strong><button id="profileCloseLive" type="button">Back to layout</button></div><iframe id="profileLiveFrame" title="Live dashboard draft preview" loading="lazy" referrerpolicy="same-origin"></iframe></div>
-<div class="profile-preview-actions"><button type="button" id="profileLiveInline">▶ Live data</button><button type="button" id="profilePreviewFull">⛶ Full screen</button><button type="button" id="profileOpenLive">↗ New tab</button></div>
+<div class="profile-preview-actions"><button type="button" id="profilePreviewFull" class="primary">⛶ Open live TV preview</button><button type="button" id="profileOpenLive">↗ New tab</button></div>
 <div class="profile-save-footer" id="profileSaveFooter"><button type="button" id="profileSave" class="primary">Save dashboard profile</button></div>
 <div class="profile-assign" id="profileAssignmentSection" hidden>
 <h2>Assign to displays</h2><p class="subtle">Select TVs to apply this saved profile. This replaces their custom layouts and color overrides.</p>
@@ -352,11 +372,18 @@ body.profile-preview-open{overflow:hidden}
 <div id="editor"></div></section>
 </section>
 </div></div></section>
-<div id="profileTVModal" class="profile-tv-modal" hidden role="dialog" aria-modal="true" aria-label="Dashboard preview">
- <div class="profile-tv-modal-top"><span>DASHBOARD PREVIEW · SAMPLE DATA</span><button type="button" id="profileClosePreview">Close preview ✕</button></div>
- <div class="profile-screen profile-tv-fullscreen" id="profileFullScreen">
- <div class="profile-screen-header"><div><strong>DIGITAL<span>OXIDE</span></strong><div class="profile-preview-greeting"></div></div><div class="profile-preview-date"></div></div>
- <div class="profile-screen-grid" id="profileFullGrid"></div>
+<div id="profileTVModal" class="profile-tv-modal" hidden role="dialog" aria-modal="true" aria-labelledby="profilePreviewTitle">
+ <div class="profile-tv-modal-top">
+  <div><h2 id="profilePreviewTitle">Live dashboard preview</h2><span class="subtle" id="profileModalStatus" aria-live="polite">Draft · Not applied</span></div>
+  <div class="profile-tv-modal-tools">
+   <label for="profilePreviewResolution">Resolution</label>
+   <select id="profilePreviewResolution"><option value="1920x1080">Full HD · 1920 × 1080</option><option value="1280x720">HD · 1280 × 720</option><option value="3840x2160">4K · 3840 × 2160</option><option value="custom">Custom</option></select>
+   <span id="profileCustomResolution" hidden><input id="profilePreviewWidth" aria-label="Preview width" type="number" min="1024" max="7680" value="1920"> × <input id="profilePreviewHeight" aria-label="Preview height" type="number" min="576" max="4320" value="1080"></span>
+   <button type="button" id="profilePreviewReload">Reload</button>
+   <button type="button" id="profileClosePreview">Close ✕</button>
+  </div>
  </div>
+ <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
+ <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=fivebox2"></script></body></html>
+</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=fivebox3"></script></body></html>

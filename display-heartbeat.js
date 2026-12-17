@@ -1,6 +1,8 @@
 /* Samsung-compatible display heartbeat. Independent of the dashboard application. */
 (function(){
  'use strict';
+ // A profile preview is not a physical display and must not send heartbeats.
+ if(/[?&]preview(?:Draft|Profile)=/.test(window.location.search))return;
  var errorText='', lastErrorAt=0, busy=false;
  function token(){try{return window.localStorage.getItem('dx-device-token')||'';}catch(e){return '';}}
  function capture(message){

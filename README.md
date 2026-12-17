@@ -8,9 +8,9 @@ All browser dashboards now use the same responsive layout: two equal main boxes 
 
 - Open **Admin → Widgets & layout** to set the master or selected display's four rotating widget slots and choose Stocks, Random facts, or alternating content for the bottom box. Set its rotation and compact/balanced/large height.
 - Open **Admin → Dashboard Profile Studio** to set those same five boxes for a named profile, preview it, save it and assign it to displays. Existing profile colors and per-display controls still apply.
-- Existing four-slot Apple TV settings are reused for every browser, regardless of the former Apple TV-style toggle. Older configurations with only widget order and visibility use those visible widgets in four rotating slots, with stocks in the dedicated bottom box. No pairing or account migration is required for this layout change.
+- Existing browser-specific slots take precedence, including independent Today’s Weather and 7-Day Forecast cards. Where no browser slots were saved, the existing four-slot Apple TV settings are reused, regardless of the former Apple TV-style toggle. Older configurations with only widget order and visibility use those visible widgets in four rotating slots, with stocks in the dedicated bottom box. No pairing or account migration is required for this layout change.
 - The server still accepts the existing four-entry `tvSlots` and legacy display/control fields for native tvOS compatibility. The native app itself is not in this repository, so its interface remains unchanged until it is updated separately.
-- The bottom box shows up to four quotes at a time on wider screens, two on narrow screens, and cycles through the selected symbols; percentage changes refer to previous close, and session opening prices are shown when available.
+- The detailed ticker supports continuous scrolling or timed pages, compact or detailed cards, and optional charts and session prices. Percentage changes refer to the previous close.
 
 **Validation:** `npm test --prefix calendar-server` runs the account, migration and layout regression tests. The browser test uses mocked API responses so it does not contact production services: install Playwright and Chromium, then run `node tests/browser-layout.cjs` (or set `CHROMIUM_PATH` to an installed Chromium executable). The GitHub workflow runs both.
 

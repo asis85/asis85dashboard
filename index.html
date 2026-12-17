@@ -621,7 +621,112 @@ body.browser-apple-tv.remote-night-clock #remoteClock{display:grid!important}
 body.browser-apple-tv.remote-night-clock #greeting,body.browser-apple-tv.remote-night-clock header,body.browser-apple-tv.remote-night-clock #grid.browser-four-grid,body.browser-apple-tv.remote-night-clock #browserBottomStrip{display:none!important}
 body.browser-apple-tv.remote-night-clock main{display:grid!important;place-items:center}
 #adminLink[hidden]{display:none!important}
-</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
+/* Detailed market ticker uses the existing fifth-strip height. The track is
+   replaced only on quote/settings changes, never on dashboard clock ticks. */
+body.browser-apple-tv .browser-bottom-strip.has-stock-ticker{
+ display:flex;flex-wrap:nowrap;align-items:stretch;gap:clamp(8px,1vw,18px);
+ height:clamp(88px,var(--bottom-strip-height,14vh),200px);padding:5px clamp(7px,.8vw,14px);
+}
+.ticker-heading{flex:0 0 clamp(85px,9vw,158px);display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid #ffffff25;padding-right:7px;min-width:0}
+.ticker-heading>b{color:var(--accent,#38bdf8);font-size:clamp(9px,.9vw,15px);letter-spacing:.08em;line-height:1.1}
+.ticker-heading>span{font-size:clamp(9px,.73vw,12px);line-height:1.15}
+body.browser-apple-tv .browser-bottom-strip .ticker-heading>small{font-size:clamp(8px,.62vw,10px);line-height:1.15;max-width:100%;color:inherit;opacity:.65;text-align:left}
+.ticker-viewport{flex:1;min-width:0;overflow:hidden;height:100%;position:relative}
+.ticker-track{display:flex;width:max-content;height:100%;will-change:transform}
+.ticker-group{display:flex;align-items:stretch;flex:0 0 auto;height:100%;width:max-content}
+.ticker-card{flex:0 0 clamp(290px,22vw,420px);width:clamp(290px,22vw,420px);min-width:0;height:100%;border-right:1px solid #ffffff20;padding:0 clamp(8px,1vw,16px);display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden}
+.ticker-card.compact{flex-basis:clamp(155px,12vw,230px);width:clamp(155px,12vw,230px)}
+.ticker-track.ticker-static{width:100%;will-change:auto}
+.ticker-track.ticker-static .ticker-group{width:100%;min-width:0;flex:1}
+.ticker-track.ticker-static .ticker-card{flex:1 1 0;width:auto}
+.ticker-name{display:flex;align-items:baseline;gap:6px;white-space:nowrap;line-height:1.05}
+.ticker-name b{font-size:clamp(12px,1vw,18px);flex:none}
+.ticker-name span{font-size:clamp(9px,.7vw,12px);opacity:.75;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ticker-main{display:flex;align-items:center;gap:8px;min-height:0}
+.ticker-price-line{display:flex;align-items:baseline;gap:7px;min-width:max-content;white-space:nowrap}
+.ticker-price-line>b{font-variant-numeric:tabular-nums;font-size:clamp(15px,1.45vw,24px);line-height:1.1}
+.ticker-change.stock-up{color:#3bd69b}.ticker-change.stock-down{color:#f08080}
+.ticker-change{font-size:clamp(9px,.72vw,13px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.ticker-card .stock-sparkline{height:clamp(14px,2vh,25px);margin:0;flex:1 1 36px;min-width:24px;max-width:78px}
+.ticker-stats{display:flex;gap:clamp(5px,.6vw,12px);font-size:clamp(9px,.68vw,12px);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.1}
+.ticker-stats span{opacity:.8}.ticker-stats b{opacity:1}
+.ticker-quote-status{font-size:clamp(8px,.61vw,10px);opacity:.65;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticker-moving{animation:ticker-crawl linear infinite}
+@keyframes ticker-crawl{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ticker-empty{margin:0;padding:10px;color:inherit;font-size:14px}
+@media(max-width:650px){
+ body.browser-apple-tv .browser-bottom-strip.has-stock-ticker{height:86px;min-height:0;flex-wrap:nowrap;padding:5px 7px}
+ .ticker-heading{flex-basis:70px}.ticker-heading>small{display:none}
+ .ticker-card{padding:0 8px}
+ .ticker-price-line{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){.ticker-moving{animation:none}}
+/* Fixed-height wall display cards: content fits rather than scrolling. Small
+   phone windows keep the existing readable, naturally flowing layout. */
+.tv-content-fit{transform-origin:top left;transform:scale(var(--tv-content-scale,1));width:100%}
+.tv-weather-location{color:var(--muted);font-size:.9em;margin-bottom:.3em}
+.tv-weather-week-head,.tv-weather-day{display:grid;grid-template-columns:1.15fr .75fr 1fr 1fr 1fr;align-items:center;text-align:center;gap:.25em}
+.tv-weather-week-head{font-size:.72em;color:var(--muted);padding:.15em 0}
+.tv-weather-day{font-size:clamp(12px,1.15vw,20px);line-height:1.15;padding:.25em 0;border-bottom:1px solid var(--line)}
+.tv-weather-day:last-child{border-bottom:0}
+.tv-weather-day>:first-child,.tv-weather-week-head>:first-child{text-align:left}
+.tv-weather-day>:nth-child(4){color:var(--muted)}
+.tv-weather-day>:last-child{color:var(--accent)}
+.tv-weather-today p{margin:.25em 0!important}
+.tv-weather-today .weather-insights{margin:.55em 0 0}
+.tv-weather-today .weather-insights>div{padding:.38em .15em}
+.tv-weather-alert{font-size:.8em;color:var(--accent);margin:.2em 0!important}
+.tv-calendar-note{font-size:.8em;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-calendar-row{display:grid;grid-template-columns:minmax(68px,25%) minmax(0,1fr);align-items:center;gap:.65em;height:2.45em;box-sizing:border-box;border-bottom:1px solid var(--line);font-size:clamp(12px,1.13vw,20px)}
+.tv-calendar-row>div{display:flex;flex-direction:column;min-width:0;line-height:1.18}
+.tv-calendar-row strong{color:var(--accent);font-size:.85em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-calendar-row small{font-size:.75em;color:var(--muted);white-space:nowrap}
+.tv-calendar-row>span{font-weight:600;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tv-calendar-footer{font-size:.72em;color:var(--muted);line-height:1.35;min-height:1.35em;margin-top:3px;text-align:right}
+.tv-voyage{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:clamp(8px,1.2vw,20px);align-items:center;min-height:0;height:100%}
+.tv-voyage .ship-photo-wrap{margin:0;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;background:#081626}
+.tv-voyage .ship-photo{height:100%!important;max-height:100%;width:100%;object-fit:contain}
+.tv-voyage-details{transform:scale(var(--tv-voyage-scale,1));transform-origin:center left;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.3em}
+.tv-voyage-ship{font-size:clamp(14px,1.5vw,27px);color:var(--accent);overflow-wrap:anywhere}
+.tv-voyage-details h3{font-size:clamp(12px,1.15vw,20px);line-height:1.2;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tv-voyage-details small{font-size:.8em;line-height:1.15;overflow-wrap:anywhere}
+.tv-voyage-label{color:var(--muted);margin-top:.3em}
+.tv-voyage #countdown{font-size:clamp(19px,2.25vw,42px);font-weight:750;color:var(--accent);line-height:1.08;letter-spacing:-.04em;overflow-wrap:anywhere}
+body.browser-apple-tv .photo-shade[hidden]{display:none}
+body.browser-apple-tv #photoProgress{display:none}
+body.browser-apple-tv .card[data-widget="Photos"] .widget-content>p.status{display:none}
+@media(min-width:981px) and (min-height:541px){
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{overflow:hidden}
+ body.browser-apple-tv .tv-voyage-details h3{-webkit-line-clamp:2}
+}
+@media(max-width:980px),(max-height:540px){.tv-voyage .ship-photo-wrap{height:170px}.tv-voyage .ship-photo{height:100%!important}}
+
+.clock-card-face{display:flex;flex-direction:column;justify-content:center;gap:clamp(7px,1.2vh,18px);min-height:150px;text-align:center}
+.clock-main{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;min-height:0;gap:5px}
+.clock-main #time{white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.08;font-size:clamp(25px,5vw,96px)}
+.clock-main #date{margin:0;text-align:center;font-size:clamp(11px,1.3vw,23px)}
+.clock-info-grid{display:flex;gap:clamp(6px,1vw,14px);width:100%;min-width:0}
+.clock-info-grid[hidden]{display:none!important}
+.clock-info-box{flex:1 1 0;min-width:0;background:rgba(33,77,110,.15);border:1px solid rgba(117,164,203,.24);border-radius:12px;padding:clamp(6px,1.1vh,16px) clamp(8px,1vw,18px);text-align:left;display:flex;flex-direction:column;gap:4px}
+.clock-info-box small{font-weight:750;color:#28baf4;font-size:clamp(9px,.85vw,16px);letter-spacing:.06em}
+.clock-info-box strong,.clock-info-box span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clock-info-box strong{font-size:clamp(12px,1.5vw,28px)}
+.clock-info-box span{font-size:clamp(10px,1.05vw,18px);opacity:.75}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .clock-card-face{height:100%;min-height:0}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .clock-main #time{font-size:clamp(27px,min(6.6vw,12vh),125px)!important;overflow-wrap:normal}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .has-info #time{font-size:clamp(24px,min(5.6vw,9vh),106px)!important}
+@media(max-width:600px){body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .clock-main #time{font-size:clamp(24px,9vw,55px)!important}}
+.experience-progress{width:min(340px,90%);display:flex;flex-direction:column;gap:8px;color:#a6c7e2;font-size:14px;margin-top:6px}
+.experience-progress-track{height:4px;background:#ffffff25;border-radius:5px;overflow:hidden}
+.experience-progress-track i{display:block;background:#42c6ff;height:100%;width:100%}
+.event-reminder-dialog h2{overflow-wrap:anywhere;max-width:100%;font-size:clamp(26px,5vw,72px)}
+.event-reminder-kicker{color:#42c6ff!important;letter-spacing:.12em;font-weight:800}
+.event-reminder-banner{inset:12px 16px auto auto;width:min(600px,calc(100% - 32px));padding:22px;border-radius:18px;border:1px solid #35607c;box-shadow:0 8px 30px #0007;max-height:calc(100vh - 24px)}
+.event-reminder-banner .experience-dialog{gap:8px}
+.event-reminder-banner h2{font-size:clamp(20px,2.4vw,34px)}
+.event-reminder-banner .experience-dialog>p{font-size:16px}
+.event-reminder-banner .experience-eyebrow{font-size:12px}
+</style></head><body><main><header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v3.9 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
 <script src="dashboard-layout.js?v=1"></script>
 <script src="display-heartbeat.js"></script>
 <script>
