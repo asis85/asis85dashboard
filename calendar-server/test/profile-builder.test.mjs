@@ -37,11 +37,18 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  try{
   window.eval(layoutScript);window.eval(script);
   await eventually(()=>$('page-profiles').hidden===false&&$('profileScreenGrid').children.length===5);
-  assert.equal($('profileLayoutMode'),null);
+  assert.equal($('profileLayoutMode').value,'five');
+  change($('profileLayoutMode'),'four');assert.equal($('profileScreenGrid').children.length,4);assert.equal($('profileStripSection').hidden,true);
+  change($('profileLayoutMode'),'five');assert.equal($('profileScreenGrid').children.length,5);
   assert.equal($('profileClassicWidgets'),null);
   assert.equal($('profileTickerStyle').value,'detailed');
   assert.equal($('profileTickerMovement').value,'scroll');
   change($('profileTickerSpeed'),'fast');
+  change($('profileTheme'),'ocean');input($('profileOpacity'),'35');
+  change($('profileAppearanceSlot'),'4');
+  input($('profileCardColors').querySelector('[data-card-color="textColor"]'),'#f4d78a');
+  assert.equal($('profileScreenGrid').lastElementChild.style.getPropertyValue('--slot-fg'),'#f4d78a');
+  assert.equal($('profileScreenGrid').firstElementChild.style.getPropertyValue('--slot-bg'),'#ffffff59');
   assert.equal($('profileBrandTitle').value,'Digitaloxide');
   input($('profileBrandTitle'),'Smouse Home');input($('profileBrandSubtitle'),'Living Room');
   $('profileBrandSubtitleVisible').click();
@@ -108,13 +115,15 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(saved[0].settings.bottomStripMode,'both');
   assert.equal(saved[0].settings.bottomStripEnabled,true);
   assert.equal(saved[0].settings.bottomStripHeight,18);
+  assert.equal(saved[0].settings.appearanceTheme,'ocean');assert.equal(saved[0].settings.cardOpacity,35);assert.equal(saved[0].settings.cardAppearance['4'].textColor,'#f4d78a');
   assert.equal(saved[0].settings.stockTickerSpeed,'fast');
   assert.equal(saved[0].settings.stockTickerCharts,false);
   assert.equal(saved[0].settings.stockSymbols,'NCLH,AAPL');
   // The unified browser layout reuses legacy native slots and strip choices.
   // Opening a draft does not write anything to its saved profile.
   change($('profileSelect'),'existing');
-  assert.equal($('profileScreenGrid').children.length,5);
+  assert.equal($('profileScreenGrid').children.length,4);
+  change($('profileLayoutMode'),'five');
   assert.equal($('profileTVSlots').querySelector('[data-tv-rotate]').value,'75');
   assert.equal($('profileBottomStripSeconds').value,'45');
   assert.equal($('profileScreenGrid').querySelector('.profile-sample-bottom strong').textContent,'Random facts');

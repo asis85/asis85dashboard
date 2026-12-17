@@ -23,7 +23,7 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
     {symbol:'ABC',name:'Example & Co',price:103,previous:100,openPrice:101,dayHigh:104,dayLow:99,currency:'USD',state:'CLOSED',chart:[101,102,103]},
     {symbol:'XYZ',price:18,previous:20,currency:'USD',state:'REGULAR',stale:true},
     {symbol:'NONE',error:'Quote unavailable'}
-   ]};function browserFourCardActive(){return true}
+   ]};function browserFourCardActive(){return true} function applySlotAppearance(){}
    `+sparkline+ticker+`window.changeTicker=(values)=>{Object.assign(s,values);renderBrowserBottomStrip()};window.setQuotes=quotes=>{marketData.quotes=quotes;renderBrowserBottomStrip()};window.advanceTicker=()=>{tickerPageLast=0;rotateBrowserBottomStrip()};`);
   window.eval('renderBrowserBottomStrip()');await delay();
   const track=doc.querySelector('.ticker-track');
@@ -58,6 +58,8 @@ test('detailed ticker shows all quote fields, keeps a stable track, supports pag
   assert.match(doc.getElementById('browserBottomStrip').textContent,/DID YOU KNOW/);
   assert.equal(doc.querySelector('#browserBottomStrip a'),null);
   window.changeTicker({bottomStripEnabled:false});
-  assert.ok(doc.getElementById('browserBottomStrip'),'the unified browser layout always has a bottom strip');
+  assert.equal(doc.getElementById('browserBottomStrip'),null);
+  assert.equal(doc.body.classList.contains('browser-has-fifth-strip'),false);
+  window.changeTicker({bottomStripEnabled:true});assert.ok(doc.getElementById('browserBottomStrip'));
  }finally{window.close()}
 });

@@ -1214,7 +1214,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1277,6 +1277,15 @@ function sanitizeDashboardConfig(input){
   if(key==='eventReminderSeconds'&&!['10','15','30','60'].includes(value))throw Error('Invalid reminder duration');
   if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
   if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
+  if(key==='appearanceTheme'&&!['digitaloxide','midnight','ocean','aurora','sunset','forest','custom'].includes(value))throw Error('Invalid appearance theme');
+  if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
+  if(key==='cardAppearance'){
+   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['0','1','2','3','4'].includes(k)))throw Error('Invalid card appearance');
+   for(const entry of Object.values(value)){
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))throw Error('Invalid card appearance');
+    for(const [field,v] of Object.entries(entry))if(field==='opacity'?(!Number.isInteger(v)||v<0||v>100):(!['backgroundColor','textColor','titleColor','accentColor','borderColor'].includes(field)||typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v)))throw Error('Invalid card appearance value');
+   }
+  }
   if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
   if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
   if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');

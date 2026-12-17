@@ -518,6 +518,17 @@ $('resetTarget').onclick=async()=>{
 
 /* Dashboard Profile Studio — no new TV app required. Profiles share the
    existing dashboard config schema and are stored by the calendar service. */
+const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
+const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
+ const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
+ const alpha=Math.round(Math.max(0,Math.min(100,style.opacity??opacity))*2.55).toString(16).padStart(2,'0');
+ const fg=validCardHex(style.textColor)?style.textColor:text;
+ const ac=validCardHex(style.accentColor)?style.accentColor:accent;
+ el.style.setProperty('--slot-bg',bg+alpha);el.style.setProperty('--slot-fg',fg);
+ el.style.setProperty('--slot-title',validCardHex(style.titleColor)?style.titleColor:fg);
+ el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
+}
 function cloneProfileConfig(source){
  const initial=source&&typeof source==='object'?JSON.parse(JSON.stringify(source)):{};
  const order=Array.isArray(initial.widgets)?initial.widgets.map(x=>x==='NFL'?'Sports':x).filter(x=>names.includes(x)):[];
@@ -543,7 +554,7 @@ function normalizeFiveBoxConfig(settings){
  settings.tvSlots=DashboardLayout.slots(settings);
  settings.tvBrowserSlots=splitLegacyWeather(DashboardLayout.browserSlots(settings),settings.weatherRotateInterval);
  settings.tvBrowserStyle=true; // Retain the legacy field for old clients.
- settings.bottomStripEnabled=true;
+ settings.bottomStripEnabled=settings.bottomStripEnabled!==false;
  settings.bottomStripMode=DashboardLayout.bottomMode(settings);
  settings.bottomStripSeconds=DashboardLayout.bottomSeconds(settings);
  settings.bottomStripHeight=DashboardLayout.bottomHeight(settings);
@@ -579,6 +590,7 @@ function emptyProfileDraft(){
  base.tvBrowserSlots=splitLegacyWeather(base.tvSlots,20);
  base.tvBrowserStyle=true;
  base.bottomStripEnabled=true;
+ base.appearanceTheme='digitaloxide';base.cardOpacity=10;base.cardAppearance={};
  base.bottomStripMode='stocks';
  base.bottomStripSeconds=30;
  base.bottomStripHeight=14;
@@ -627,6 +639,11 @@ function renderProfileStudio(){
  $('profileDesc').value=profileDraft.description||'';
  $('profileBg').value=profileDraft.appearance?.backgroundColor||'#07111f';
  $('profileText').value=profileDraft.appearance?.textColor||'#edf6ff';
+ $('profileLayoutMode').value=profileDraft.settings.bottomStripEnabled?'five':'four';
+ $('profileTheme').value=profileDraft.settings.appearanceTheme||'custom';
+ $('profileOpacity').value=profileDraft.settings.cardOpacity??10;
+ $('profileOpacityValue').textContent=$('profileOpacity').value+'%';
+ renderCardAppearance();
  $('profileDelete').disabled=!activeProfileId;
  $('profileDuplicate').disabled=!activeProfileId;
  renderTVSlots();
@@ -656,6 +673,8 @@ function setProfileSelect(id,value){
 function updateProfileLayoutControls(){
  $('profileReminderControls').hidden=!profileDraft.settings.eventReminderEnabled;
  $('profileReminderRepeat').disabled=Number(profileDraft.settings.eventReminderLead)<=5;
+ $('profileLayoutMode').value=profileDraft.settings.bottomStripEnabled?'five':'four';
+ $('profileStripSection').hidden=!profileDraft.settings.bottomStripEnabled;
  $('profileTickerOptions').hidden=profileDraft.settings.bottomStripMode==='facts';
  $('profileTickerDetails').hidden=profileDraft.settings.stockTickerStyle==='compact';
  $('profileTickerRotationRow').hidden=profileDraft.settings.stockTickerMovement!=='rotate';
@@ -697,7 +716,7 @@ function rotationOptions(current,allowFixed=false){
  return values.sort((a,b)=>a-b).map(v=>'<option value="'+v+'" '+(current===v?'selected':'')+'>'+ (v===0?'Do not rotate':v<60?v+' seconds':v/60+' minute'+(v===60?'':'s'))+'</option>').join('');
 }
 function bottomEditorHTML(settings){
- return '<div class="profile-section"><h2>Full-width bottom box</h2><p class="subtle">Choose market prices, random facts, or alternate between them.</p>'+
+ return '<div class="profile-section"><h2>Full-width bottom box</h2><p class="subtle">Choose market prices, random facts, or alternate between them.</p><label class="check"><input type="checkbox" data-bottom-field="bottomStripEnabled" '+(settings.bottomStripEnabled!==false?'checked':'')+'> Show fifth card</label>'+
  '<label>Content</label><select data-bottom-field="bottomStripMode" aria-label="Bottom box content">'+
  [['stocks','Stocks'],['facts','Random facts'],['both','Alternate stocks and facts']].map(([v,label])=>'<option value="'+v+'" '+(settings.bottomStripMode===v?'selected':'')+'>'+label+'</option>').join('')+
  '</select><label>Rotate every</label><select data-bottom-field="bottomStripSeconds" aria-label="Bottom box rotation">'+rotationOptions(settings.bottomStripSeconds)+'</select>'+
@@ -721,11 +740,11 @@ function applySlotChange(target,settings,holder){
 }
 function applyBottomChange(target,settings){
  const field=target.dataset.bottomField;if(!field)return false;
- settings[field]=field==='bottomStripMode'?target.value:Number(target.value);return true;
+ settings[field]=field==='bottomStripEnabled'?target.checked:field==='bottomStripMode'?target.value:Number(target.value);return true;
 }
 function selectProfileSlot(index,focus=false){
  if(!profileDraft||!Number.isInteger(index)||index<0||index>3)return;
- profileSelectedSlot=index;renderTVSlots();renderProfilePreview();
+ profileSelectedSlot=index;$('profileAppearanceSlot').value=String(index);renderCardAppearance();renderTVSlots();renderProfilePreview();
  if(focus)$('profileTVSlots').querySelector('[data-select-slot="'+index+'"]')?.focus();
 }
 $('profileTVSlots').onclick=e=>{
@@ -734,6 +753,20 @@ $('profileTVSlots').onclick=e=>{
 $('profileTVSlots').onchange=e=>{
  if(profileDraft&&applySlotChange(e.target,profileDraft.settings,$('profileTVSlots')))markProfileChanged();
 };
+$('profileLayoutMode').onchange=e=>{if(!profileDraft)return;profileDraft.settings.bottomStripEnabled=e.target.value==='five';markProfileChanged()};
+function renderCardAppearance(){
+ const index=$('profileAppearanceSlot').value||'0', values=profileDraft.settings.cardAppearance?.[index]||{};
+ const colors={backgroundColor:'#ffffff',textColor:profileDraft.appearance.textColor,titleColor:profileDraft.appearance.textColor,accentColor:appearanceThemes[profileDraft.settings.appearanceTheme]?.[2]||'#38bdf8',borderColor:'#ffffff'};
+ $('profileCardColors').innerHTML=Object.entries(colors).map(([key,fallback])=>'<div class="tv-color-row"><label>'+({backgroundColor:'Background',textColor:'Text',titleColor:'Title',accentColor:'Accent',borderColor:'Border'}[key])+' <input type="color" data-card-color="'+key+'" value="'+esc(validCardHex(values[key])?values[key]:fallback)+'"></label><label><input type="checkbox" data-card-inherit="'+key+'" '+(!values[key]?'checked':'')+'> Inherit</label></div>').join('')+'<label><input type="checkbox" id="cardInheritOpacity" '+(values.opacity==null?'checked':'')+'> Inherit dashboard opacity</label><input type="range" id="cardSlotOpacity" min="0" max="100" value="'+(values.opacity??profileDraft.settings.cardOpacity??10)+'"><output id="cardSlotOpacityValue">'+(values.opacity??profileDraft.settings.cardOpacity??10)+'%</output>';
+ $('cardSlotOpacity').disabled=values.opacity==null;
+}
+function selectedCardAppearance(){const settings=profileDraft.settings;settings.cardAppearance??={};return settings.cardAppearance[$('profileAppearanceSlot').value]??={};}
+$('profileAppearanceSlot').onchange=renderCardAppearance;
+$('profileCardColors').oninput=e=>{const t=e.target,v=selectedCardAppearance();if(t.dataset.cardColor){v[t.dataset.cardColor]=t.value;const box=$('profileCardColors').querySelector('[data-card-inherit="'+t.dataset.cardColor+'"]');box.checked=false}else if(t.id==='cardSlotOpacity'){v.opacity=Number(t.value);$('cardSlotOpacityValue').textContent=t.value+'%'}else return;markProfileChanged()};
+$('profileCardColors').onchange=e=>{const t=e.target,v=selectedCardAppearance();if(t.dataset.cardInherit){if(t.checked)delete v[t.dataset.cardInherit];else v[t.dataset.cardInherit]=$('profileCardColors').querySelector('[data-card-color="'+t.dataset.cardInherit+'"]').value}else if(t.id==='cardInheritOpacity'){if(t.checked)delete v.opacity;else v.opacity=Number($('cardSlotOpacity').value)}else return;renderCardAppearance();markProfileChanged()};
+$('profileResetCard').onclick=()=>{if(profileDraft.settings.cardAppearance)delete profileDraft.settings.cardAppearance[$('profileAppearanceSlot').value];renderCardAppearance();markProfileChanged()};
+$('profileTheme').onchange=e=>{const theme=appearanceThemes[e.target.value];profileDraft.settings.appearanceTheme=e.target.value;if(theme){profileDraft.appearance.backgroundColor=theme[0];profileDraft.appearance.textColor='#edf6ff';$('profileBg').value=theme[0];$('profileText').value='#edf6ff'}renderCardAppearance();markProfileChanged()};
+$('profileOpacity').oninput=e=>{profileDraft.settings.cardOpacity=Number(e.target.value);$('profileOpacityValue').textContent=e.target.value+'%';renderCardAppearance();markProfileChanged()};
 $('profileScreenGrid').onclick=e=>{
  const card=e.target.closest('[data-preview-slot]');
  if(card)selectProfileSlot(Number(card.dataset.previewSlot),true);
@@ -762,12 +795,14 @@ function renderProfileScreen(screen,grid,interactive=false){
  let subtitle=screen.querySelector('.profile-preview-subtitle');
  if(brand&&!subtitle){subtitle=document.createElement('div');subtitle.className='profile-preview-subtitle';brand.after(subtitle)}
  if(subtitle){subtitle.textContent=settings.dashboardSubtitle??'Home Command Center';subtitle.hidden=settings.dashboardSubtitleVisible===false||!subtitle.textContent.trim()}
- screen.style.background=profileDraft.appearance.backgroundColor;
+ const theme=appearanceThemes[settings.appearanceTheme];
+ screen.style.background=theme&&profileDraft.appearance.backgroundColor.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
  const now=new Date(),hour=now.getHours();
  screen.querySelector('.profile-preview-greeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+(settings.name?', '+settings.name:'');
  screen.querySelector('.profile-preview-date').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
- grid.classList.add('has-bottom-strip');
+ const strip=settings.bottomStripEnabled!==false;
+ grid.classList.toggle('has-bottom-strip',strip);
  const slots=activeProfileSlots(settings),selected=DashboardLayout.choose(settings,[0,0,0,0]);
  grid.innerHTML=slots.map((slot,i)=>{
    const widget=selected[i],sample=profileSample(widget||'Empty card');
@@ -776,12 +811,13 @@ function renderProfileScreen(screen,grid,interactive=false){
    return '<'+tag+' class="profile-tv-slot'+(interactive&&i===profileSelectedSlot?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="'+i+'" aria-label="Edit '+profilePositions[i]+'"':'')+'>'+
     '<span class="profile-card-label">'+esc(widget||profilePositions[i])+'</span><strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
     '<span class="profile-card-detail">'+esc(detail)+'</span></'+tag+'>';
-  }).join('')+'<div class="profile-sample-bottom"><strong>'+esc(settings.bottomStripMode==='both'?'Stocks + facts':settings.bottomStripMode==='facts'?'Random facts':'Stocks')+'</strong><span>'+esc(settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></div>';
- grid.style.gridTemplateRows='repeat(2,minmax(0,1fr)) minmax(0,'+(2*settings.bottomStripHeight/(100-settings.bottomStripHeight))+'fr)';
+  }).join('')+(strip?'<div class="profile-sample-bottom"><strong>'+esc(settings.bottomStripMode==='both'?'Stocks + facts':settings.bottomStripMode==='facts'?'Random facts':'Stocks')+'</strong><span>'+esc(settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></div>':'');
+ Array.from(grid.children).forEach((el,i)=>cardStyle(el,settings.cardAppearance?.[String(i)]||{},settings.cardOpacity??10,profileDraft.appearance.textColor,theme?.[2]||'#38bdf8'));
+ grid.style.gridTemplateRows=strip?'repeat(2,minmax(0,1fr)) minmax(0,'+(2*settings.bottomStripHeight/(100-settings.bottomStripHeight))+'fr)':'repeat(2,minmax(0,1fr))';
 }
 function renderProfilePreview(){
  if(!profileDraft)return;
- $('profilePreviewStatus').textContent='4 cards + bottom box';
+ $('profilePreviewStatus').textContent=profileDraft.settings.bottomStripEnabled?'5 cards':'4 cards';
  $('profilePreviewHint').textContent='Select a card to edit it. Open the live TV preview to see actual data.';
  renderProfileScreen($('profileScreen'),$('profileScreenGrid'),true);
 }
@@ -906,8 +942,8 @@ $('profileBrandSubtitleVisible').onchange=e=>{profileDraft.settings.dashboardSub
 $('profileResetBrand').onclick=()=>{Object.assign(profileDraft.settings,{dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true});renderProfileStudio();markProfileChanged()};
 $('profileName').oninput=e=>{profileDraft.name=e.target.value;markProfileChanged()};
 $('profileDesc').oninput=e=>{profileDraft.description=e.target.value;markProfileChanged()};
-$('profileBg').oninput=e=>{profileDraft.appearance.backgroundColor=e.target.value;markProfileChanged()};
-$('profileText').oninput=e=>{profileDraft.appearance.textColor=e.target.value;markProfileChanged()};
+$('profileBg').oninput=e=>{profileDraft.appearance.backgroundColor=e.target.value;profileDraft.settings.appearanceTheme='custom';$('profileTheme').value='custom';markProfileChanged()};
+$('profileText').oninput=e=>{profileDraft.appearance.textColor=e.target.value;renderCardAppearance();markProfileChanged()};
 $('profilePreset').onchange=e=>{
  const chosen={
   balanced:['Clock','Weather','Calendar','Photos'],

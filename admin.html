@@ -224,7 +224,7 @@ body.profile-preview-open{overflow:hidden}
 @media(max-width:1120px){.profile-studio{grid-template-columns:1fr}.profile-preview-card{position:static}}
 @media(max-width:600px){.profile-top{grid-template-columns:1fr}.profile-studio .card{padding:15px}.profile-preview-date{display:none}.profile-tv-modal-top{font-size:10px}.profile-bottom-options{grid-template-columns:1fr}}
 .profile-preview-subtitle{font-size:9px;opacity:.75;text-transform:uppercase;overflow-wrap:anywhere}.profile-preview-subtitle[hidden]{display:none!important}
-</style></head><body><main>
+.profile-tv-slot,.profile-sample-bottom{background:var(--slot-bg,#ffffff1a)!important;color:var(--slot-fg,inherit)!important;border-color:var(--slot-border,#ffffff2b)!important}.profile-tv-slot .profile-card-label,.profile-sample-bottom strong{color:var(--slot-title,inherit)!important}.profile-tv-slot .profile-card-value{color:var(--slot-fg,inherit)!important}.profile-tv-slot .profile-card-detail{color:var(--slot-accent,inherit)!important}.profile-tv-slot.active-slot{outline:2px solid #38bdf8;outline-offset:-2px} #profileOpacity,#cardSlotOpacity{width:100%}</style></head><body><main>
 <header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
@@ -302,7 +302,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="profile-studio">
 <section class="card profile-controls">
 <h2>Layout &amp; cards</h2>
-<p class="subtle">Four equal boxes and a full-width bottom box on every browser dashboard.</p>
+<label for="profileLayoutMode">Browser layout</label><select id="profileLayoutMode"><option value="five">Five cards · Full-width bottom card</option><option value="four">Four cards</option></select>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
 <option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
@@ -340,11 +340,14 @@ body.profile-preview-open{overflow:hidden}
 <label for="profileBrandSubtitle">Dashboard subtitle</label><input id="profileBrandSubtitle" maxlength="60" placeholder="Home Command Center">
 <label class="check"><input id="profileBrandSubtitleVisible" type="checkbox"> Show subtitle</label>
 <button type="button" id="profileResetBrand">Reset branding</button>
+<label for="profileTheme">Dashboard theme</label><select id="profileTheme"><option value="digitaloxide">Digitaloxide</option><option value="midnight">Midnight</option><option value="ocean">Ocean</option><option value="aurora">Aurora</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="custom">Custom solid color</option></select>
+<label for="profileOpacity">Card background opacity <output id="profileOpacityValue">10%</output></label><input type="range" id="profileOpacity" min="0" max="100" value="10">
 <div class="tv-color-row"><label>Background <input type="color" id="profileBg" value="#07111f"></label><label>Text <input type="color" id="profileText" value="#edf6ff"></label></div>
 <div id="profileLegacyWeather" hidden><label for="profileWeatherRotation">Weather view rotation (classic / native)</label>
 <select id="profileWeatherRotation"><option value="0">7-day only</option><option value="10">Every 10 seconds</option><option value="20">Every 20 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option></select></div>
 <p class="subtle">Choose Today’s Weather and 7-Day Forecast in a card to rotate them using its rotation interval. Display-specific color overrides take precedence.</p>
 </details>
+<details class="profile-extra"><summary>Individual card appearance</summary><label for="profileAppearanceSlot">Card position</label><select id="profileAppearanceSlot"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option><option value="4">Full-width bottom card</option></select><div id="profileCardColors"></div><button type="button" id="profileResetCard">Reset this card</button></details>
 </section>
 <section class="card profile-preview-card">
 <div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Layout map</span></div>
@@ -391,4 +394,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=fivebox4"></script></body></html>
+</main><script src="/dashboard-layout.js?v=1"></script><script src="/admin.js?v=personalization43"></script></body></html>

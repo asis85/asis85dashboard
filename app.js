@@ -2,6 +2,17 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
+const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
+ const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
+ const alpha=Math.round(Math.max(0,Math.min(100,style.opacity??opacity))*2.55).toString(16).padStart(2,'0');
+ const fg=validCardHex(style.textColor)?style.textColor:text;
+ const ac=validCardHex(style.accentColor)?style.accentColor:accent;
+ el.style.setProperty('--slot-bg',bg+alpha);el.style.setProperty('--slot-fg',fg);
+ el.style.setProperty('--slot-title',validCardHex(style.titleColor)?style.titleColor:fg);
+ el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
+}
 const defaults={dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
@@ -71,7 +82,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
@@ -92,7 +103,7 @@ let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
 let tickerEpoch=Date.now(),tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=0,tickerMeasureFrame=0;
-function bottomStripPresent(){return !isProfilePreview||profilePreviewReady}
+function bottomStripPresent(){return (!isProfilePreview||profilePreviewReady)&&s.bottomStripEnabled!==false}
 function tickerNumber(value){return value!=null&&Number.isFinite(Number(value))?Number(value):null}
 function tickerMoney(value,currency){
  const n=tickerNumber(value);if(n===null)return '—';
@@ -152,11 +163,12 @@ function measureTicker(){
  });
 }
 function renderBrowserBottomStrip(){
- if(!bottomStripPresent())return;
- document.body.classList.add('browser-has-fifth-strip');
+ const active=bottomStripPresent();document.body.classList.toggle('browser-has-fifth-strip',active);
  document.body.style.setProperty('--bottom-strip-height',DashboardLayout.bottomHeight(s)+'vh');
  let node=$('browserBottomStrip');
+ if(!active){if(node)node.remove();tickerSignature='';return}
  if(!node){node=document.createElement('section');node.id='browserBottomStrip';node.className='browser-bottom-strip';node.setAttribute('aria-label','Market watch and random facts');$('grid').insertAdjacentElement('afterend',node);tickerSignature=''}
+ applySlotAppearance(node,4);
  const quotes=marketData?.quotes||[];
  const mode=DashboardLayout.bottomMode(s);
  const showFact=mode==='facts'||(mode==='both'&&bottomStripFace%2===1);
@@ -255,6 +267,10 @@ function browserTVRefreshTheme(){
  const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
  document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor||(light?'#F4F7FB':'#07111F'));
  document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor||(light?'#172435':'#EDF6FF'));
+ const theme=appearanceThemes[s.appearanceTheme],base=browserTVColors.backgroundColor||(theme?.[0]||(light?'#F4F7FB':'#07111F'));
+ document.body.style.setProperty('--tv-profile-bg',base);
+ document.body.style.setProperty('--dashboard-surface',theme&&base.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':base);
+ document.body.style.setProperty('--dashboard-accent',theme?.[2]||(light?'#0878bd':'#38bdf8'));
 }
 function browserTVChooseCards(){
  return DashboardLayout.choose(s,browserTVSlide,sportsOffseasonHidden()?['Sports']:[]);
@@ -769,6 +785,7 @@ function render(){
  renderBrowserBottomStrip();
  tick();updatePhotoSlide();scheduleGridLayout();
 }
+function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8')}
 function renderBrowserFourCards(grid){
  grid.classList.add('browser-four-grid');
  const selected=browserTVChooseCards();
@@ -777,6 +794,7 @@ function renderBrowserFourCards(grid){
   // Update content in-place; leave photos loaded when another widget refreshes.
   for(let i=0;i<4;i++){
    const card=grid.children[i],name=selected[i];
+   applySlotAppearance(card,i);
    if(!name||card.dataset.widget!==name)continue;
    const contentNode=card.querySelector('.widget-content');
    if(contentNode&&(name!=='Photos'||!photoData?.photos?.length||!contentNode.querySelector('#photoSlide'))){
@@ -809,6 +827,7 @@ function renderBrowserFourCards(grid){
   if(name&&name!=='Photos'){const contentNode=card.querySelector('.widget-content'),next=browserCardHTML(name);if(contentNode&&contentNode.innerHTML!==next)contentNode.innerHTML=next}
   card.dataset.widget=name||'';
   card.dataset.tvSlot=String(idx);
+  applySlotAppearance(card,idx);
   card.style.gridColumn='';card.style.gridRowEnd='';
   card.removeAttribute('data-tile-size');
   return card;
