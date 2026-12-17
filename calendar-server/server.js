@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
+import {plexOrigin,plexJSON,findSession,playbackProgress,plexArtwork,tmdbArtwork} from './plex-source.mjs';
 
 const app=express();
 app.set('trust proxy',1);
@@ -1216,7 +1217,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','dashboardBackgroundColor','dashboardTextColor',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1283,7 +1284,10 @@ function sanitizeDashboardConfig(input){
   if(key==='plexMode'&&!['off','card','takeover','full'].includes(value))throw Error('Invalid Plex mode');
   if(key==='plexSlot'&&(!Number.isInteger(value)||value<0||value>3))throw Error('Invalid Plex card position');
   if(['plexAccount','plexPlayer'].includes(key)&&(typeof value!=='string'||value.length>100))throw Error('Invalid Plex filter');
-  if(['plexShowPaused','plexShowSummary'].includes(key)&&typeof value!=='boolean')throw Error('Invalid Plex toggle');
+  if(key==='plexArtworkSource'&&!['auto','plex','tmdb'].includes(value))throw Error('Invalid artwork source');
+  if(key==='plexEpisodeArt'&&!['series','season','episode'].includes(value))throw Error('Invalid TV artwork');
+  if(key==='plexDimming'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid backdrop dimming');
+  if(['plexPoster','plexBackdrop','plexProgress','plexFinish','plexShowPaused','plexShowSummary'].includes(key)&&typeof value!=='boolean')throw Error('Invalid Plex toggle');
   if(key==='appearanceTheme'&&!['digitaloxide','midnight','ocean','aurora','sunset','forest','custom'].includes(value))throw Error('Invalid appearance theme');
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardAppearance'){
@@ -1657,21 +1661,84 @@ app.get('/dashboard-sync/energy',async(req,res)=>{
 });
 
 // Incoming hooks use an independent, high-entropy, revocable capability URL.
-function plexRuntime(tenant){if(!runtime.has(tenant))runtime.set(tenant,{cache:{time:0,events:[]},ecoCache:{time:0,selected:'',payload:null},previews:new Map()});const r=runtime.get(tenant);return r.plex||=( {sessions:new Map(),history:[],rate:0,window:0} )}
+function plexRuntime(tenant){if(!runtime.has(tenant))runtime.set(tenant,{cache:{time:0,events:[]},ecoCache:{time:0,selected:'',payload:null},previews:new Map()});const r=runtime.get(tenant);return r.plex||=( {sessions:new Map(),history:[],rate:0,window:0,artwork:new Map(),polls:new Map()} )}
 app.get('/integrations/plex',guard,(req,res)=>{
  const cfg=state.plexHook,r=plexRuntime(req.account.tenant);
  currentPlex(r.sessions);
- const sessions=[...r.sessions.values()].map(({art,summary,ratingKey,...p})=>p);
- res.json({configured:!!cfg?.hash,history:r.history,sessions});
+ const sessions=[...r.sessions.values()].map(({art,summary,ratingKey,...p})=>({...p,webhookArtwork:!!art}));
+ res.json({configured:!!cfg?.hash,history:r.history,sessions,source:{plexConfigured:!!state.plexSource?.token,origin:state.plexSource?.origin||'',tmdbConfigured:!!state.plexSource?.tmdbToken,connection:r.connection||null}});
 });
 app.post('/integrations/plex/rotate',guard,(req,res)=>{
  const secret=crypto.randomBytes(32).toString('hex');state.plexHook={hash:digest(secret)};
- const r=plexRuntime(req.account.tenant);r.sessions.clear();r.history=[];persist();
+ const r=plexRuntime(req.account.tenant);r.sessions.clear();r.artwork.clear();r.polls.clear();r.history=[];persist();
  res.json({url:base+'/api/calendar/webhooks/plex/'+secret});
 });
 app.delete('/integrations/plex',guard,(req,res)=>{
- delete state.plexHook;const r=plexRuntime(req.account.tenant);r.sessions.clear();r.history=[];persist();res.json({ok:true});
+ delete state.plexHook;const r=plexRuntime(req.account.tenant);r.sessions.clear();r.artwork.clear();r.polls.clear();r.history=[];persist();res.json({ok:true});
 });
+// Credentials are stored only in the encrypted tenant record and never returned.
+app.put('/integrations/plex/source',guard,async(req,res)=>{
+ const tenant=req.account.tenant,r=plexRuntime(tenant),old=tenant.plexSource||{},b=req.body||{};
+ if(r.configBusy)return res.status(409).json({error:'Connection update in progress'});
+ if(r.configAt&&Date.now()-r.configAt<3000)return res.status(429).json({error:'Try again in a few seconds'});
+ r.configBusy=true;r.configAt=Date.now();
+ try{
+  const next={...old};
+  if(b.clearPlex===true){delete next.origin;delete next.token;delete next.serverId}
+  else if(b.origin!==undefined||b.token!==undefined){
+   const origin=plexOrigin(String(b.origin||old.origin||'')),token=String(b.token||old.token||'').trim();
+   if(!/^[A-Za-z0-9_-]{8,256}$/.test(token))throw Error('Enter a valid Plex token');
+   if(origin!==old.origin&&!b.token)throw Error('Enter a new token for this server address');
+   const identity=await plexJSON({origin,token},'/identity');
+   const serverId=identity?.MediaContainer?.machineIdentifier;
+   if(typeof serverId!=='string'||!serverId||serverId.length>100)throw Error('Could not identify Plex server');
+   // Identity can be public; verify credentials on the protected sessions endpoint.
+   const sessions=await plexJSON({origin,token},'/status/sessions');
+   if(!sessions?.MediaContainer)throw Error('Invalid Plex session response');
+   Object.assign(next,{origin,token,serverId});
+  }
+  if(b.clearTMDB===true)delete next.tmdbToken;
+  else if(b.tmdbToken){const token=String(b.tmdbToken).trim();if(!/^[A-Za-z0-9._-]{20,2048}$/.test(token))throw Error('Invalid TMDB read token');next.tmdbToken=token}
+  tenant.plexSource=next;r.artwork.clear();r.polls.clear();r.connection=null;persist();
+  res.json({ok:true,plexConfigured:!!next.token,tmdbConfigured:!!next.tmdbToken});
+ }catch(e){res.status(400).json({error:'Unable to save connection. Check the public HTTPS address and token.'})}
+ finally{r.configBusy=false}
+});
+function enrichPlex(tenant,settings,p){
+ const cfg=tenant.plexSource,r=plexRuntime(tenant);
+ if(!cfg||(!cfg.token&&!cfg.tmdbToken)||r.busy)return;
+ const key=JSON.stringify([p.serverId,p.playerId,p.accountId]),artKey=p.serverId+':'+p.ratingKey;
+ if(Date.now()-(r.polls.get(key)||0)<8000)return;
+ r.polls.set(key,Date.now());while(r.polls.size>24)r.polls.delete(r.polls.keys().next().value);r.busy=true;
+ const same=()=>tenant.plexSource===cfg&&r.sessions.get(key)===p;
+ (async()=>{
+  let entry=r.artwork.get(artKey);
+  if(!entry||Date.now()-entry.time>86400000){entry={time:Date.now()};r.artwork.set(artKey,entry);while(r.artwork.size>8)r.artwork.delete(r.artwork.keys().next().value)}
+  if(cfg.token&&cfg.serverId===p.serverId){
+   try{
+    const doc=await plexJSON(cfg,'/status/sessions');
+    if(!doc?.MediaContainer)throw Error('Missing sessions');
+    const m=findSession(doc,p);
+    if(!same())return;
+    r.connection='Connected';
+    const current=r.sessions.get(key);
+    if(m){
+     current.missed=0;
+     const progress=playbackProgress(m);
+     if(progress){current.progress=progress;current.progressSource='server'}
+     if(['playing','paused'].includes(m.Player?.state))current.status=m.Player.state;
+     current.confirmedAt=Date.now();
+     if(!entry.plex&&Date.now()-(entry.plexAttempt||0)>60000){entry.plexAttempt=Date.now();const art=await plexArtwork(cfg,m);if(Object.values(art).some(Boolean))entry.plex=art}
+    }else if((current.missed=(current.missed||0)+1)>=2){r.sessions.delete(key);return}
+   }catch{r.connection='Server unavailable; using webhooks'}
+  }
+  if(!same())return;
+  const wantsTMDB=settings.plexArtworkSource==='tmdb'||settings.plexArtworkSource!=='plex'&&(!entry.plex?.poster&&!p.art||settings.plexMode==='full'&&!entry.plex?.backdrop);
+  if(cfg.tmdbToken&&wantsTMDB&&!entry.tmdb&&Date.now()-(entry.tmdbAttempt||0)>60000){
+   entry.tmdbAttempt=Date.now();try{entry.tmdb=await tmdbArtwork(cfg.tmdbToken,p)}catch{}
+  }
+ })().catch(()=>{}).finally(()=>{r.busy=false});
+}
 function authorizePlex(req,res,next){
  const token=req.params.token;
  if(!/^[a-f0-9]{64}$/.test(token))return res.status(404).json({error:'Not found'});
@@ -1682,7 +1749,7 @@ function authorizePlex(req,res,next){
  if(++r.rate>120)return res.status(429).json({error:'Too many events'});
  req.plexOwner=owner;next();
 }
-app.post('/webhooks/plex/:token',authorizePlex,express.raw({type:'multipart/form-data',limit:'768kb'}),(req,res)=>{
+app.post('/webhooks/plex/:token',authorizePlex,express.raw({type:'multipart/form-data',limit:'1280kb'}),(req,res)=>{
  try{
   const {payload,art}=parsePlex(req.body,req.get('Content-Type')),r=plexRuntime(req.plexOwner.tenant);
   currentPlex(r.sessions);
@@ -1701,7 +1768,14 @@ function visiblePlex(tenant,settings){
  if(!tenant.plexHook?.hash||!['card','takeover','full'].includes(settings.plexMode))return null;
  const playback=currentPlex(plexRuntime(tenant).sessions,settings);
  if(!playback||playback.status==='paused'&&settings.plexShowPaused===false)return null;
- const {accountId,serverId,playerId,ratingKey,account,...safe}=playback;return safe;
+ const r=plexRuntime(tenant);enrichPlex(tenant,settings,playback);
+ const entry=r.artwork.get(playback.serverId+':'+playback.ratingKey)||{},source=settings.plexArtworkSource||'auto',pa=entry.plex||{},ta=entry.tmdb||{};
+ const chosen=settings.plexEpisodeArt==='episode'?pa.episodeArt:settings.plexEpisodeArt==='season'?pa.seasonArt:pa.poster;
+ const plexPoster=chosen||pa.poster||playback.art;
+ const poster=source==='tmdb'?ta.poster:source==='plex'?plexPoster:plexPoster||ta.poster;
+ const backdrop=source==='tmdb'?ta.backdrop:source==='plex'?pa.backdrop:pa.backdrop||ta.backdrop;
+ const {accountId,serverId,playerId,ratingKey,account,art,missed,...safe}=playback;
+ return {...safe,art:settings.plexPoster===false?'':poster||'',backdrop:settings.plexMode==='full'&&settings.plexBackdrop!==false?backdrop||'':'',artSource:(poster&&poster===ta.poster||backdrop&&backdrop===ta.backdrop)?'TMDB':'Plex'};
 }
 app.get('/dashboard-profiles/draft-preview/:id/plex',guard,(req,res)=>{
  const draft=tenantRuntime().previews.get(req.params.id);

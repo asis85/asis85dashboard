@@ -93,7 +93,7 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const hookPath=new URL(hook).pathname.replace('/api/calendar','');
   assert.equal((await req('/integrations/plex',{cookie:admin})).data.configured,true);
   assert.equal((await req('/integrations/plex',{cookie:user})).data.configured,false);
-  const event={event:'media.play',Account:{id:12,title:'Andrew'},Player:{uuid:'player',title:'Living room'},Server:{uuid:'server'},Metadata:{ratingKey:'123',type:'movie',title:'Movie night'}};
+  const event={event:'media.play',Account:{id:12,title:'Andrew'},Player:{uuid:'player',title:'Living room'},Server:{uuid:'server'},Metadata:{ratingKey:'123',type:'movie',title:'Movie night',duration:600000,viewOffset:120000}};
   async function send(eventName,path=hookPath,status=200){
    const form=new FormData();form.set('payload',JSON.stringify({...event,event:eventName}));
    const request=new Request('https://example.test',{method:'POST',body:form});
@@ -102,6 +102,7 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await send('media.play','/webhooks/plex/'+'0'.repeat(64),404);
   await send('media.play');
   assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback.title,'Movie night');
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback.progress.duration,600000);
   assert.equal((await req('/dashboard-sync/plex',{cookie:user})).data.playback,null);
   assert.equal((await req('/dashboard-sync/plex',{cookie:user,headers:tvHeaders})).data.playback.title,'Movie night');
   const plexDraft=(await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{plexMode:'full'}},status:201})).data;
@@ -115,6 +116,13 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback,null);
   await req('/integrations/plex',{method:'DELETE',cookie:admin});
   await send('media.play',hookPath,404);
+  await req('/integrations/plex/source',{method:'PUT',cookie:admin,body:{origin:'http://127.0.0.1',token:'secret123'},status:400});
+  await req('/integrations/plex/source',{method:'PUT',body:{tmdbToken:'secret-token-1234567890'},status:401});
+  await req('/integrations/plex/source',{method:'PUT',cookie:user,body:{tmdbToken:'secret-token-1234567890'}});
+  const sourceStatus=(await req('/integrations/plex',{cookie:user})).data.source;
+  assert.equal(sourceStatus.tmdbConfigured,true);assert.equal(sourceStatus.tmdbToken,undefined);
+  assert.equal((await req('/integrations/plex',{cookie:admin})).data.source.tmdbConfigured,false);
+
 
   assert.equal((await req('/dashboard-sync/settings',{cookie:user})).data.initialized,false);
   assert.deepEqual((await req('/display/devices',{cookie:user})).data.devices,[]);
