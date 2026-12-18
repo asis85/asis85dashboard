@@ -88,17 +88,12 @@ window.addEventListener('storage',e=>{if(e.key==='dx-account-change')location.re
 function cleanName(input){return String(input||'').slice(0,60)}
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
- return '<div class="device" data-id="'+esc(d.id)+'">'+
- '<div class="row"><div><span class="tv-icon" aria-hidden="true">▣ </span><span class="device-name">'+esc(d.name)+'</span> <span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span></div><span class="subtle">'+esc(d.width&&d.height?d.width+' × '+d.height:'Resolution unavailable')+'</span></div>'+
- '<p class="subtle">Last seen: '+esc(age)+(d.dashboardError?' · Dashboard warning: '+esc(d.dashboardError):'')+'</p>'+
- '<details class="device-config"><summary>Manage layout, colors &amp; controls</summary>'+
- '<div class="profile-device-source"><label>Dashboard profile</label><div class="row"><select data-device-profile>'+
- '<option value="master" '+(!d.profileId&&!d.customDashboard?'selected':'')+'>Default Dashboard</option>'+
- (d.customDashboard?'<option value="custom" selected>Custom · this TV</option>':'')+
- dashboardProfiles.map(p=>'<option value="'+esc(p.id)+'" '+(d.profileId===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')+
- '</select><button type="button" data-device="apply-profile">Apply profile</button></div>'+
- '<p class="subtle">Choosing a profile replaces this device’s custom layout and color overrides. Other displays remain unchanged.</p></div>'+
- '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
+ const platform=displayPlatform(d),source=d.customDashboard?'custom':d.profileId||'master';
+ return '<div class="device" data-id="'+esc(d.id)+'"><div class="display-row">'+
+ '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱',Other:'◇'}[platform])+'</span><div><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small></div>'+
+ '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">⚙</button></div>'+
+ '<dialog class="device-dialog"><div class="row"><h2>'+esc(d.name)+'</h2><button type="button" data-device="close">Close</button></div><div class="device-config">'+
+  '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
  ['displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Wall mode','Clock only'][i]+'</label>').join('')+
  '</div></div><div class="tv-layout-options"><label>Display preferences</label>'+
  '<div class="device-actions">'+
@@ -113,16 +108,33 @@ function deviceCard(d){
  '<button type="button" data-tv-reset-colors>Restore default colors</button></div>'+
  '<label>Dashboard header buttons</label><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
- '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div></details>'+
- '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh TV</button><button data-device="remove" class="danger">Remove</button></div></div>';
+ '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
+ '<label class="check"><input type="checkbox" data-tv-option="allowLocalProfileSwitch" '+(d.controls?.allowLocalProfileSwitch===true?'checked':'')+'> Allow this screen to change its own profile</label><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label><div class="local-profile-list">'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div>'+
+ '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh display</button><button data-device="remove" class="danger">Remove</button></div></dialog></div>';
 }
+const selectedDisplays=new Set();
+function displayPlatform(d){const c=String(d.client||'').toLowerCase();if(/ipad|ipados/.test(c))return 'iPad';if(/tvos|apple.?tv/.test(c))return 'Apple TV';if(/browser|dashboard|web|samsung|wall-display/.test(c))return 'Browser';return 'Other'}
+function profileOptions(source){return '<option value="master" '+(source==='master'?'selected':'')+'>Default Dashboard</option>'+(source==='custom'?'<option value="custom" selected>Custom dashboard</option>':'')+dashboardProfiles.map(p=>'<option value="'+esc(p.id)+'" '+(source===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')}
+function filteredDisplays(){const q=$('displaySearch').value.trim().toLowerCase(),status=$('displayStatus').value,platform=$('displayPlatform').value,sort=$('displaySort').value;return devices.filter(d=>(!q||[d.name,d.profileName,displayPlatform(d)].join(' ').toLowerCase().includes(q))&&(!status||d.online===(status==='online'))&&(!platform||displayPlatform(d)===platform)).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='recent'?(b.lastSeen||0)-(a.lastSeen||0):Number(b.online)-Number(a.online)||a.name.localeCompare(b.name))}
+function renderDevices(){
+ const visible=filteredDisplays(),online=devices.filter(d=>d.online).length;
+ for(const id of selectedDisplays)if(!devices.some(d=>d.id===id))selectedDisplays.delete(id);
+ $('displayCounts').innerHTML=[['Total displays',devices.length,''],['Online',online,'online-count'],['Offline',devices.length-online,'']].map(([label,n,c])=>'<div>'+label+'<strong class="'+c+'">'+n+'</strong></div>').join('');
+ const bulk=$('displayBulkProfile'),value=bulk.value;bulk.innerHTML=profileOptions(value||'master');
+ $('devices').innerHTML=visible.length?visible.map(deviceCard).join(''):'<p>No matching displays.</p>';
+ $('displaySelectAll').checked=visible.length>0&&visible.every(d=>selectedDisplays.has(d.id));
+ $('displayBulkApply').disabled=!selectedDisplays.size;
+ $('displayBulkApply').textContent='Apply to '+selectedDisplays.size+' selected';
+}
+for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
+$('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
+$('devices').addEventListener('change',e=>{if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
+$('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts and color overrides will be replaced.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 async function loadDevices(){
  try{
   const data=await api('/display/devices');
   devices=data.devices||[];
-  const expanded=new Set([...$('devices').querySelectorAll('.device[data-id]')].filter(el=>el.querySelector('.device-config')?.open).map(el=>el.dataset.id));
-  $('devices').innerHTML=devices.length?devices.map(deviceCard).join(''):'<p>No displays paired yet. Pair your first TV using the six-digit code.</p>';
-  for(const id of expanded){const match=[...$('devices').querySelectorAll('.device[data-id]')].find(el=>el.dataset.id===id);if(match)match.querySelector('.device-config').open=true}
+  renderDevices();
   updateDashboardTargets();
   updateOverview();
  }catch(e){message('Could not load devices: '+e.message)}
@@ -167,11 +179,14 @@ $('devices').onclick=async e=>{
  const card=button.closest('[data-id]');if(!card)return;
  const id=card.dataset.id,action=button.dataset.device,old=devices.find(d=>d.id===id);
  if(!old)return;
+ if(action==='manage'){card.querySelector('dialog').showModal();return}
+ if(action==='close'){card.querySelector('dialog').close();return}
  try{
   if(action==='apply-profile'){
    const source=card.querySelector('[data-device-profile]')?.value||'master';
    if(source==='custom')return message('Select a named profile or Default Dashboard.');
-   if(!confirm('Change the dashboard on '+old.name+'? Its custom dashboard layout and colors will be replaced.'))return;
+   if(!old.customDashboard&&(old.profileId||'master')===source)return;
+   if((old.customDashboard||old.controls?.backgroundColor||old.controls?.textColor)&&!confirm('Change the dashboard on '+old.name+'? Its custom dashboard layout and colors will be replaced.'))return;
    if(source==='master')await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}});
    else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:[id]}});
    message('Assigned '+old.name+' to '+(source==='master'?'Default Dashboard':dashboardProfiles.find(p=>p.id===source)?.name||'profile')+'.');
@@ -183,6 +198,8 @@ $('devices').onclick=async e=>{
    await api('/display/devices/'+encodeURIComponent(id),{method:'DELETE'});
   }else{
    const body=action==='refresh'?{refresh:true}:{
+    allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
+    localProfileIds:card.querySelector('[data-profile-restrict]').checked?[...card.querySelectorAll('[data-allowed-profile]:checked')].map(el=>el.value):null,
     name:cleanName(card.querySelector('.device-label').value),
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
     nightClock:card.querySelector('[data-device-option="nightClock"]').checked,
@@ -191,8 +208,8 @@ $('devices').onclick=async e=>{
     showNightButton:card.querySelector('[data-tv-option="showNightButton"]').checked,
     showFullscreenButton:card.querySelector('[data-tv-option="showFullscreenButton"]').checked,
     showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked,
-    backgroundColor:card.querySelector('[data-tv-color="backgroundColor"]').value,
-    textColor:card.querySelector('[data-tv-color="textColor"]').value
+    backgroundColor:card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed==='reset'?'':card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed?card.querySelector('[data-tv-color="backgroundColor"]').value:undefined,
+    textColor:card.querySelector('[data-tv-color="textColor"]').dataset.changed==='reset'?'':card.querySelector('[data-tv-color="textColor"]').dataset.changed?card.querySelector('[data-tv-color="textColor"]').value:undefined
    };
    await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
   }
@@ -203,6 +220,7 @@ $('devices').onclick=async e=>{
 // Update the visual preview locally; changes are not sent until Save device.
 $('devices').addEventListener('input',e=>{
  if(!e.target.matches('[data-tv-color]'))return;
+ e.target.dataset.changed='1';
  const box=e.target.closest('.device'),preview=box?.querySelector('.tv-color-preview');
  if(!preview)return;
  preview.style.background=box.querySelector('[data-tv-color="backgroundColor"]').value;
@@ -212,8 +230,8 @@ $('devices').addEventListener('click',e=>{
  if(!e.target.matches('[data-tv-reset-colors]'))return;
  const card=e.target.closest('.device');
  if(!card)return;
- card.querySelector('[data-tv-color="backgroundColor"]').value='#07111f';
- card.querySelector('[data-tv-color="textColor"]').value='#edf6ff';
+ card.querySelector('[data-tv-color="backgroundColor"]').value='#07111f';card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed='reset';
+ card.querySelector('[data-tv-color="textColor"]').value='#edf6ff';card.querySelector('[data-tv-color="textColor"]').dataset.changed='reset';
  card.querySelector('.tv-color-preview').style.background='#07111f';
  card.querySelector('.tv-color-preview').style.color='#edf6ff';
  message('Default colors selected. Click Save device to apply.');
@@ -360,7 +378,16 @@ const clockInfoOptions=[['none','None (clock only)'],['event','Next event'],['vo
 const reminderLeadOptions=['5','10','15','30','60'].map(v=>[v,v+' minutes']);
 const reminderDurationOptions=['10','15','30','60'].map(v=>[v,v+' seconds']);
 const reminderStyleOptions=[['full','Full-screen popup'],['banner','Compact banner']];
-const profileExperienceFields=[['profileClockLeft','clockInfoLeft'],['profileClockRight','clockInfoRight'],['profileMorning','experienceMorning'],['profileMorningSeconds','experienceMorningSeconds'],['profileReminderEnabled','eventReminderEnabled'],['profileReminderLead','eventReminderLead'],['profileReminderSeconds','eventReminderSeconds'],['profileReminderStyle','eventReminderStyle'],['profileReminderSound','eventReminderSound'],['profileReminderAllDay','eventReminderAllDay'],['profileReminderRepeat','eventReminderRepeat']];
+const profileExperienceFields=[['profileBackground','experienceBackground'],['profileReducedMotion','experienceReducedMotion'],['profileGameDay','experienceGameDay'],['profileClockLeft','clockInfoLeft'],['profileClockRight','clockInfoRight'],['profileMorning','experienceMorning'],['profileMorningSeconds','experienceMorningSeconds'],['profileReminderEnabled','eventReminderEnabled'],['profileReminderLead','eventReminderLead'],['profileReminderSeconds','eventReminderSeconds'],['profileReminderStyle','eventReminderStyle'],['profileReminderSound','eventReminderSound'],['profileReminderAllDay','eventReminderAllDay'],['profileReminderRepeat','eventReminderRepeat']];
+const nflTeams=Object.entries({"ARI":"Arizona Cardinals","ATL":"Atlanta Falcons","BAL":"Baltimore Ravens","BUF":"Buffalo Bills","CAR":"Carolina Panthers","CHI":"Chicago Bears","CIN":"Cincinnati Bengals","CLE":"Cleveland Browns","DAL":"Dallas Cowboys","DEN":"Denver Broncos","DET":"Detroit Lions","GB":"Green Bay Packers","HOU":"Houston Texans","IND":"Indianapolis Colts","JAX":"Jacksonville Jaguars","KC":"Kansas City Chiefs","LV":"Las Vegas Raiders","LAC":"Los Angeles Chargers","LAR":"Los Angeles Rams","MIA":"Miami Dolphins","MIN":"Minnesota Vikings","NE":"New England Patriots","NO":"New Orleans Saints","NYG":"New York Giants","NYJ":"New York Jets","PHI":"Philadelphia Eagles","PIT":"Pittsburgh Steelers","SEA":"Seattle Seahawks","SF":"San Francisco 49ers","TB":"Tampa Bay Buccaneers","TEN":"Tennessee Titans","WAS":"Washington Commanders"});
+const mlbTeams=Object.entries({"ARI":"Arizona Diamondbacks","ATL":"Atlanta Braves","BAL":"Baltimore Orioles","BOS":"Boston Red Sox","CHC":"Chicago Cubs","CHW":"Chicago White Sox","CIN":"Cincinnati Reds","CLE":"Cleveland Guardians","COL":"Colorado Rockies","DET":"Detroit Tigers","HOU":"Houston Astros","KC":"Kansas City Royals","LAA":"Los Angeles Angels","LAD":"Los Angeles Dodgers","MIA":"Miami Marlins","MIL":"Milwaukee Brewers","MIN":"Minnesota Twins","NYM":"New York Mets","NYY":"New York Yankees","ATH":"Athletics","PHI":"Philadelphia Phillies","PIT":"Pittsburgh Pirates","SD":"San Diego Padres","SF":"San Francisco Giants","SEA":"Seattle Mariners","STL":"St. Louis Cardinals","TB":"Tampa Bay Rays","TEX":"Texas Rangers","TOR":"Toronto Blue Jays","WSH":"Washington Nationals"});
+function sportsSettingsHTML(settings){
+ return '<p>Follow up to five teams per league.</p>'+[['nfl',nflTeams],['mlb',mlbTeams]].map(([league,teams])=>{const field='sports'+league.toUpperCase(),chosen=settings[league+'Teams']||[settings[league+'Team']||'SEA'];return '<label class="check"><input type="checkbox" data-sport-bool="'+field+'" '+(settings[field]!==false?'checked':'')+'> Show '+league.toUpperCase()+'</label><div class="team-list">'+teams.map(([code,name])=>'<label><input type="checkbox" data-team-list="'+league+'" value="'+code+'" '+(chosen.includes(code)?'checked':'')+'> '+esc(name)+'</label>').join('')+'</div>'}).join('')+
+ '<label>Display mode</label><select data-sport-field="sportsDisplayMode">'+[['single','Single game · live priority'],['rotate','Rotate games'],['scoreboard','Multi-game scoreboard']].map(([v,l])=>'<option value="'+v+'" '+((settings.sportsDisplayMode||'rotate')===v?'selected':'')+'>'+l+'</option>').join('')+'</select><label>Rotation interval</label><select data-sport-field="sportsRotateInterval">'+['0','10','20','30','60'].map(v=>'<option value="'+v+'" '+(String(settings.sportsRotateInterval??20)===v?'selected':'')+'>'+(v==='0'?'Manual only':v+' seconds')+'</option>').join('')+'</select><label class="check"><input type="checkbox" data-sport-bool="sportsAutoSeason" '+(settings.sportsAutoSeason!==false?'checked':'')+'> Skip off-season leagues</label>';
+}
+function applySportsChange(e,settings,changed){const t=e.target;if(t.dataset.teamList){const league=t.dataset.teamList,chosen=[...t.closest('.team-list').querySelectorAll('input:checked')].map(el=>el.value);if(!chosen.length||chosen.length>5){t.checked=!t.checked;message('Select one to five teams per league.');return}settings[league+'Teams']=chosen;settings[league+'Team']=chosen[0]}else if(t.dataset.sportField)settings[t.dataset.sportField]=t.value;else if(t.dataset.sportBool)settings[t.dataset.sportBool]=t.checked;else return;changed()}
+$('editor').addEventListener('change',e=>{if(config)applySportsChange(e,config,markDirty)});
+$('profileSportsSettings').addEventListener('change',e=>{if(profileDraft)applySportsChange(e,profileDraft.settings,markProfileChanged)});
 function renderEditor(){
  if(!config)return;
  $('editTabs').querySelectorAll('button').forEach(el=>el.classList.toggle('active',el.dataset.tab===activeTab));
@@ -395,16 +422,7 @@ function renderEditor(){
   pickField('stockRotateInterval','Rotate every',String(config.stockRotateInterval||'20'),[['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
   '<label class="check"><input type="checkbox" data-bool="showStockCharts" '+(config.showStockCharts!==false?'checked':'')+'> Show intraday mini-charts</label>'+'<h3>Bottom stock ticker</h3>'+pickField('stockTickerStyle','Ticker style',config.stockTickerStyle||'detailed',[['detailed','Detailed'],['compact','Compact']])+pickField('stockTickerMovement','Movement',config.stockTickerMovement||'scroll',[['scroll','Continuous scrolling'],['rotate','Timed rotation']])+pickField('stockTickerSpeed','Scroll speed',config.stockTickerSpeed||'medium',[['slow','Slow'],['medium','Medium'],['fast','Fast']])+[['stockTickerNames','Company names'],['stockTickerCharts','Mini charts'],['stockTickerOpen','Opening price'],['stockTickerRange','Daily high and low']].map(([k,label])=>'<label class="check"><input type="checkbox" data-bool="'+k+'" '+(config[k]!==false?'checked':'')+'> '+label+'</label>').join('');
  }else if(activeTab==='sports'){
-  const nflTeams=Object.entries({"ARI":"Arizona Cardinals","ATL":"Atlanta Falcons","BAL":"Baltimore Ravens","BUF":"Buffalo Bills","CAR":"Carolina Panthers","CHI":"Chicago Bears","CIN":"Cincinnati Bengals","CLE":"Cleveland Browns","DAL":"Dallas Cowboys","DEN":"Denver Broncos","DET":"Detroit Lions","GB":"Green Bay Packers","HOU":"Houston Texans","IND":"Indianapolis Colts","JAX":"Jacksonville Jaguars","KC":"Kansas City Chiefs","LV":"Las Vegas Raiders","LAC":"Los Angeles Chargers","LAR":"Los Angeles Rams","MIA":"Miami Dolphins","MIN":"Minnesota Vikings","NE":"New England Patriots","NO":"New Orleans Saints","NYG":"New York Giants","NYJ":"New York Jets","PHI":"Philadelphia Eagles","PIT":"Pittsburgh Steelers","SEA":"Seattle Seahawks","SF":"San Francisco 49ers","TB":"Tampa Bay Buccaneers","TEN":"Tennessee Titans","WAS":"Washington Commanders"});
-  const mlbTeams=Object.entries({"ARI":"Arizona Diamondbacks","ATL":"Atlanta Braves","BAL":"Baltimore Orioles","BOS":"Boston Red Sox","CHC":"Chicago Cubs","CHW":"Chicago White Sox","CIN":"Cincinnati Reds","CLE":"Cleveland Guardians","COL":"Colorado Rockies","DET":"Detroit Tigers","HOU":"Houston Astros","KC":"Kansas City Royals","LAA":"Los Angeles Angels","LAD":"Los Angeles Dodgers","MIA":"Miami Marlins","MIL":"Milwaukee Brewers","MIN":"Minnesota Twins","NYM":"New York Mets","NYY":"New York Yankees","ATH":"Athletics","PHI":"Philadelphia Phillies","PIT":"Pittsburgh Pirates","SD":"San Diego Padres","SF":"San Francisco Giants","SEA":"Seattle Mariners","STL":"St. Louis Cardinals","TB":"Tampa Bay Rays","TEX":"Texas Rangers","TOR":"Toronto Blue Jays","WSH":"Washington Nationals"});
-  p.innerHTML='<p>Configure the combined NFL and MLB Sports card. Select a team in each league, enable either or both, then choose automatic rotation.</p>'+
-   '<label class="check"><input type="checkbox" data-bool="sportsNFL" '+(config.sportsNFL!==false?'checked':'')+'> Show NFL</label>'+
-   pickField('nflTeam','NFL team',config.nflTeam||'SEA',nflTeams)+
-   '<label class="check"><input type="checkbox" data-bool="sportsMLB" '+(config.sportsMLB!==false?'checked':'')+'> Show MLB</label>'+
-   pickField('mlbTeam','MLB team',config.mlbTeam||'SEA',mlbTeams)+
-   '<label class="check"><input type="checkbox" data-bool="sportsAutoSeason" '+(config.sportsAutoSeason!==false?'checked':'')+'> Automatically skip off-season leagues</label>'+ 
-   pickField('sportsRotateInterval','Switch leagues every',String(config.sportsRotateInterval??'20'),[['0','Manual only'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+
-   '<p class="subtle">Both leagues receive automatic scoreboard updates. An off-season league is hidden until the selected team has a game approaching. When neither league is active, the Sports card disappears and returns automatically.</p>';
+  p.innerHTML=sportsSettingsHTML(config);
  }else if(activeTab==='weather'){
   p.innerHTML='<p>Look up a city or ZIP code, then select the location to update all connected TVs.</p>'+rowField('zip','City or ZIP code',config.zip||'')+
   '<div class="actions"><button type="button" id="adminGeoLookup">Find location</button></div><div id="adminGeoResults"></div>'+
@@ -619,6 +637,7 @@ async function loadProfiles(render=true){
   const data=await api('/dashboard-profiles');
   dashboardProfiles=Array.isArray(data.profiles)?data.profiles:[];
   profilesLoaded=true;
+  if(!$('devices').querySelector('dialog[open]'))renderDevices();
   if(activeProfileId&&activeProfileId!==defaultProfileId&&!dashboardProfiles.some(p=>p.id===activeProfileId)){
    activeProfileId='';profileDraft=emptyProfileDraft();profileChanged=false;
   }
@@ -664,6 +683,7 @@ function renderProfileStudio(){
  $('profileTickerSpeed').value=profileDraft.settings.stockTickerSpeed;
  setProfileSelect('profileTickerRotation',profileDraft.settings.stockRotateInterval??'20');
  for(const [id,key] of [['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']])$(id).checked=profileDraft.settings[key]!==false;
+ $('profileSportsSettings').innerHTML=sportsSettingsHTML(profileDraft.settings);
  for(const [id,key] of profileExperienceFields){const el=$(id);if(el.type==='checkbox')el.checked=profileDraft.settings[key]===true;else el.value=profileDraft.settings[key]}
  updateProfileLayoutControls();
  renderProfilePreview();
@@ -1077,6 +1097,7 @@ function updateOverview(){
  if(ctx)ctx.textContent=dashboardTarget==='all'?'Default Dashboard':targetName();
 }
 function navigate(page,setting=null,writeHash=true){
+ if(page==='settings'&&setting==='experience'){navigate('profiles',null,writeHash);selectProfile(defaultProfileId);showProfileTab('experience');return}
  if(page==='settings'&&setting==='widgets'){navigate('profiles',null,writeHash);selectProfile(defaultProfileId);return}
  if(!['overview','displays','pair','settings','profiles','account','users','plex'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  if(page==='users')loadUsers();
@@ -1133,6 +1154,6 @@ boot();
 setInterval(()=>{
  if($('appView').hidden)return;
  // Do not overwrite an open device form during editing.
- if(activePage==='displays'&&[...$('devices').querySelectorAll('details.device-config')].some(el=>el.open))return;
+ if(activePage==='displays'&&[...$('devices').querySelectorAll('dialog.device-dialog')].some(el=>el.open))return;
  if(!$('devices').contains(document.activeElement))loadDevices();
 },15000);
