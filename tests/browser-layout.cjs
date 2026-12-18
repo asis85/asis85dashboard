@@ -122,7 +122,9 @@ function landscape(bounds){
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
   await admin.clock.install({time:testTime});
   await admin.goto(base+'/admin#settings/widgets');await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');await admin.locator('#profileTVSlots [data-select-slot]').first().waitFor();
-  assert.equal(await admin.locator('#profileTVSlots [data-select-slot]').count(),4);
+  assert.equal(await admin.locator('#profileTVSlots [data-select-slot]').count(),5);
+  await admin.locator('#profileScreenGrid [data-preview-slot="4"]').click();
+  assert.equal(await admin.locator('#profileTVSlots [data-select-slot="4"]').getAttribute('aria-pressed'),'true');
   await admin.locator('#profileBottomStripHeight').selectOption('18');
   await admin.locator('#profileSave').click();await admin.waitForFunction(()=>document.getElementById('profileDirty').textContent==='Saved profile');
   assert.equal(savedSettings.bottomStripHeight,18);assert.equal(savedSettings.tvSlots.length,4);assert.equal(savedSettings.bottomStripEnabled,true);
