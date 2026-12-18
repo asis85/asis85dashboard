@@ -105,6 +105,21 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileTVSlots').querySelector('[data-tv-widget="7-Day Forecast"]').click();
   assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/Today's Weather → 7-Day Forecast/);
   $('profileScreenGrid').querySelector('[data-preview-slot="4"]').click();
+  change($('profileBottomStripMode'),'all');
+  assert.match($('profileScreenGrid').lastElementChild.textContent,/Stocks \+ news \+ facts/);
+  $('profileNewsShortcut').click();
+  assert.equal($('profileNewsSettings').open,true);
+  $('profileNewsCategories').querySelector('[data-news-category="technology"]').click();
+  $('profileNewsCategories').querySelector('[data-news-category="travel"]').click();
+  $('profileNewsCategories').querySelector('[data-news-category="local"]').click();
+  assert.equal($('profileNewsLocal').hidden,false);change($('profileNewsLocation'),'Lacey, WA');
+  change($('profileNewsStyle'),'ticker');change($('profileNewsRefresh'),'5');change($('profileNewsRotate'),'30');
+  $('profileNewsSource').click();
+  $('profileScreenGrid').querySelector('[data-preview-slot="3"]').click();
+  $('profileTVSlots').querySelector('[data-tv-widget="News"]').click();
+  $('profileTVSlots').querySelector('[data-tv-widget="Photos"]').click();
+  assert.match($('profileScreenGrid').querySelector('[data-preview-slot="3"]').textContent,/News/);
+  $('profileScreenGrid').querySelector('[data-preview-slot="4"]').click();
   change($('profileBottomStripMode'),'both');
   assert.match($('profileTVSlots').querySelector('[data-select-slot="4"]').textContent,/Stocks \+ facts/);
   change($('profileBottomStripHeight'),'18');
@@ -148,6 +163,12 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.deepEqual(saved[0].settings.tvBrowserSlots[1].widgets,["Today's Weather",'7-Day Forecast']);
   assert.deepEqual(saved[0].settings.tvSlots[1].widgets,['Weather']);
   assert.equal(saved[0].settings.bottomStripMode,'both');
+  assert.deepEqual(saved[0].settings.bottomStripWidgets,['stocks','facts']);
+  assert.deepEqual(saved[0].settings.newsCategories,['top','local','technology','travel']);
+  assert.equal(saved[0].settings.newsLocation,'Lacey, WA');assert.equal(saved[0].settings.newsStyle,'ticker');
+  assert.equal(saved[0].settings.newsRefreshMinutes,5);assert.equal(saved[0].settings.newsRotateSeconds,30);assert.equal(saved[0].settings.newsShowSource,false);
+  assert.deepEqual(saved[0].settings.tvBrowserSlots[3].widgets,['News']);assert.deepEqual(saved[0].settings.tvSlots[3].widgets,['Photos']);
+
   assert.equal(saved[0].settings.bottomStripEnabled,true);
   assert.equal(saved[0].settings.bottomStripHeight,18);
   assert.equal(saved[0].settings.appearanceTheme,'ocean');assert.equal(saved[0].settings.cardOpacity,35);assert.equal(saved[0].settings.cardAppearance['4'].textColor,'#f4d78a');

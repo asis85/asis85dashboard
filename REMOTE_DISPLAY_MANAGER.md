@@ -168,3 +168,16 @@ To enable profile switching on a paired browser, open its gear, enable **Allow t
 - **Smart Takeover:** full-screen priority, live sports, Plex playback, cinema & artwork and playback information are collapsible sections; irrelevant controls are hidden without clearing their values.
 
 This update does not change the native application configuration schema, pairing, account isolation, or server-side Plex integration. Keep the existing persistent volume. No native Apple TV or iPad rebuild is required for the restored editor.
+
+## v4.4 — Profile-specific News Center
+
+1. In Dashboard Profiles, choose the destination (Default Dashboard, a saved profile, or an individual display).
+2. In **Layout**, add **News** to any of the four browser cards, or select News or a combination of Stocks, Random facts and News in the full-width fifth card.
+3. In **Widgets → News**, select one or more news categories. Choose a city/ZIP for Local news (defaults to the profile's weather location) or enter keywords for Custom topics.
+4. Choose a headline, list or scrolling ticker style, headline rotation, refresh frequency, headline age, category ordering and publisher/time labels. The compact fifth card uses one headline at a time. Preview the draft and save it, then assign the profile as usual.
+
+The server fetches only Google News RSS over a fixed HTTPS origin and returns attributed headlines and safe links (no article scraping). Local location and custom search keywords are sent to Google News; avoid private information. Feed availability depends on the upstream service. The feed is cached in memory per tenant, with bounded requests, duplicate removal, age filtering and temporary stale-data fallback.
+
+News is opt-in and does not trigger a takeover. Existing defaults, paired-display credentials, profile assignments, Plex integration, and the native four-slot and bottom-strip fields are unchanged. The current native iPad and Apple TV apps continue to receive their prior compatible content; native news rendering needs a separate app update. Arbitrary RSS URLs, article pictures/summaries and breaking-news notifications are not included in this release.
+
+Redeploy both the dashboard and calendar services from the same commit. Keep the existing calendar data volume.

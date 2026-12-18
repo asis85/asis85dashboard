@@ -27,6 +27,10 @@ async function launch(dir,env={}){
  const port=await freePort();
  const mock=join(dir,'mock.mjs');
  await writeFile(mock,`globalThis.fetch=async (url,options)=>{
+  if(String(url).startsWith('https://news.google.com/rss')){
+   const q=new URL(url).searchParams.get('q')||'Top stories';
+   return new Response('<rss><channel><item><title>'+q.replace(/&/g,'&amp;')+' - Test Publisher</title><link>https://news.google.com/rss/articles/test</link><pubDate>'+new Date().toUTCString()+'</pubDate><source>Test Publisher</source></item></channel></rss>');
+  }
   if(String(url).startsWith('https://www.googleapis.com/calendar/v3/calendars/')){
    await new Promise(r=>setTimeout(r,30));
    return Response.json({items:[{summary:'Private legacy event',start:{dateTime:new Date().toISOString()}}]});
@@ -62,7 +66,7 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
    accounts:{google:{token:{access_token:'private-token',expires_at:Date.now()+3600000},calendars:[{id:'legacy',name:'Private calendar'}],selected:['legacy']}},
    dashboardSync:{config:{name:'Andrew',theme:'dark',plexMode:'takeover',widgets:['Clock','Calendar'],events:[{title:'Private imported event'}]},revision:4,updatedAt:1,displayKeyHash:digest(displayKey)},
    displayDevices:{[deviceId]:{id:deviceId,name:'Living Room TV',tokenHash:digest(token),createdAt:1,controls:{revision:1,layoutMode:'tv'},profileId}},
-   dashboardProfiles:{[profileId]:{id:profileId,name:'Living room',settings:{name:'Andrew TV',theme:'dark',plexMode:'card'},appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1,updatedAt:1}},
+   dashboardProfiles:{[profileId]:{id:profileId,name:'Living room',settings:{name:'Andrew TV',theme:'dark',plexMode:'card',bottomStripWidgets:['news'],newsCategories:['custom'],newsKeywords:'Andrew cruise'},appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1,updatedAt:1}},
    ecoflow:{accessKey:'private-key',secretKey:'private-secret',devices:[],fields:{}}
   }));
   server=await launch(dir);let {req}=server;
@@ -100,6 +104,20 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   await req('/dashboard-sync/profile-selection',{method:'POST',headers:tvHeaders,body:{profileId}});
   assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders})).data.settings.name,'Andrew TV');
   await req('/display/devices/'+deviceId,{method:'PATCH',cookie:admin,body:{allowLocalProfileSwitch:false}});
+  // News resolves the paired TV's profile, not the active browser login or an arbitrary query parameter.
+  await req('/dashboard-sync/news',{status:401});
+  const tvNews=(await req('/dashboard-sync/news?newsKeywords=override',{cookie:user,headers:tvHeaders})).data;
+  assert.equal(tvNews.articles[0].title,'Andrew cruise');assert.equal(tvNews.articles[0].category,'custom');
+  assert.deepEqual((await req('/dashboard-sync/news',{cookie:user})).data.articles,[]);
+  await req('/dashboard-profiles/'+profileId+'/news',{cookie:user,status:404});
+  assert.equal((await req('/dashboard-profiles/'+profileId+'/news',{cookie:admin})).data.articles[0].title,'Andrew cruise');
+  const newsDraft=(await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:user,body:{settings:{bottomStripWidgets:['news'],newsCategories:['local'],newsLocation:'Guest city',newsStyle:'list',newsRotateSeconds:30,newsRefreshMinutes:5,newsMaxAgeHours:12,newsShowSource:true,newsShowTime:false}},status:201})).data;
+  assert.equal((await req('/dashboard-profiles/draft-preview/'+newsDraft.previewId+'/news',{cookie:user})).data.articles[0].title,'Guest city local news');
+  await req('/dashboard-profiles/draft-preview/'+newsDraft.previewId+'/news',{cookie:admin,status:404});
+  await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:user,body:{settings:{newsCategories:['invalid']}},status:400});
+  await req('/dashboard-sync/news?deviceId='+deviceId,{cookie:user,status:404});
+  await req('/dashboard-sync/news?deviceId='+deviceId,{headers:tvHeaders,status:403});
+
   await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{nflTeams:['SEA','SEA']}},status:400});
   await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{mlbTeams:['BAD']}},status:400});
   await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{nflTeams:['SEA','KC'],mlbTeams:['SEA','ATL'],sportsDisplayMode:'scoreboard'}},status:201});

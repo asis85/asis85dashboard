@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {validateNewsSetting} from '../news.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
@@ -51,7 +52,7 @@ test('server validates reminder and clock configuration',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const keys=server.slice(server.indexOf('const dashboardConfigKeys='),server.indexOf('const dashboardLocalOnly='));
  const sanitize=server.slice(server.indexOf('function sanitizeDashboardConfig('),server.indexOf('// Remote Display Manager:',server.indexOf('function sanitizeDashboardConfig(')));
- const validate=new Function('Buffer',keys+sanitize+'return sanitizeDashboardConfig')(Buffer);
+ const validate=new Function('Buffer','validateNewsSetting',keys+sanitize+'return sanitizeDashboardConfig')(Buffer,validateNewsSetting);
  const input={dashboardTitle:'Smouse Home',dashboardSubtitle:'Living Room',dashboardSubtitleVisible:false,clockInfoLeft:'event',clockInfoRight:'voyage',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:true};
  assert.deepEqual({...validate(input)},input);
  for(const invalid of [{dashboardTitle:'x'.repeat(49)},{dashboardSubtitle:12},{dashboardSubtitleVisible:'true'},{clockInfoLeft:'unknown'},{eventReminderLead:'999'},{eventReminderSeconds:'99'},{eventReminderEnabled:'yes'},{eventReminderStyle:'unknown'}])assert.throws(()=>validate(invalid));
