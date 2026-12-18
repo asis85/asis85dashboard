@@ -1058,7 +1058,7 @@ async function loadPlexAdmin(){
   $('plexConnectionStatus').textContent=data.configured?'Webhook enabled · waiting for Plex events':'No webhook configured';
   $('plexRotate').textContent=data.configured?'Regenerate URL':'Generate webhook URL';
   $('plexDisconnect').disabled=!data.configured;
-  $('plexSessions').innerHTML=(data.sessions||[]).map(p=>'<p>'+esc(p.title)+' · '+esc(p.status)+' · '+esc(p.player)+' · '+esc(p.account)+'</p>').join('')||'<p class="subtle">No recent playback.</p>';
+  $('plexSessions').innerHTML=(data.sessions||[]).map(p=>'<p>'+esc(p.title)+' · '+esc(p.status)+' · '+esc(p.player)+' · '+esc(p.account)+' · Poster: '+(p.posterAvailable?'available':'waiting for artwork')+' · Backdrop: '+(p.backdropAvailable?'available':'waiting for artwork')+'</p>').join('')||'<p class="subtle">No recent playback.</p>';
   $('plexHistory').innerHTML=(data.history||[]).map(p=>'<p>'+esc(p.event)+' · '+esc(new Date(p.time).toLocaleString())+'</p>').join('')||'<p class="subtle">No events yet.</p>';
  }catch(error){message('Plex status unavailable: '+error.message)}
 }
