@@ -87,6 +87,23 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const {cookie:user,data:registered}=await req('/register',{method:'POST',body:{username:'guest',password,invite:invite.code}});
   await req('/register',{method:'POST',body:{username:'other',password,invite:invite.code},status:401});
   assert.equal(registered.user.role,'user');
+  assert.deepEqual((await req('/dashboard-sync/profile-selection',{headers:tvHeaders})).data,{enabled:false,current:profileId,profiles:[]});
+  await req('/dashboard-sync/profile-selection',{method:'POST',headers:tvHeaders,body:{profileId:'master'},status:403});
+  await req('/dashboard-sync/profile-selection',{cookie:admin,status:401});
+  await req('/display/devices/'+deviceId,{method:'PATCH',cookie:admin,body:{allowLocalProfileSwitch:true,localProfileIds:['master',profileId]}});
+  const allowed=(await req('/dashboard-sync/profile-selection',{cookie:user,headers:tvHeaders})).data;
+  assert.deepEqual(allowed.profiles.map(p=>p.id),['master',profileId]);
+  await req('/dashboard-sync/profile-selection',{method:'POST',headers:tvHeaders,body:{profileId:'not-allowed'},status:403});
+  await req('/dashboard-sync/profile-selection',{method:'POST',cookie:user,headers:tvHeaders,body:{profileId:'master'}});
+  assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders})).data.settings.name,'Andrew');
+  await req('/dashboard-sync/profile-selection',{method:'POST',headers:tvHeaders,body:{profileId},withOrigin:false,status:403});
+  await req('/dashboard-sync/profile-selection',{method:'POST',headers:tvHeaders,body:{profileId}});
+  assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders})).data.settings.name,'Andrew TV');
+  await req('/display/devices/'+deviceId,{method:'PATCH',cookie:admin,body:{allowLocalProfileSwitch:false}});
+  await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{nflTeams:['SEA','SEA']}},status:400});
+  await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{mlbTeams:['BAD']}},status:400});
+  await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{nflTeams:['SEA','KC'],mlbTeams:['SEA','ATL'],sportsDisplayMode:'scoreboard'}},status:201});
+
   // The URL is independently revocable and playback stays in the owner's tenant.
   await req('/dashboard-sync/plex',{status:401});
   const hook=(await req('/integrations/plex/rotate',{cookie:admin,method:'POST'})).data.url;

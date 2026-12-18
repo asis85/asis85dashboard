@@ -112,7 +112,7 @@ app.use((req,res,next)=>{
  const user=sessionUser(req);
  // Explicit device credentials take precedence on display-only endpoints,
  // even if a browser also happens to have a different user's session cookie.
- const displayRoute=req.path==='/display/heartbeat'||req.path==='/public/sports/relay'||
+ const displayRoute=req.path==='/display/heartbeat'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
   (req.method==='GET'&&req.path.startsWith('/dashboard-sync/'));
  const hasDisplayCredentials=!!(req.get('X-Digitaloxide-Device-Token')||req.get('X-Digitaloxide-Display-Key'));
  const display=displayRoute&&hasDisplayCredentials;
@@ -1221,7 +1221,7 @@ const dashboardConfigKeys=new Set([
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
@@ -1272,6 +1272,11 @@ function sanitizeDashboardConfig(input){
   if(key==='widgets'||key==='hidden'){
    if(!Array.isArray(value)||value.length>50||value.some(v=>typeof v!=='string'||v.length>75))throw Error('Invalid widget settings');
   }
+  if(['nflTeams','mlbTeams'].includes(key)){
+   const allowed=(key==='nflTeams'?'ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LV LAC LAR MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS':'ARI ATL BAL BOS CHC CHW CIN CLE COL DET HOU KC LAA LAD MIA MIL MIN NYM NYY ATH PHI PIT SD SF SEA STL TB TEX TOR WSH').split(' ');
+   if(!Array.isArray(value)||value.length<1||value.length>5||new Set(value).size!==value.length||value.some(v=>!allowed.includes(v)))throw Error('Choose one to five distinct teams per league');
+  }
+  if(key==='sportsDisplayMode'&&!['single','rotate','scoreboard'].includes(value))throw Error('Invalid sports display mode');
   if(key==='tileSizes'){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>50||Object.values(value).some(v=>!['small','medium','large'].includes(v)))throw Error('Invalid tile sizes');
   }
@@ -1324,6 +1329,7 @@ function sanitizeDashboardConfig(input){
   if(key==='events'&&(!Array.isArray(value)||value.length>1000))throw Error('Invalid events');
   clean[key]=value;
  }
+ for(const league of ['nfl','mlb'])if(clean[league+'Teams'])clean[league+'Team']=clean[league+'Teams'][0];
  const size=Buffer.byteLength(JSON.stringify(clean));
  if(size>160000)throw Error('Dashboard configuration exceeds 160 KB');
  return clean;
@@ -1471,10 +1477,34 @@ function safeDevice(device){
  return {id:device.id,name:device.name,createdAt:device.createdAt,
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
-  client:heartbeat?.client||null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
+  client:heartbeat?.client||device.client||null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   profileId:device.profileId||null,profileName:profileForDevice(device)?.name||'',
   customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null};
 }
+// Local profile selection is explicitly enabled by the account owner, and scoped to the authenticating display.
+function selectableProfiles(device){
+ const permitted=device.controls.localProfileIds;
+ return [{id:'master',name:'Default Dashboard'},...Object.values(state.dashboardProfiles||{}).map(p=>({id:p.id,name:p.name}))].filter(p=>!Array.isArray(permitted)||permitted.includes(p.id));
+}
+app.get('/dashboard-sync/profile-selection',(req,res)=>{
+ const device=deviceFromRequest(req);
+ if(!device)return res.status(401).json({error:'Paired display required'});
+ const enabled=device.controls.allowLocalProfileSwitch===true;
+ res.json({enabled,current:device.dashboardSettings?'custom':device.profileId||'master',profiles:enabled?selectableProfiles(device):[]});
+});
+app.post('/dashboard-sync/profile-selection',(req,res)=>{
+ const device=deviceFromRequest(req);
+ if(!device)return res.status(401).json({error:'Paired display required'});
+ if(device.controls.allowLocalProfileSwitch!==true)return res.status(403).json({error:'Profile switching disabled'});
+ const id=req.body?.profileId;
+ if(!selectableProfiles(device).some(p=>p.id===id))return res.status(403).json({error:'Profile not allowed on this display'});
+ if(!device.dashboardSettings&&(device.profileId||'master')===id)return res.json({ok:true,current:id});
+ if(id==='master')delete device.profileId;else device.profileId=id;
+ delete device.dashboardSettings;delete device.controls.backgroundColor;delete device.controls.textColor;
+ device.dashboardRevision=(Number(device.dashboardRevision)||0)+1;
+ device.controls.revision=(Number(device.controls.revision)||0)+1;
+ persist();res.json({ok:true,current:id});
+});
 function cleanupPairing(){
  const now=Date.now();
  for(const [id,r] of pairingRequests)if(r.expiresAt<now)pairingRequests.delete(id);
@@ -1541,6 +1571,8 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Device not found'});
  const input=req.body||{};
+ if(input.allowLocalProfileSwitch!==undefined&&typeof input.allowLocalProfileSwitch!=='boolean')return res.status(400).json({error:'Invalid profile switch toggle'});
+ if(input.localProfileIds!==undefined&&input.localProfileIds!==null&&(!Array.isArray(input.localProfileIds)||input.localProfileIds.length>100||input.localProfileIds.some(id=>typeof id!=='string'||(id!=='master'&&!Object.hasOwn(state.dashboardProfiles,id)))))return res.status(400).json({error:'Invalid allowed profiles'});
  if(input.name!==undefined){
   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>60)return res.status(400).json({error:'Invalid display name'});
   device.name=input.name.trim();
@@ -1564,6 +1596,8 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
   if(input[key])device.controls[key]=input[key].toUpperCase();
   else delete device.controls[key];
  }
+ if(input.allowLocalProfileSwitch!==undefined)device.controls.allowLocalProfileSwitch=input.allowLocalProfileSwitch;
+ if(input.localProfileIds!==undefined){if(input.localProfileIds===null)delete device.controls.localProfileIds;else device.controls.localProfileIds=[...new Set(input.localProfileIds)]}
  if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
  device.controls.revision=(device.controls.revision||0)+1;
  persist();
@@ -1578,10 +1612,12 @@ app.post('/display/heartbeat',(req,res)=>{
  const device=deviceFromRequest(req);
  if(!device)return res.status(401).json({error:'Display authorization expired'});
  const b=req.body||{},width=Number(b.width),height=Number(b.height);
+ const client=String(b.client||device.client||'dashboard').slice(0,30);
+ if(device.client!==client){device.client=client;persist()}
  displayHeartbeats.set(device.id,{lastSeen:Date.now(),
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
-  client:String(b.client||'dashboard').slice(0,30),
+  client,
   dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
  res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id});
 });

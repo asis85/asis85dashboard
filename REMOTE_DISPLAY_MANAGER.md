@@ -153,3 +153,9 @@ Calendar accounts and enabled calendars are **global** to the server's read-only
 In **Admin → Connected displays → [TV]**, three new switches let you separately show or hide **Night**, **Fullscreen**, and **Settings** header buttons on that TV. All are shown by default for compatibility. Turning one off hides only its header button on that paired display; other displays and the desktop browser stay unchanged. Saving the display triggers its normal polling update without resetting its dashboard or re-pairing.
 
 To activate, rebuild/redeploy both `dashboard` and `calendar` from the latest `main` branch. Admin and dashboard footer report **v3.9**. Retain your existing encrypted data volume.
+
+## v4.1 display controls
+
+Connected displays shows total, online and offline counts, search, status/platform filters, sorting, and inline profile assignment. Select multiple displays to assign one profile; a gear opens device-specific controls. Assigning a different profile replaces existing custom dashboard settings and color overrides.
+
+To enable profile switching on a paired browser, open its gear, enable **Allow this screen to change its own profile**, optionally restrict the available profiles, and save. A Profile button appears when the display next syncs. The device token can only change its own assignment, and only to profiles permitted by its account owner. Switching is saved on the server. Existing native apps continue to use their assigned profile but do not yet have the local switcher.

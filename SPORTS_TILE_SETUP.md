@@ -47,3 +47,7 @@ For each selected team, the Sports tile stays active if its schedule shows a liv
 A league with unavailable or stale schedule data is kept visible rather than incorrectly classified as out of season. Turning the setting off restores the original always-visible league behavior. Edit Layout always lets an administrator view and arrange the Sports tile, even during the offseason.
 
 This is based on the selected team's available schedule, not a fixed date range; it accounts for NFL postseason and MLB spring training as they approach. The 21-day window is a visibility threshold, not a claim about the exact official start or end of the season.
+
+## Multi-team favorites (v4.1)
+
+In Dashboard Profiles → Widgets → Sports favorites, choose one to five NFL teams and one to five MLB teams. The Sports page also exposes favorites for existing destination settings. Pick single game (live priority), rotating games, or a paginated multi-game scoreboard. The same game is shown once when both participating teams are selected. Live games take priority; the scoreboard lists up to three games per page. Game Day takeover follows a live game until it ends or is dismissed. The legacy single-team fields retain the first selected team for existing native apps.
