@@ -32,7 +32,7 @@
  function browserSlots(config){
   var saved=config&&config.tvBrowserSlots;
   if(!Array.isArray(saved)||saved.length!==4||!saved.every(function(s){return s&&Array.isArray(s.widgets)}))return slots(config);
-  var browserNames=names.concat(["Today's Weather","7-Day Forecast"]);
+  var browserNames=names.concat(["Today's Weather","7-Day Forecast","News"]);
   return saved.map(function(s,i){
    var seconds=Number(s.seconds);
    return {id:i,widgets:s.widgets.filter(function(n,j){return browserNames.indexOf(n)!==-1&&s.widgets.indexOf(n)===j}),
@@ -53,6 +53,11 @@
   });
  }
  function bottomMode(config){return ['stocks','facts','both'].indexOf(config&&config.bottomStripMode)!==-1?config.bottomStripMode:'stocks'}
+ function bottomWidgets(config){
+  var saved=config&&config.bottomStripWidgets;
+  if(Array.isArray(saved)){var list=saved.filter(function(n,i){return ['stocks','facts','news'].indexOf(n)!==-1&&saved.indexOf(n)===i});if(list.length)return list}
+  var mode=bottomMode(config);return mode==='both'?['stocks','facts']:[mode];
+ }
  function bottomSeconds(config){
   var seconds=Number(config&&config.bottomStripSeconds);
   return isFinite(seconds)&&seconds>=10&&seconds<=3600?Math.floor(seconds):30;
@@ -67,7 +72,7 @@
   var pages=Math.ceil(quotes.length/pageSize),start=(cursor%pages)*pageSize;
   return quotes.slice(start,start+pageSize);
  }
- var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,bottomMode:bottomMode,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage};
+ var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

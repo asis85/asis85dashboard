@@ -28,7 +28,8 @@ async function fixtures(page,role='admin'){
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config};
-   }else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
+   }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000}],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
+   else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
    else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
@@ -131,9 +132,14 @@ function landscape(bounds){
   await admin.locator('[data-page="profiles"]').first().click();await admin.locator('#profileSelect').selectOption(profileId);
   assert.equal(await admin.locator('#profileScreenGrid .profile-tv-slot').count(),4);
   assert.equal(await admin.locator('#profileScreenGrid .profile-sample-bottom').count(),1);
+  await admin.locator('#profileScreenGrid [data-preview-slot="4"]').click();
+  await admin.locator('#profileBottomStripMode').selectOption('news');
+  await admin.locator('#profileNewsShortcut').click();
+  await admin.locator('#profileNewsCategories [data-news-category="technology"]').check();
   await admin.locator('#profilePreviewFull').click();
   const frame=admin.frameLocator('#profileLiveFrame');
-  await frame.locator('#browserBottomStrip').waitFor();
+  await frame.locator('#browserBottomStrip.has-news').getByText('Technology headline <example>',{exact:true}).waitFor();
+  assert.deepEqual(previewSettings.bottomStripWidgets,['news']);assert.ok(previewSettings.newsCategories.includes('technology'));
   assert.equal(await frame.locator('.browser-four-card').count(),4);
   assert.equal(await frame.locator('#dashboardBrandTitle').textContent(),'Smouse Home');
   assert.equal(await admin.locator('#profileLiveFrame').evaluate(f=>f.style.width),'1920px');
@@ -172,5 +178,32 @@ function landscape(bounds){
   assert.equal(await tv.locator('#remoteClock').isVisible(),true);assert.equal(await tv.locator('#browserBottomStrip').isVisible(),false);assert.equal(await tv.locator('#grid').isVisible(),false);
   assert.deepEqual(tvErrors,[]);console.log('Paired browser: 30-minute reminder, auto-dismiss, no repeat after reload, visibility and night clock passed.');
   await tv.close();
+  // A profile can independently select News as a main card and in the bottom rotation.
+  savedSettings={...config,newsCategories:['technology','travel'],newsStyle:'headline',newsRotateSeconds:15,newsRefreshMinutes:15,newsMaxAgeHours:24,bottomStripWidgets:['stocks','news','facts'],tvBrowserSlots:config.tvSlots.map((slot,i)=>i===3?{...slot,widgets:['News']}:slot)};
+  const news=await browser.newPage({viewport:{width:1920,height:1080}});
+  const newsErrors=await fixtures(news);await news.clock.install({time:testTime});await news.goto(base);
+  const newsCard=news.locator('.browser-four-card[data-widget="News"]');
+  await newsCard.getByText('Technology headline <example>',{exact:true}).waitFor();
+  assert.match(await newsCard.innerText(),/Example publisher/);
+  assert.equal(await newsCard.locator('.news-headline a, a.news-headline').count(),1);
+  assert.equal(await newsCard.locator('example').count(),0);
+  landscape(await layoutBounds(news));
+  await news.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});
+  await news.locator('#browserBottomStrip.has-news').getByText('Technology headline <example>',{exact:true}).waitFor();
+  await news.evaluate(()=>{newsLastRotate=0;rotateNews()});
+  await news.locator('#browserBottomStrip').getByText('Cruise headline',{exact:true}).waitFor();
+  await news.evaluate(()=>{s.newsShowSource=false;s.newsShowTime=false;s.displayMode=true;render()});
+  assert.equal(await newsCard.locator('a.news-headline').count(),0);
+  assert.doesNotMatch(await newsCard.innerText(),/Travel publisher/);
+  await news.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});
+  await news.locator('#browserBottomStrip').getByText('Example fact',{exact:true}).waitFor();
+  await news.setViewportSize({width:390,height:844});
+  assert.ok((await layoutBounds(news)).page[0]<=390);
+  await news.evaluate(()=>{s.bottomStripWidgets=['news'];s.newsStyle='ticker';bottomStripFace=0;render()});
+  assert.equal(await news.locator('#browserBottomStrip .news-ticker').count(),1);
+  await news.emulateMedia({reducedMotion:'reduce'});await news.evaluate(()=>render());
+  assert.equal(await news.locator('#browserBottomStrip .news-ticker').count(),0);
+  assert.deepEqual(newsErrors,[]);await news.close();
+  console.log('News: profile widget, safe headline rendering, fifth-card rotation, source labels, reduced motion and mobile sizing passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

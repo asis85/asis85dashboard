@@ -5,10 +5,12 @@ import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
+import {createNewsService,validateNewsSetting} from './news.mjs';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
 import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbArtwork} from './plex-source.mjs';
 
 const app=express();
+const getDashboardNews=createNewsService();
 app.set('trust proxy',1);
 app.disable('x-powered-by');
 app.use(express.json({limit:'180kb'}));
@@ -1219,6 +1221,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
+ 'newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1269,6 +1272,7 @@ function sanitizeDashboardConfig(input){
  const clean=Object.create(null);
  for(const [key,value] of Object.entries(input)){
   if(!dashboardConfigKeys.has(key))continue;
+  validateNewsSetting(key,value);
   if(JSON.stringify(value)?.length>120000)throw Error('Dashboard value is too large');
   if(key==='widgets'||key==='hidden'){
    if(!Array.isArray(value)||value.length>50||value.some(v=>typeof v!=='string'||v.length>75))throw Error('Invalid widget settings');
@@ -1319,7 +1323,7 @@ function sanitizeDashboardConfig(input){
   if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
   if(key==='tvSlots'||key==='tvBrowserSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
-   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast')}
+   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News')}
    if(!Array.isArray(value)||value.length!==4||
       value.some((slot,i)=>!slot||typeof slot!=='object'||Array.isArray(slot)||
        slot.id!==i||!Array.isArray(slot.widgets)||slot.widgets.length>allowed.size||
@@ -1843,6 +1847,24 @@ app.get('/dashboard-profiles/:id/plex',guard,(req,res)=>{
  const profile=state.dashboardProfiles[req.params.id];
  if(!profile)return res.status(404).json({error:'Profile not found'});
  res.json({playback:visiblePlex(req.account.tenant,profile.settings)});
+});
+// Resolve news preferences from the authenticated tenant's effective dashboard,
+ // not from a location/feed URL sent by the display.
+app.get('/dashboard-sync/news',async(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in'});
+ const doc=scopedDashboardDocument(req);
+ if(doc.error)return res.status(doc.error).json({error:doc.message});
+ try{res.json(await getDashboardNews(req.owner.tenant,doc.settings||{}))}catch{res.status(503).json({error:'News temporarily unavailable'})}
+});
+app.get('/dashboard-profiles/draft-preview/:id/news',guard,async(req,res)=>{
+ const draft=tenantRuntime().previews.get(req.params.id);
+ if(!draft||draft.expiresAt<Date.now())return res.status(404).json({error:'Preview expired'});
+ try{res.json(await getDashboardNews(req.owner.tenant,draft.settings))}catch{res.status(503).json({error:'News temporarily unavailable'})}
+});
+app.get('/dashboard-profiles/:id/news',guard,async(req,res)=>{
+ const profile=state.dashboardProfiles[req.params.id];
+ if(!profile)return res.status(404).json({error:'Profile not found'});
+ try{res.json(await getDashboardNews(req.owner.tenant,profile.settings))}catch{res.status(503).json({error:'News temporarily unavailable'})}
 });
 app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
