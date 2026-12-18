@@ -133,6 +133,8 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback,null);
   await req('/integrations/plex',{method:'DELETE',cookie:admin});
   await send('media.play',hookPath,404);
+  const restartHook=(await req('/integrations/plex/rotate',{cookie:admin,method:'POST'})).data.url;
+  const restartHookPath=new URL(restartHook).pathname.replace('/api/calendar','');
   await req('/integrations/plex/source',{method:'PUT',cookie:admin,body:{origin:'http://127.0.0.1',token:'secret123'},status:400});
   await req('/integrations/plex/source',{method:'PUT',body:{tmdbToken:'secret-token-1234567890'},status:401});
   await req('/integrations/plex/source',{method:'PUT',cookie:user,body:{tmdbToken:'secret-token-1234567890'}});
@@ -191,6 +193,14 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   assert.equal((await req('/dashboard-sync/settings',{cookie:renamed})).data.settings.name,'Guest');
   assert.equal((await req('/dashboard-sync/settings',{headers:tvHeaders})).data.settings.name,'Andrew TV');
   assert.equal((await req('/users',{cookie:admin})).data.users.length,2);
+  // The hook capability and artwork-provider credential must be preserved by
+  // the encrypted persistent database, not by a container's in-memory cache.
+  assert.equal((await req('/integrations/plex',{cookie:admin})).data.configured,true);
+  assert.equal((await req('/integrations/plex',{cookie:renamed})).data.source.tmdbConfigured,true);
+  assert.equal((await req('/integrations/plex',{cookie:renamed})).data.source.tmdbToken,undefined);
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback,null);
+  await send('media.play',restartHookPath);
+  assert.equal((await req('/dashboard-sync/plex',{cookie:admin})).data.playback.title,'Movie night');
  }finally{if(server)await server.close();await rm(dir,{recursive:true,force:true})}
 });
 test('fresh setup creates first administrator and disables setup permanently',async()=>{
