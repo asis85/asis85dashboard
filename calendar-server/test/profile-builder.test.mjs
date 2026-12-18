@@ -16,13 +16,15 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  const errors=[],console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error.message));
  const dom=new JSDOM(html,{url:'https://dashboard.test/admin#profiles',runScripts:'outside-only',virtualConsole:console});
  const {window}=dom,doc=window.document,$=id=>doc.getElementById(id);
- const profiles=[structuredClone(profile)],saved=[],drafts=[],masterSaved=[];
+ const profiles=[structuredClone(profile)],saved=[],drafts=[],masterSaved=[],deviceSaved=[];
  window.confirm=()=>true;
  window.fetch=async(url,options={})=>{
   const route=url.replace('/api/calendar','');
   let data;
   if(route==='/status')data={authenticated:true,user:{id:'admin',username:'asis85',role:'system-admin'}};
   else if(route==='/display/devices')data={devices:[{id:'ipad',name:'iPad test',client:'apple-ipados-native',online:true,profileId:'existing',width:2360,height:1626,controls:{}},{id:'tv',name:'Living Room',client:'apple-tvos-native',online:false,controls:{}}]};
+  else if(route==='/dashboard-sync/settings?deviceId=tv'&&options.method==='PUT'){deviceSaved.push(JSON.parse(options.body));data={revision:8,source:'device',settings:deviceSaved.at(-1).settings}}
+  else if(route==='/dashboard-sync/settings?deviceId=tv')data={initialized:true,revision:7,source:'device',settings:{...structuredClone(settings),name:'Living Room',theme:'light',format:'24',plexMode:'full',plexBackdrop:true,plexDimming:42,plexPlayer:'TV',takeoverPriority:'rotate',sportsNotify:true}};
   else if(route==='/dashboard-sync/settings'&&options.method==='PUT'){masterSaved.push(JSON.parse(options.body));data={revision:3,settings:masterSaved.at(-1).settings}}
   else if(route==='/dashboard-sync/settings')data={initialized:true,revision:2,settings:structuredClone(settings)};
   else if(route==='/dashboard-profiles/draft-preview'){drafts.push(JSON.parse(options.body));data={previewId:'draft-1'}}
@@ -50,6 +52,14 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
 
   change($('profileLayoutMode'),'four');assert.equal($('profileScreenGrid').children.length,4);assert.equal($('profileStripSection').hidden,true);
   change($('profileLayoutMode'),'five');assert.equal($('profileScreenGrid').children.length,5);
+  assert.equal($('profileTVSlots').querySelectorAll('[data-select-slot]').length,5);
+  $('profileScreenGrid').querySelector('[data-preview-slot="4"]').click();
+  assert.equal($('profileStripSection').hidden,false);
+  assert.equal($('profileTVSlots').querySelector('[data-select-slot="4"]').getAttribute('aria-pressed'),'true');
+  assert.equal($('profileScreenGrid').lastElementChild.classList.contains('active-slot'),true);
+  change($('profileLayoutMode'),'four');assert.equal($('profileTVSlots').querySelectorAll('[data-select-slot]').length,4);
+  assert.equal($('profileStripSection').hidden,true);
+  change($('profileLayoutMode'),'five');
   assert.equal($('profileClassicWidgets'),null);
   assert.equal($('profileTickerStyle').value,'detailed');
   assert.equal($('profileTickerMovement').value,'scroll');
@@ -57,9 +67,11 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(doc.querySelector('[data-profile-panel="layout"]').hidden,true);
   assert.equal(doc.querySelector('[data-profile-panel="widgets"]').hidden,false);
   $('profileTabs').querySelector('[data-profile-tab="smart"]').click();
-  change($('profileTakeoverPriority'),'rotate');change($('profileTakeoverPlexSeconds'),'120');change($('profileTakeoverSportsSeconds'),'15');$('profileSportsNotify').click();change($('profileSportsNotifyPosition'),'top');
-  change($('profilePlexMode'),'takeover');change($('profilePlexSlot'),'2');change($('profilePlexPlayer'),'Living room');
-  change($('profilePlexArtworkSource'),'plex');change($('profilePlexEpisodeArt'),'season');change($('profilePlexDimming'),'55');$('profilePlexFinish').click();
+  assert.deepEqual([...doc.querySelectorAll('[data-profile-panel="smart"] > details > summary')].map(e=>e.textContent),['Full-screen priority','Live sports','Plex playback','Cinema & artwork','Playback information']);
+  assert.equal($('profileTakeoverRotationControls').hidden,true);assert.equal($('profileSportsNotifyControls').hidden,true);assert.equal($('profilePlexArtworkSection').hidden,true);
+  change($('profileTakeoverPriority'),'rotate');assert.equal($('profileTakeoverRotationControls').hidden,false);change($('profileTakeoverPlexSeconds'),'120');change($('profileTakeoverSportsSeconds'),'15');$('profileSportsNotify').click();change($('profileSportsNotifyPosition'),'top');
+  change($('profilePlexMode'),'takeover');assert.equal($('profilePlexSlotControls').hidden,false);assert.equal($('profileCinemaControls').hidden,true);change($('profilePlexSlot'),'2');change($('profilePlexPlayer'),'Living room');
+  change($('profilePlexArtworkSource'),'plex');change($('profilePlexEpisodeArt'),'season');change($('profilePlexMode'),'full');assert.equal($('profilePlexSlotControls').hidden,true);assert.equal($('profileCinemaControls').hidden,false);change($('profilePlexDimming'),'55');$('profilePlexBackdrop').click();assert.equal($('profilePlexDimmingControls').hidden,true);$('profilePlexBackdrop').click();change($('profilePlexMode'),'takeover');$('profilePlexFinish').click();
   change($('profileTickerSpeed'),'fast');
   change($('profileTheme'),'ocean');input($('profileOpacity'),'35');
   change($('profileAppearanceSlot'),'4');
@@ -92,7 +104,9 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/^Today's Weather$/);
   $('profileTVSlots').querySelector('[data-tv-widget="7-Day Forecast"]').click();
   assert.match($('profileTVSlots').querySelector('.profile-slot-order').textContent,/Today's Weather → 7-Day Forecast/);
+  $('profileScreenGrid').querySelector('[data-preview-slot="4"]').click();
   change($('profileBottomStripMode'),'both');
+  assert.match($('profileTVSlots').querySelector('[data-select-slot="4"]').textContent,/Stocks \+ facts/);
   change($('profileBottomStripHeight'),'18');
   assert.equal($('profileScreenGrid').children.length,5);
   // The modal uses a fixed-size actual dashboard iframe, not another diagram.
@@ -166,6 +180,19 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(masterSaved[0].revision,2);
   assert.equal(saved.length,1);
   assert.equal($('profileAssignmentSection').hidden,true);
+  // Legacy General route remains a shortcut to the Default Dashboard Appearance.
+  assert.equal(doc.querySelector('[data-page="settings"][data-setting="general"]'),null);
+  window.location.hash='settings/general';
+  await eventually(()=>doc.querySelector('[data-profile-panel="appearance"]').hidden===false&&$('profileSelect').value==='__default__');
+  change($('profileSelect'),'device:tv');
+  await eventually(()=>$('profileGreetingName').value==='Living Room');
+  assert.equal($('profileColorScheme').value,'light');assert.equal($('profileClockFormat').value,'24');
+  input($('profileGreetingName'),'TV greeting');change($('profileColorScheme'),'dark');change($('profileClockFormat'),'12');
+  $('profileSave').click();await eventually(()=>deviceSaved.length===1&&!$('profileSave').disabled);
+  assert.equal(deviceSaved[0].revision,7);assert.equal(deviceSaved[0].settings.name,'TV greeting');assert.equal(deviceSaved[0].settings.theme,'dark');assert.equal(deviceSaved[0].settings.format,'12');
+  assert.equal(deviceSaved[0].settings.dashboardBackgroundColor,undefined);
+  assert.equal(deviceSaved[0].settings.plexDimming,42);assert.equal(deviceSaved[0].settings.plexPlayer,'TV');assert.equal(deviceSaved[0].settings.takeoverPriority,'rotate');assert.equal(deviceSaved[0].settings.sportsNotify,true);
+  assert.equal(masterSaved.length,1);assert.equal(saved.length,1);
   assert.deepEqual(errors,[]);
  }finally{window.close()}
 });

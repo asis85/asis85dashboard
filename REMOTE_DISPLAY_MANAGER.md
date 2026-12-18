@@ -159,3 +159,12 @@ To activate, rebuild/redeploy both `dashboard` and `calendar` from the latest `m
 Connected displays shows total, online and offline counts, search, status/platform filters, sorting, and inline profile assignment. Select multiple displays to assign one profile; a gear opens device-specific controls. Assigning a different profile replaces existing custom dashboard settings and color overrides.
 
 To enable profile switching on a paired browser, open its gear, enable **Allow this screen to change its own profile**, optionally restrict the available profiles, and save. A Profile button appears when the display next syncs. The device token can only change its own assignment, and only to profiles permitted by its account owner. Switching is saved on the server. Existing native apps continue to use their assigned profile but do not yet have the local switcher.
+
+## v4.3 — Admin Portal refinement
+
+- **Dashboard Profiles → Layout:** select the full-width fifth card from the card selector or click it in the preview. Choose Stocks, Random facts or both, rotation timing and height. Four-card mode hides card five without clearing its saved settings. The native four-slot array and existing bottom-strip fields are unchanged.
+- **Dashboard Profiles → Appearance:** edit the greeting, light/dark preference, branding and palette. **Widgets → Clock card** contains the clock format and information boxes. The former General link opens Appearance.
+- Choose **Default Dashboard**, a named profile, or an **Individual display override** in the destination selector. Saving an override on an assigned display requires confirmation because it intentionally replaces that display's assignment. Device-only wall mode/night clock and button controls remain under Connected displays.
+- **Smart Takeover:** full-screen priority, live sports, Plex playback, cinema & artwork and playback information are collapsible sections; irrelevant controls are hidden without clearing their values.
+
+This update does not change the native application configuration schema, pairing, account isolation, or server-side Plex integration. Keep the existing persistent volume. No native Apple TV or iPad rebuild is required for the restored editor.
