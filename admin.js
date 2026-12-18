@@ -667,6 +667,7 @@ function renderProfileStudio(){
  $('profileDuplicate').disabled=!activeProfileId;
  renderTVSlots();
  $('profileOpenLive').disabled=false;
+ for(const [id,key,def] of takeoverFields){const el=$(id);if(typeof def==='boolean')el.checked=profileDraft.settings[key]??def;else el.value=profileDraft.settings[key]??def;}
  $('profilePlexMode').value=profileDraft.settings.plexMode||'off';$('profilePlexSlot').value=String(profileDraft.settings.plexSlot??3);
  $('profilePlexAccount').value=profileDraft.settings.plexAccount||'';$('profilePlexPlayer').value=profileDraft.settings.plexPlayer||'';
  $('profilePlexPaused').checked=profileDraft.settings.plexShowPaused!==false;$('profilePlexSummary').checked=profileDraft.settings.plexShowSummary!==false;
@@ -1048,6 +1049,8 @@ function showProfileTab(tab){
 }
 $('profileTabs').onclick=e=>{const b=e.target.closest('[data-profile-tab]');if(b)showProfileTab(b.dataset.profileTab)};
 $('profileManageDisplays').onclick=()=>navigate('displays');
+const takeoverFields=[["profileTakeoverPriority","takeoverPriority","plex"],["profileTakeoverPlexSeconds","takeoverPlexSeconds","60"],["profileTakeoverSportsSeconds","takeoverSportsSeconds","30"],["profileSportsNotify","sportsNotify",false],["profileSportsNotifySeconds","sportsNotifySeconds","10"],["profileSportsNotifyPosition","sportsNotifyPosition","bottom"],["profileSportsNotifySound","sportsNotifySound",false],["profileSportsNotifyTouchdown","sportsNotifyTouchdown",true],["profileSportsNotifyFieldGoal","sportsNotifyFieldGoal",true],["profileSportsNotifySafety","sportsNotifySafety",true],["profileSportsNotifyNFLStart","sportsNotifyNFLStart",true],["profileSportsNotifyHomeRun","sportsNotifyHomeRun",true],["profileSportsNotifyRuns","sportsNotifyRuns",true],["profileSportsNotifyMLBStart","sportsNotifyMLBStart",true],["profileSportsNotifyFinal","sportsNotifyFinal",false]];
+for(const [id,key,def] of takeoverFields)$(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=typeof def==='boolean'?e.target.checked:e.target.value;markProfileChanged()};
 for(const [id,field] of [['profilePlexMode','plexMode'],['profilePlexSlot','plexSlot'],['profilePlexAccount','plexAccount'],['profilePlexPlayer','plexPlayer'],['profilePlexPaused','plexShowPaused'],['profilePlexSummary','plexShowSummary'],['profilePlexArtworkSource','plexArtworkSource'],['profilePlexEpisodeArt','plexEpisodeArt'],['profilePlexDimming','plexDimming'],['profilePlexPoster','plexPoster'],['profilePlexBackdrop','plexBackdrop'],['profilePlexProgress','plexProgress'],['profilePlexFinish','plexFinish']])$(id).onchange=e=>{
  if(!profileDraft)return;profileDraft.settings[field]=e.target.type==='checkbox'?e.target.checked:['plexSlot','plexDimming'].includes(field)?Math.max(0,Math.min(field==='plexSlot'?3:100,Number(e.target.value)||0)):e.target.value.trim();markProfileChanged();
 };

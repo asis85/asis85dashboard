@@ -57,6 +57,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(doc.querySelector('[data-profile-panel="layout"]').hidden,true);
   assert.equal(doc.querySelector('[data-profile-panel="widgets"]').hidden,false);
   $('profileTabs').querySelector('[data-profile-tab="smart"]').click();
+  change($('profileTakeoverPriority'),'rotate');change($('profileTakeoverPlexSeconds'),'120');change($('profileTakeoverSportsSeconds'),'15');$('profileSportsNotify').click();change($('profileSportsNotifyPosition'),'top');
   change($('profilePlexMode'),'takeover');change($('profilePlexSlot'),'2');change($('profilePlexPlayer'),'Living room');
   change($('profilePlexArtworkSource'),'plex');change($('profilePlexEpisodeArt'),'season');change($('profilePlexDimming'),'55');$('profilePlexFinish').click();
   change($('profileTickerSpeed'),'fast');
@@ -124,6 +125,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
   assert.equal(saved[0].settings.tvBrowserStyle,true);assert.equal(saved[0].settings.dashboardTitle,'Smouse Home');assert.equal(saved[0].settings.dashboardSubtitle,'Living Room');assert.equal(saved[0].settings.dashboardSubtitleVisible,false);
   assert.deepEqual(saved[0].settings.nflTeams,['KC','SEA']);assert.deepEqual(saved[0].settings.mlbTeams,['ATL','SEA']);assert.equal(saved[0].settings.sportsDisplayMode,'scoreboard');assert.equal(saved[0].settings.experienceGameDay,true);assert.equal(saved[0].settings.experienceBackground,true);
+  assert.equal(saved[0].settings.takeoverPriority,'rotate');assert.equal(saved[0].settings.takeoverPlexSeconds,'120');assert.equal(saved[0].settings.takeoverSportsSeconds,'15');assert.equal(saved[0].settings.sportsNotify,true);assert.equal(saved[0].settings.sportsNotifyPosition,'top');
   assert.equal(saved[0].settings.plexMode,'takeover');assert.equal(saved[0].settings.plexSlot,2);assert.equal(saved[0].settings.plexPlayer,'Living room');
   assert.equal(saved[0].settings.plexArtworkSource,'plex');assert.equal(saved[0].settings.plexEpisodeArt,'season');assert.equal(saved[0].settings.plexDimming,55);assert.equal(saved[0].settings.plexFinish,false);
   assert.equal(saved[0].settings.clockInfoLeft,'event');assert.equal(saved[0].settings.clockInfoRight,'voyage');

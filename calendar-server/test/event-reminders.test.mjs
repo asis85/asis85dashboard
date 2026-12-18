@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 const app=await readFile(new URL('../../app.js',import.meta.url),'utf8');
 const clock=app.slice(app.indexOf('function clockInfoHTML()'),app.indexOf('function widget(n)'));
-const reminder=app.slice(app.indexOf('function handsFreeDisplay()'),app.indexOf('function refreshGameTakeover()'));
+const reminder=app.slice(app.indexOf('function handsFreeDisplay()'),app.indexOf('// A single arbitration state'));
 const dates=app.slice(app.indexOf('function localDayKey('),app.indexOf('function shortDayLabel('));
 test('clock options and timed reminders: data, deduplication, repeats, opt-in and hands-free behavior',()=>{
  const dom=new JSDOM('<body><div id="morningOverlay" hidden></div><div id="gameTakeover" hidden></div><div id="eventReminderOverlay" hidden></div></body>',{url:'https://dashboard.test',runScripts:'outside-only',pretendToBeVisual:true});

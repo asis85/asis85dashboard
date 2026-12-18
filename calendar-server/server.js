@@ -1050,6 +1050,7 @@ function mlbLiveSituation(board,summary,eventId){
    third:thirdPresent?active.onThird===true:null},
   batter:playerName(active.batter),pitcher:playerName(active.pitcher),
   latestPlay:String(recent.text||last.text||'').slice(0,360),
+  scoring:(()=>{const play=[last,recent].find(p=>p?.id&&(p.scoringPlay===true||Number(p.scoreValue)>0));if(!play)return null;const competitors=c.competitors||b.competitors||[];const team=competitors.find(t=>String(t.team?.id)===String(play.team?.id))?.team?.abbreviation||play.team?.abbreviation;return team?{playId:String(play.id).slice(0,40),team:String(team).toUpperCase(),kind:/\bhomers?\b|home run/i.test(String(play.text||''))?'home_run':'run'}:null})(),
   source:'ESPN public MLB scoreboard'
  };
  if(value.live!==true){
@@ -1221,7 +1222,7 @@ const dashboardConfigKeys=new Set([
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','experienceReducedMotion','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
@@ -1286,6 +1287,11 @@ function sanitizeDashboardConfig(input){
   if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
   if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
   if(['dashboardBackgroundColor','dashboardTextColor'].includes(key)&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))throw Error('Invalid dashboard color');
+  if(key==='takeoverPriority'&&!['plex','sports','first','rotate','notify'].includes(value))throw Error('Invalid takeover priority');
+  if(['takeoverPlexSeconds','takeoverSportsSeconds'].includes(key)&&!['15','30','60','120','300'].includes(value))throw Error('Invalid takeover duration');
+  if(key==='sportsNotifySeconds'&&!['5','10','15','30'].includes(value))throw Error('Invalid sports notification duration');
+  if(key==='sportsNotifyPosition'&&!['top','bottom','center'].includes(value))throw Error('Invalid sports notification position');
+  if(['sportsNotify','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal'].includes(key)&&typeof value!=='boolean')throw Error('Invalid sports notification toggle');
   if(key==='plexMode'&&!['off','card','takeover','full'].includes(value))throw Error('Invalid Plex mode');
   if(key==='plexSlot'&&(!Number.isInteger(value)||value<0||value>3))throw Error('Invalid Plex card position');
   if(['plexAccount','plexPlayer'].includes(key)&&(typeof value!=='string'||value.length>100))throw Error('Invalid Plex filter');
