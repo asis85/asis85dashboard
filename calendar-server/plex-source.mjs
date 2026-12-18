@@ -70,9 +70,43 @@ export async function tmdbArtwork(token,p,read=boundedHTTPS){
  const [poster,backdrop]=await Promise.all([load(m.poster_path,'w500'),load(m.backdrop_path,'w1280')]);
  return {poster,backdrop};
 }
+// Recover artwork from the authenticated library even when Plex did not attach
+// a thumbnail to a pause/resume webhook or the exact live session is unavailable.
+export async function plexMediaMetadata(cfg,ratingKey,read=boundedHTTPS){
+ const key=String(ratingKey??'');
+ if(!/^\d{1,20}$/.test(key))return null;
+ const doc=await plexJSON(cfg,'/library/metadata/'+key,read);
+ const metadata=doc?.MediaContainer?.Metadata;
+ if(!Array.isArray(metadata))return null;
+ return metadata.find(m=>String(m.ratingKey)===key&&['movie','episode'].includes(m.type))||null;
+}
 export async function plexArtwork(cfg,m,read=boundedHTTPS){
- const load=async(path,width=600,height=900)=>{const safe=mediaPath(path);if(!safe)return '';const headers={'X-Plex-Token':cfg.token};try{const resized=imageData(await read(cfg.origin+'/photo/:/transcode?width='+width+'&height='+height+'&minSize=1&url='+encodeURIComponent(safe),headers,1024*1024));if(resized)return resized}catch{}try{return imageData(await read(cfg.origin+safe,headers,1024*1024))}catch{return ''}};
+ const load=async(path,width=600,height=900)=>{
+  const safe=mediaPath(path);if(!safe)return '';
+  const headers={'X-Plex-Token':cfg.token};
+  // A large PNG or high-resolution poster can exceed the bounded response size.
+  // Retry at a smaller size before falling back to the original image.
+  for(const [w,h] of [[width,height],[Math.floor(width/2),Math.floor(height/2)]]){
+   try{const resized=imageData(await read(cfg.origin+'/photo/:/transcode?width='+w+'&height='+h+'&minSize=1&url='+encodeURIComponent(safe),headers,1024*1024));if(resized)return resized}catch{}
+  }
+  try{return imageData(await read(cfg.origin+safe,headers,1024*1024))}catch{return ''}
+ };
  const episode=m.type==='episode';
  const [poster,backdrop,episodeArt,seasonArt]=await Promise.all([load(episode?m.grandparentThumb||m.parentThumb||m.thumb:m.thumb),load(episode?m.grandparentArt||m.art:m.art,1280,720),episode?load(m.thumb,800,450):'',episode?load(m.parentThumb):'']);
  return {poster,backdrop,episodeArt,seasonArt};
+}
+export async function recoverPlexArtwork(cfg,p,session,read=boundedHTTPS){
+ // Do not use metadata paths supplied by an untrusted webhook. Require the
+ // webhook's server ID to match the configured, authenticated Plex server.
+ if(!cfg?.token||!cfg.serverId||cfg.serverId!==p.serverId)return {};
+ const result=session?await plexArtwork(cfg,session,read):{};
+ const missing=!result.poster||!result.backdrop||(p.type==='episode'&&(!result.episodeArt||!result.seasonArt));
+ if(!missing)return result;
+ try{
+  const metadata=await plexMediaMetadata(cfg,p.ratingKey,read);
+  if(!metadata)return result;
+  const recovered=await plexArtwork(cfg,metadata,read);
+  for(const [key,value] of Object.entries(recovered))if(value&&!result[key])result[key]=value;
+ }catch{}
+ return result;
 }

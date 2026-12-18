@@ -67,3 +67,41 @@ test('Plex attachment accepts PNG and generic binary thumbnail without trusting 
  const req=new Request('https://example.test',{method:'POST',body:form});
  assert.match(parsePlex(Buffer.from(await req.arrayBuffer()),req.headers.get('content-type')).art,/^data:image\/png;base64,/);
 });
+
+import {plexMediaMetadata,recoverPlexArtwork} from '../plex-source.mjs';
+test('poster and backdrop recover from authenticated metadata after a thumbnail-free webhook or restart',async()=>{
+ const cfg={origin:'https://example.com',token:'secret',serverId:'server'};
+ const p={serverId:'server',ratingKey:'123',type:'movie'};
+ const calls=[];
+ const read=async(url,headers)=>{
+  calls.push([url,headers]);
+  if(url.endsWith('/library/metadata/123'))return Buffer.from(JSON.stringify({MediaContainer:{Metadata:[{ratingKey:'123',type:'movie',thumb:'/library/metadata/123/thumb/1',art:'/library/metadata/123/art/2'}]}}));
+  return Buffer.from([255,216,255,217]);
+ };
+ const art=await recoverPlexArtwork(cfg,p,null,read);
+ assert.match(art.poster,/^data:image\/jpeg;base64,/);assert.match(art.backdrop,/^data:image\/jpeg;base64,/);
+ assert.equal(calls.length,3);
+ assert.ok(calls.every(([url,h])=>url.startsWith(cfg.origin+'/')&&h['X-Plex-Token']==='secret'));
+ const sessions=new Map();applyPlex(sessions,{...payload,event:'media.resume',Metadata:{type:'movie',title:'Movie',ratingKey:'123'}},'');
+ assert.equal(currentPlex(sessions).art,'');
+ assert.ok(art.poster&&art.backdrop);
+ calls.length=0;
+ assert.deepEqual(await recoverPlexArtwork(cfg,{...p,serverId:'different'},null,read),{});
+ assert.equal(await plexMediaMetadata(cfg,'../../identity',read),null);
+ assert.equal(calls.length,0);
+});
+test('partial Plex session artwork recovers the missing backdrop without replacing the poster',async()=>{
+ const cfg={origin:'https://example.com',token:'secret',serverId:'server'},p={serverId:'server',ratingKey:'123',type:'movie'};
+ const read=async(url)=>{
+  if(url.endsWith('/library/metadata/123'))return Buffer.from(JSON.stringify({MediaContainer:{Metadata:[{ratingKey:'123',type:'movie',art:'/library/metadata/123/art/2'}]}}));
+  return Buffer.from(decodeURIComponent(url).includes('/thumb/')?[255,216,255,1]:[255,216,255,2]);
+ };
+ const art=await recoverPlexArtwork(cfg,p,{type:'movie',thumb:'/library/metadata/123/thumb/1'},read);
+ assert.equal(art.poster,imageData(Buffer.from([255,216,255,1])));
+ assert.equal(art.backdrop,imageData(Buffer.from([255,216,255,2])));
+});
+test('artwork retries smaller transcode if first response is oversized or invalid',async()=>{
+ const calls=[],read=async(url)=>{calls.push(url);if(url.includes('width=600'))throw Error('Response too large');return Buffer.from([255,216,255,217])};
+ const art=await plexArtwork({origin:'https://example.com',token:'secret'},{type:'movie',thumb:'/library/metadata/123/thumb/1'},read);
+ assert.ok(art.poster);assert.equal(calls.length,2);assert.match(calls[1],/width=300&height=450/);
+});
