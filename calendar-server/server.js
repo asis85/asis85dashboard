@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
-import {plexOrigin,plexJSON,findSession,playbackProgress,plexArtwork,tmdbArtwork} from './plex-source.mjs';
+import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbArtwork} from './plex-source.mjs';
 
 const app=express();
 app.set('trust proxy',1);
@@ -1701,7 +1701,10 @@ function plexRuntime(tenant){if(!runtime.has(tenant))runtime.set(tenant,{cache:{
 app.get('/integrations/plex',guard,(req,res)=>{
  const cfg=state.plexHook,r=plexRuntime(req.account.tenant);
  currentPlex(r.sessions);
- const sessions=[...r.sessions.values()].map(({art,summary,ratingKey,...p})=>({...p,webhookArtwork:!!art}));
+ const sessions=[...r.sessions.values()].map(({art,summary,ratingKey,...p})=>{
+  const cached=r.artwork.get(p.serverId+':'+ratingKey)||{};
+  return {...p,webhookArtwork:!!art,posterAvailable:!!(art||cached.plex?.poster||cached.tmdb?.poster),backdropAvailable:!!(cached.plex?.backdrop||cached.tmdb?.backdrop)};
+ });
  res.json({configured:!!cfg?.hash,history:r.history,sessions,source:{plexConfigured:!!state.plexSource?.token,origin:state.plexSource?.origin||'',tmdbConfigured:!!state.plexSource?.tmdbToken,connection:r.connection||null}});
 });
 app.post('/integrations/plex/rotate',guard,(req,res)=>{
@@ -1751,10 +1754,11 @@ function enrichPlex(tenant,settings,p){
   let entry=r.artwork.get(artKey);
   if(!entry||Date.now()-entry.time>86400000){entry={time:Date.now()};r.artwork.set(artKey,entry);while(r.artwork.size>8)r.artwork.delete(r.artwork.keys().next().value)}
   if(cfg.token&&cfg.serverId===p.serverId){
+   let m=null,ended=false;
    try{
     const doc=await plexJSON(cfg,'/status/sessions');
     if(!doc?.MediaContainer)throw Error('Missing sessions');
-    const m=findSession(doc,p);
+    m=findSession(doc,p);
     if(!same())return;
     r.connection='Connected';
     const current=r.sessions.get(key);
@@ -1764,10 +1768,21 @@ function enrichPlex(tenant,settings,p){
      if(progress){current.progress=progress;current.progressSource='server'}
      if(['playing','paused'].includes(m.Player?.state))current.status=m.Player.state;
      current.confirmedAt=Date.now();
-     if(!entry.plex&&Date.now()-(entry.plexAttempt||0)>60000){entry.plexAttempt=Date.now();const art=await plexArtwork(cfg,m);if(Object.values(art).some(Boolean))entry.plex=art}
-    }else if((current.missed=(current.missed||0)+1)>=2){r.sessions.delete(key);return}
+    }else if((current.missed=(current.missed||0)+1)>=2){ended=true}
    }catch{r.connection='Server unavailable; using webhooks'}
-  }
+   if(!same())return;
+   // An empty /status/sessions match is not an artwork failure. The
+   // authenticated library metadata endpoint can recover both image types.
+   // Retry partial caches (for example a poster but no cinematic backdrop).
+   const old=entry.plex||{},missing=!old.poster||!old.backdrop||(p.type==='episode'&&(!old.episodeArt||!old.seasonArt));
+   if(missing&&Date.now()-(entry.plexAttempt||0)>60000){
+    entry.plexAttempt=Date.now();
+    const art=await recoverPlexArtwork(cfg,p,m);
+    if(!same())return;
+    entry.plex={...old};for(const [name,value] of Object.entries(art))if(value)entry.plex[name]=value;
+   }
+   if(ended){r.sessions.delete(key);return}
+  }else if(cfg.token){r.connection='Webhook server differs from configured Plex server'}
   if(!same())return;
   const wantsTMDB=settings.plexArtworkSource==='tmdb'||settings.plexArtworkSource!=='plex'&&(!entry.plex?.poster&&!p.art||settings.plexMode==='full'&&!entry.plex?.backdrop);
   if(cfg.tmdbToken&&wantsTMDB&&!entry.tmdb&&Date.now()-(entry.tmdbAttempt||0)>60000){
