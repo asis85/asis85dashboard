@@ -232,6 +232,61 @@ function landscape(bounds){
   }
   const longFont=await checkFactBounds(1600,680,14,longFact);
   assert.ok(longFont>=16&&longFont<=shortFont,'Long facts wrap and remain legible');
+  // Header hiding must remove the row, not just make the text invisible.
+  await weatherPage.setViewportSize({width:1600,height:700});
+  await weatherPage.evaluate(()=>{
+   s.cardHeaderMode='full';s.tvBrowserSlots=s.tvSlots.map((slot,i)=>i===1?{...slot,widgets:["Today's Weather","7-Day Forecast"],seconds:30}:slot);
+   s.bottomStripWidgets=['stocks','facts','news'];s.bottomStripHeight=14;bottomStripFace=0;bottomStripLast=Date.now();browserTVSlide=[0,0,0,0];browserTVLast=[Date.now(),Date.now(),Date.now(),Date.now()];
+   s.photoAlbum='https://www.icloud.com/sharedalbum/#fixture';photoData={name:'Test album',photos:[{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lR0AAAAASUVORK5CYII='}]};render();replaceWidgetOnly('Photos');updatePhotoSlide();
+  });
+  const photo=weatherPage.locator('[data-widget="Photos"] .photo-stage');
+  await photo.waitFor();
+  const shown=await todayCard.locator('.widget-content').boundingBox();
+  const photoShown=await photo.boundingBox();
+  const stockTitle=weatherPage.locator('#browserBottomStrip .ticker-heading>b');
+  assert.equal(await stockTitle.innerText(),'MARKET WATCH');
+  await weatherPage.evaluate(()=>{s.cardHeaderMode='hidden';render()});
+  await weatherPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  assert.equal(await weatherPage.locator('#grid .browser-four-card h2:visible').count(),0);
+  assert.ok((await todayCard.locator('.widget-content').boundingBox()).height>shown.height+10);
+  assert.ok((await photo.boundingBox()).height>photoShown.height+10);
+  assert.equal(await stockTitle.isVisible(),false);
+  assert.equal(await weatherPage.locator('.ticker-heading>span').isVisible(),true);
+  await checkTodayBounds(1600,700,14,'Winter Storm Warning');
+  const clock=weatherPage.locator('[data-widget="Clock"]');
+  for(const [width,height] of [[1920,1080],[1600,680],[1024,600],[390,844]]){
+   await checkTodayBounds(width,height,14);
+   const numbers=await clock.evaluate(card=>{
+    const time=card.querySelector('#time'),content=card.querySelector('.widget-content'),r=time.getBoundingClientRect(),bounds=content.getBoundingClientRect();
+    return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,cl:bounds.left,cr:bounds.right,ct:bounds.top,cb:bounds.bottom};
+   });
+   assert.ok(numbers.left>=numbers.cl-2&&numbers.right<=numbers.cr+2&&numbers.top>=numbers.ct-2&&numbers.bottom<=numbers.cb+2,JSON.stringify({width,height,numbers}));
+  }
+  await weatherPage.setViewportSize({width:1600,height:680});
+  await weatherPage.evaluate(()=>{s.cardHeaderMode='icon';render()});
+  assert.equal(await weatherPage.locator('#grid .browser-four-card h2:visible').count(),4);
+  assert.equal(await weatherPage.locator('#grid .widget-title:visible').count(),0);
+  assert.equal(await weatherPage.locator('#grid .widget-icon:visible').count(),4);
+  await weatherPage.evaluate(()=>{s.cardHeaderMode='custom';s.widgetHeaders={'Clock':'hidden',"Today's Weather":'hidden','7-Day Forecast':'title','Photos':'icon','Random facts':'hidden','Stocks':'title','News':'icon'};render()});
+  assert.equal(await clock.locator('h2').isVisible(),false);
+  assert.equal(await weatherPage.locator('[data-widget="Calendar"] h2 .widget-title').isVisible(),true);
+  assert.equal(await weatherPage.locator('[data-widget="Photos"] h2 .widget-title').isVisible(),false);
+  await weatherPage.evaluate(()=>{browserTVSlide[1]=1;render()});
+  assert.equal(await weatherPage.locator('[data-widget="7-Day Forecast"] h2 .widget-title').isVisible(),true);
+  assert.equal(await weatherPage.locator('[data-widget="7-Day Forecast"] h2 .widget-icon').isVisible(),false);
+  await weatherPage.evaluate(()=>{bottomStripFace=0;bottomStripLast=0;rotateBrowserBottomStrip()});
+  await weatherPage.locator('#browserBottomStrip.has-fact').waitFor();
+  assert.equal(await weatherPage.locator('#browserBottomStrip>strong').isVisible(),false);
+  assert.equal(await weatherPage.locator('.bottom-fact').isVisible(),true);
+  await weatherPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const factBounds=await weatherPage.locator('#browserBottomStrip').evaluate(strip=>{const r=strip.getBoundingClientRect(),f=strip.querySelector('.bottom-fact').getBoundingClientRect();return f.top>=r.top-1&&f.bottom<=r.bottom+1&&f.left>=r.left-1&&f.right<=r.right+1});
+  assert.ok(factBounds,'Headerless facts must still fit the fifth card');
+  await weatherPage.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});
+  await weatherPage.locator('#browserBottomStrip.has-news').waitFor();
+  assert.equal(await weatherPage.locator('#browserBottomStrip>strong').innerText(),'▤');
+  await weatherPage.evaluate(()=>{s.cardHeaderMode='full';render()});
+  assert.equal(await weatherPage.locator('#grid .widget-title:visible').count(),4);
+  console.log('Card headers: all modes, widget/fifth-face rotation, photo and weather space reclamation, clock bounds, market status and mobile passed.');
   assert.deepEqual(weatherErrors,[]);await weatherPage.close();
   console.log('Facts: large centered short facts, long fact wrapping, width-only resize, all fifth-card heights and mobile bounds passed.');
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
@@ -246,6 +301,14 @@ function landscape(bounds){
   await admin.locator('[data-page="profiles"]').first().click();await admin.locator('#profileSelect').selectOption(profileId);
   assert.equal(await admin.locator('#profileScreenGrid .profile-tv-slot').count(),4);
   assert.equal(await admin.locator('#profileScreenGrid .profile-sample-bottom').count(),1);
+  await admin.locator('[data-profile-tab="appearance"]').click();
+  await admin.locator('#profileCardHeaderMode').selectOption('custom');
+  await admin.locator('#profileMinimalHeaders').click();
+  await admin.locator('[data-widget-header="News"]').selectOption('icon');
+  assert.equal(await admin.locator('#profileScreenGrid [data-preview-slot="0"] .profile-card-label').isVisible(),false);
+  await admin.setViewportSize({width:390,height:844});
+  assert.ok(await admin.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await admin.setViewportSize({width:1440,height:900});
   await admin.locator('#profileScreenGrid [data-preview-slot="4"]').click();
   await admin.locator('#profileBottomStripMode').selectOption('news');
   await admin.locator('#profileNewsShortcut').click();
@@ -254,6 +317,9 @@ function landscape(bounds){
   const frame=admin.frameLocator('#profileLiveFrame');
   await frame.locator('#browserBottomStrip.has-news').getByText('Technology headline <example>',{exact:true}).waitFor();
   assert.deepEqual(previewSettings.bottomStripWidgets,['news']);assert.ok(previewSettings.newsCategories.includes('technology'));
+  assert.equal(previewSettings.cardHeaderMode,'custom');assert.equal(previewSettings.widgetHeaders.Clock,'hidden');
+  assert.equal(await frame.locator('[data-widget="Clock"] h2').isVisible(),false);
+  assert.equal(await frame.locator('#browserBottomStrip>strong').innerText(),'▤');
   assert.equal(await frame.locator('.browser-four-card').count(),4);
   assert.equal(await frame.locator('#dashboardBrandTitle').textContent(),'Smouse Home');
   assert.equal(await admin.locator('#profileLiveFrame').evaluate(f=>f.style.width),'1920px');
@@ -314,12 +380,15 @@ function landscape(bounds){
   assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),false);
   assert.deepEqual(adminErrors,[]);console.log('Admin: master save, layout map, 1080p/4K preview, widget manager, Connected Services and assignment dialog passed.');
   await admin.close();
-  savedSettings=null;
+  savedSettings={...config,cardHeaderMode:'custom',widgetHeaders:{Clock:'hidden',Photos:'icon'}};
   const tv=await browser.newPage({viewport:{width:1920,height:1080},...(compatibilityDir?{userAgent:'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.5) SamsungBrowser/4.0'}:{})});
   await tv.clock.install({time:testTime});
   await tv.addInitScript(()=>localStorage.setItem('dx-device-token','test-device'));
   const tvErrors=await fixtures(tv,'display');await tv.goto(base);await tv.locator('#settings').waitFor({state:'hidden'});
   landscape(await layoutBounds(tv));
+  assert.equal(await tv.locator('[data-widget="Clock"] h2').isVisible(),false);
+  assert.equal(await tv.locator('[data-widget="Photos"] h2 .widget-title').isVisible(),false);
+  assert.equal(await tv.locator('[data-widget="Photos"] h2 .widget-icon').isVisible(),true);
   if(compatibilityDir)assert.equal(await tv.locator('script[src="/app.compat.js"]').count(),1);
   assert.equal(await tv.locator('#adminLink').isVisible(),false);
   const popup=tv.locator('#eventReminderOverlay');

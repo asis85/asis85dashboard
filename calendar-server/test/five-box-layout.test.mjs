@@ -48,3 +48,23 @@ test('full width stock pages show all tickers without skipping or duplicating',(
  assert.deepEqual(layout.stockPage(quotes,2,2),quotes.slice(4));
  assert.deepEqual(layout.stockPage([],0,4),[]);
 });
+
+test('card header modes default to the existing layout and follow widget identities across rotation',()=>{
+ const config={cardHeaderMode:'custom',widgetHeaders:{Clock:'hidden',"Today's Weather":'hidden','7-Day Forecast':'title','Photos':'icon','Now Playing':'hidden','Random facts':'icon',News:'hidden',Stocks:'title'}};
+ const original=JSON.stringify(config);
+ for(const widget of layout.headerWidgets)assert.equal(layout.headerMode({},widget),'full');
+ assert.equal(layout.headerMode(config,'Clock'),'hidden');
+ assert.equal(layout.headerMode(config,'Weather'),'hidden');
+ assert.equal(layout.headerMode(config,'7-Day Forecast'),'title');
+ assert.equal(layout.headerMode(config,'Plex Now Playing'),'hidden');
+ assert.equal(layout.headerMode(config,'facts'),'icon');
+ assert.equal(layout.headerMode(config,'news'),'hidden');
+ assert.equal(layout.headerMode(config,'stocks'),'title');
+ assert.equal(layout.headerMode(config,'Calendar'),'full');
+ assert.equal(layout.headerMode({...config,cardHeaderMode:'icon'},'Clock'),'icon');
+ assert.equal(layout.headerMode({...config,cardHeaderMode:'hidden'},'Photos'),'hidden');
+ assert.equal(layout.headerMode({...config,cardHeaderMode:'full'},'Clock'),'full');
+ assert.equal(layout.headerMode({cardHeaderMode:'custom',widgetHeaders:{Clock:'bad'}},'Clock'),'full');
+ assert.equal(layout.headerMode({cardHeaderMode:'bad'},'Clock'),'full');
+ assert.equal(JSON.stringify(config),original);
+});

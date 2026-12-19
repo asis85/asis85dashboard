@@ -487,6 +487,7 @@ function renderProfileStudio(){
  $('profileTheme').value=profileDraft.settings.appearanceTheme||(scoped&&!profileDraft.settings.dashboardBackgroundColor&&!profileDraft.settings.dashboardTextColor&&profileDraft.scopeSource!=='profile'?'system':'custom');
  $('profileOpacity').value=profileDraft.settings.cardOpacity??10;
  $('profileOpacityValue').textContent=$('profileOpacity').value+'%';
+ renderProfileHeaderSettings();
  $('profileAppearanceSlot').value=String(profileSelectedSlot);
  renderCardAppearance();
  $('profileDelete').disabled=!activeProfileId||scoped;
@@ -797,6 +798,30 @@ $('profileWeatherRotation').onchange=e=>{
  profileDraft.settings.weatherRotateInterval=e.target.value;
  markProfileChanged();
 };
+const headerModeOptions=[['full','Title & icon'],['title','Title only'],['icon','Icon only'],['hidden','Hidden']];
+function renderProfileHeaderSettings(){
+ const settings=profileDraft.settings,mode=settings.cardHeaderMode;
+ $('profileCardHeaderMode').value=['full','hidden','icon','custom'].includes(mode)?mode:'full';
+ $('profileWidgetHeaderOptions').hidden=mode!=='custom';
+ $('profileWidgetHeaders').innerHTML=DashboardLayout.headerWidgets.map(widget=>
+  '<label><span>'+esc(widget)+'</span><select data-widget-header="'+esc(widget)+'" aria-label="'+esc(widget+' header')+'">'+headerModeOptions.map(([value,label])=>'<option value="'+value+'" '+(DashboardLayout.headerMode({...settings,cardHeaderMode:'custom'},widget)===value?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>').join('');
+}
+$('profileCardHeaderMode').onchange=e=>{if(!profileDraft)return;profileDraft.settings.cardHeaderMode=e.target.value;renderProfileHeaderSettings();markProfileChanged()};
+$('profileWidgetHeaders').onchange=e=>{
+ const widget=e.target.dataset.widgetHeader,mode=e.target.value;if(!profileDraft||!DashboardLayout.headerWidgets.includes(widget)||!DashboardLayout.headerModes.includes(mode))return;
+ profileDraft.settings.widgetHeaders={...profileDraft.settings.widgetHeaders,[widget]:mode};markProfileChanged()
+};
+$('profileMinimalHeaders').onclick=()=>{if(!profileDraft)return;profileDraft.settings.cardHeaderMode='custom';profileDraft.settings.widgetHeaders={'Clock':'hidden',"Today's Weather":'hidden','Photos':'hidden','Now Playing':'hidden','Stocks':'title','Random facts':'title'};renderProfileHeaderSettings();markProfileChanged()};
+$('profileResetHeaders').onclick=()=>{if(!profileDraft)return;profileDraft.settings.widgetHeaders={};renderProfileHeaderSettings();markProfileChanged()};
+function profileHeaderLabel(widget,sample,settings){
+ const mode=DashboardLayout.headerWidgets.includes(widget)?DashboardLayout.headerMode(settings,widget):'full';
+ return '<span class="profile-card-label"'+(mode==='hidden'?' hidden':'')+(mode==='icon'?' aria-label="'+esc(widget)+'"':'')+(mode==='full'&&settings.cardHeaderMode==='custom'?' data-header-icon="'+esc(sample[0])+'"':'')+'>'+esc(mode==='icon'?sample[0]:widget||'')+'</span>';
+}
+function profileBottomHeader(settings){
+ const face=DashboardLayout.bottomWidgets(settings)[0],mode=DashboardLayout.headerMode(settings,face);
+ const icon=({facts:'✧',stocks:'↑',news:'▤'})[face];
+ return {mode,label:mode==='icon'?icon:mode==='full'&&settings.cardHeaderMode==='custom'?icon+' '+bottomLabel(settings):bottomLabel(settings)};
+}
 function renderProfileScreen(screen,grid,interactive=false){
  const settings=profileDraft.settings;
  const brand=screen.querySelector('.profile-screen-header strong');
@@ -812,7 +837,7 @@ function renderProfileScreen(screen,grid,interactive=false){
  screen.querySelector('.profile-preview-date').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
  const strip=settings.bottomStripEnabled!==false;
  grid.classList.toggle('has-bottom-strip',strip);
- const slots=activeProfileSlots(settings),selected=DashboardLayout.choose(settings,[0,0,0,0]);
+ const slots=activeProfileSlots(settings),selected=DashboardLayout.choose(settings,[0,0,0,0]),bottomHeader=profileBottomHeader(settings);
  grid.innerHTML=slots.map((slot,i)=>{
    const widget=selected[i],sample=profileSample(widget||'Empty card');
    if(widget==='News')sample[2]=(settings.newsCategories||['top']).map(c=>newsCategories[c]).filter(Boolean).join(' · ');
@@ -820,9 +845,9 @@ function renderProfileScreen(screen,grid,interactive=false){
    const tag=interactive?'button':'div';
    const detail=slot.widgets.length>1?'Rotates: '+slot.widgets.join(' · '):widget?sample[2]:'Choose a widget';
    return '<'+tag+' class="profile-tv-slot'+(interactive&&i===profileSelectedSlot?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="'+i+'" aria-label="Edit '+profilePositions[i]+'"':'')+'>'+
-    '<span class="profile-card-label">'+esc(widget||profilePositions[i])+'</span><strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
+    profileHeaderLabel(widget||profilePositions[i],sample,settings)+'<strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
     '<span class="profile-card-detail">'+esc(detail)+'</span></'+tag+'>';
-  }).join('')+(strip?'<'+(interactive?'button':'div')+' class="profile-sample-bottom'+(interactive&&profileSelectedSlot===4?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="4" aria-label="Edit full-width bottom card"':'')+'><strong>'+esc(bottomLabel(settings))+'</strong><span>'+esc(DashboardLayout.bottomWidgets(settings).includes('news')?'News · '+(settings.newsCategories||['top']).map(c=>newsCategories[c]).filter(Boolean).join(', '):settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></'+(interactive?'button':'div')+'>':'');
+  }).join('')+(strip?'<'+(interactive?'button':'div')+' data-header-mode="'+bottomHeader.mode+'" class="profile-sample-bottom'+(interactive&&profileSelectedSlot===4?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="4" aria-label="Edit full-width bottom card"':'')+'><strong'+(bottomHeader.mode==='hidden'?' hidden':'')+'>'+esc(bottomHeader.label)+'</strong><span>'+esc(DashboardLayout.bottomWidgets(settings).includes('news')?'News · '+(settings.newsCategories||['top']).map(c=>newsCategories[c]).filter(Boolean).join(', '):settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></'+(interactive?'button':'div')+'>':'');
  Array.from(grid.children).forEach((el,i)=>cardStyle(el,settings.cardAppearance?.[String(i)]||{},settings.cardOpacity??10,profileDraft.appearance.textColor,theme?.[2]||'#38bdf8'));
  grid.style.gridTemplateRows=strip?'repeat(2,minmax(0,1fr)) minmax(0,'+(2*settings.bottomStripHeight/(100-settings.bottomStripHeight))+'fr)':'repeat(2,minmax(0,1fr))';
 }
