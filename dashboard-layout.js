@@ -3,6 +3,7 @@
 (function(root){
  'use strict';
  var names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+ var familyWidgets=['Household Messages','Package Tracking'];
  var primary=['Clock','Weather','Calendar','Photos'];
  var positions=['Top left','Top right','Bottom left','Bottom right'];
  function unique(items){return items.filter(function(n,i){return names.indexOf(n)!==-1&&items.indexOf(n)===i})}
@@ -32,7 +33,7 @@
  function browserSlots(config){
   var saved=config&&config.tvBrowserSlots;
   if(!Array.isArray(saved)||saved.length!==4||!saved.every(function(s){return s&&Array.isArray(s.widgets)}))return slots(config);
-  var browserNames=names.concat(["Today's Weather","7-Day Forecast","News"]);
+  var browserNames=names.concat(["Today's Weather","7-Day Forecast","News"],familyWidgets);
   return saved.map(function(s,i){
    var seconds=Number(s.seconds);
    return {id:i,widgets:s.widgets.filter(function(n,j){return browserNames.indexOf(n)!==-1&&s.widgets.indexOf(n)===j}),
@@ -42,15 +43,43 @@
  function choose(config,slide,excluded){
   var used=[];
   return browserSlots(config).map(function(slot,i){
-   var items=slot.widgets.filter(function(w){return !excluded||excluded.indexOf(w)===-1});
+   var items=slot.widgets;
    if(!items.length)return null;
    var start=((slide&&slide[i])||0)%items.length;
    for(var k=0;k<items.length;k++){
     var selected=items[(start+k)%items.length];
-    if(used.indexOf(selected)===-1){used.push(selected);return selected}
+    if((!excluded||excluded.indexOf(selected)===-1)&&used.indexOf(selected)===-1){used.push(selected);return selected}
    }
    return null;
   });
+ }
+ // Use original slot indices, not indices in a shortened list. This avoids
+ // repeating the same face when an empty conditional widget is between two others.
+ function nextEligibleIndex(items,current,excluded){
+  if(!items.length)return 0;
+  for(var n=1;n<=items.length;n++){
+   var i=(current+n)%items.length;
+   if(!excluded||excluded.indexOf(items[i])===-1)return i;
+  }
+  return current;
+ }
+ function localDay(date){
+  return date.getFullYear()+'-'+('0'+(date.getMonth()+1)).slice(-2)+'-'+('0'+date.getDate()).slice(-2);
+ }
+ function activeFamilyMessages(messages,now){
+  var day=localDay(now),stamp=now.getTime();
+  return (Array.isArray(messages)?messages:[]).filter(function(e){
+   if(!e||(!e.title&&!e.description))return false;
+   if(e.allDay){
+    var start=e.day||String(e.date||'').slice(0,10),end=e.endDay||String(e.end||'').slice(0,10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(start)&&start<=day&&(end>start?day<end:day===start);
+   }
+   var a=Date.parse(e.date),b=Date.parse(e.end);
+   return isFinite(a)&&isFinite(b)&&a<=stamp&&stamp<b;
+  });
+ }
+ function familySkip(config,widget){
+  return (widget===familyWidgets[0]?config.familyMessagesSkipEmpty:config.packageTrackingSkipEmpty)!==false;
  }
  function bottomMode(config){return ['stocks','facts','both'].indexOf(config&&config.bottomStripMode)!==-1?config.bottomStripMode:'stocks'}
  function bottomWidgets(config){
@@ -69,7 +98,7 @@
  // A header policy belongs to the widget, not its position, so rotation
  // and the fifth-card faces can each show the right heading. Old configs
  // (including native clients) keep precisely the previous default.
- var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services'];
+ var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services'].concat(familyWidgets);
  var headerModes=['full','title','icon','hidden'];
  function headerMode(config,widget){
   config=config||{};
@@ -89,7 +118,7 @@
   var pages=Math.ceil(quotes.length/pageSize),start=(cursor%pages)*pageSize;
   return quotes.slice(start,start+pageSize);
  }
- var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
+ var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

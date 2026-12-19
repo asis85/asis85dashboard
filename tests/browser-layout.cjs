@@ -14,6 +14,7 @@ const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*6
 const config={zip:'98503',place:{name:'Lacey, Washington',lat:47.03,lon:-122.82},dashboardTitle:'Smouse Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
 let savedSettings,previewSettings,plexPlayback=null,pairedNight=false;
+let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
 async function fixtures(page,role='admin',withWeather=false){
  const errors=[];page.on('pageerror',err=>errors.push(String(err)));
@@ -36,6 +37,7 @@ async function fixtures(page,role='admin',withWeather=false){
    }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000}],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
+   else if(p.endsWith('/family-calendar'))body=familyFixture;
    else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
@@ -492,5 +494,45 @@ function landscape(bounds){
   assert.equal(await news.locator('#browserBottomStrip .news-ticker').count(),0);
   assert.deepEqual(newsErrors,[]);await news.close();
   console.log('News: profile widget, safe headline rendering, fifth-card rotation, source labels, reduced motion and mobile sizing passed.');
+
+  // Paired, account-scoped family feed: no data, active/expired/scheduled notes,
+  // bare tracking numbers, independent skip flags, and preserved rotation order.
+  savedSettings={...config,tvBrowserSlots:[
+   {id:0,widgets:['Clock','Household Messages','News','Package Tracking','Calendar'],seconds:30},
+   {id:1,widgets:['Weather'],seconds:0},{id:2,widgets:[],seconds:0},{id:3,widgets:['Photos'],seconds:0}
+  ]};
+  const family=await browser.newPage({viewport:{width:1920,height:1080}});
+  const familyErrors=await fixtures(family,'display');await family.clock.install({time:testTime});await family.goto(base);
+  await family.waitForFunction(()=>familyFeedData!==null);
+  const face=family.locator('#grid [data-tv-slot="0"]');
+  await family.evaluate(()=>{browserTVSlide[0]=0;browserTVLast[0]=1;rotateBrowserTV()});
+  assert.equal(await face.getAttribute('data-widget'),'News');
+  await family.evaluate(()=>{browserTVLast[0]=1;rotateBrowserTV()});
+  assert.equal(await face.getAttribute('data-widget'),'Calendar');
+  familyFixture={messages:[
+   {title:'Feed Bandit <example>',description:'One cup of food',date:new Date(+testTime-60000).toISOString(),end:new Date(+testTime+60000).toISOString()},
+   {title:'Later',description:'Not yet',date:new Date(+testTime+120000).toISOString(),end:new Date(+testTime+180000).toISOString()}
+  ],trackingCandidates:[{trackingNumber:'1Z999AA10123456784',carrierHint:'UPS'}],stale:false,errors:{}};
+  await family.evaluate(async()=>{familyLastFetch=0;await refreshFamily();browserTVSlide[0]=1;render()});
+  await face.getByText('Feed Bandit <example>',{exact:true}).waitFor();
+  assert.equal(await face.locator('example').count(),0);
+  assert.doesNotMatch(await face.innerText(),/Not yet/);
+  await family.evaluate(()=>{browserTVSlide[0]=3;render()});
+  await face.getByText('1Z999AA10123456784',{exact:true}).waitFor();
+  assert.match(await face.innerText(),/live status unavailable/);
+  landscape(await layoutBounds(family));
+  await family.evaluate(()=>{browserTVSlide[0]=1;render()});
+  // Advance exactly across the end time without a new server response.
+  await family.clock.setSystemTime(new Date(+testTime+60001));
+  await family.evaluate(()=>{tickFamily()});
+  assert.notEqual(await face.getAttribute('data-widget'),'Household Messages');
+  familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
+  await family.evaluate(async()=>{familyLastFetch=0;await refreshFamily();s.familyMessagesSkipEmpty=false;s.packageTrackingSkipEmpty=true;browserTVSlide[0]=1;render()});
+  await face.getByText('No active household messages',{exact:true}).waitFor();
+  await family.evaluate(()=>{s.packageTrackingSkipEmpty=false;browserTVSlide[0]=3;render()});
+  await face.getByText('No packages to track',{exact:true}).waitFor();
+  await family.setViewportSize({width:390,height:844});assert.ok((await layoutBounds(family)).page[0]<=390);
+  assert.deepEqual(familyErrors,[]);await family.close();
+  console.log('Family widgets: paired feed, skip-empty rotation, scheduled expiration, tracking-only presentation, independent toggles and mobile sizing passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

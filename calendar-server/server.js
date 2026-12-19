@@ -1348,7 +1348,7 @@ app.get('/public/sports/relay',(req,res)=>{
 // returned to dashboard display clients.
 const dashboardConfigKeys=new Set([
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
- 'newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
+ 'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1400,6 +1400,7 @@ function sanitizeDashboardConfig(input){
  for(const [key,value] of Object.entries(input)){
   if(!dashboardConfigKeys.has(key))continue;
   validateNewsSetting(key,value);
+  if(['familyMessagesSkipEmpty','packageTrackingSkipEmpty'].includes(key)&&typeof value!=='boolean')throw Error('Invalid family widget skip setting');
   if(JSON.stringify(value)?.length>120000)throw Error('Dashboard value is too large');
   if(key==='widgets'||key==='hidden'){
    if(!Array.isArray(value)||value.length>50||value.some(v=>typeof v!=='string'||v.length>75))throw Error('Invalid widget settings');
@@ -1434,7 +1435,7 @@ function sanitizeDashboardConfig(input){
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardHeaderMode'&&!['full','hidden','icon','custom'].includes(value))throw Error('Invalid card header mode');
   if(key==='widgetHeaders'){
-   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services'];
+   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services','Household Messages','Package Tracking'];
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([widget,mode])=>!widgets.includes(widget)||!['full','title','icon','hidden'].includes(mode)))throw Error('Invalid widget header settings');
   }
   if(key==='cardAppearance'){
@@ -1455,7 +1456,7 @@ function sanitizeDashboardConfig(input){
   if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
   if(key==='tvSlots'||key==='tvBrowserSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
-   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News')}
+   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News');allowed.add('Household Messages');allowed.add('Package Tracking')}
    if(!Array.isArray(value)||value.length!==4||
       value.some((slot,i)=>!slot||typeof slot!=='object'||Array.isArray(slot)||
        slot.id!==i||!Array.isArray(slot.widgets)||slot.widgets.length>allowed.size||

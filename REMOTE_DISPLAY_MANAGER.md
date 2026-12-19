@@ -276,10 +276,18 @@ paired displays, separately from the existing appointment API. It includes:
   The family query covers 60 days in the past and 60 days ahead and caps the
   feed at 1,000 events; upstream provider response limits also apply.
 
-This phase does **not** add dedicated dashboard cards or live package status,
-flight tracking, or SMS/email intake. The calendar application still requires
+Version 4.6 laid the groundwork for the dedicated cards added in v4.6.1; live package status, flight tracking and SMS/email intake are not included. The calendar application still requires
 a date for saving an event; it is only a discovery window for tracking
 candidates, not the delivery date. Live updates and a persistent shipment
-registry require a future carrier integration. A later message widget will
-render entries only between their start/end boundaries (all-day boundaries
-use calendar dates). Normal appointments never use family event text.
+registry require a future carrier integration. The message widget renders entries only between their start/end boundaries (all-day boundaries use the display’s local calendar dates). Normal appointments never use family event text.
+
+### v4.6.1 — Household Messages and Package Tracking
+
+1. Connect a calendar under Connected Services → Calendars and select Smart Family Calendar as its purpose.
+2. In Dashboard Profiles → Layout, select either new widget for any of the four regular card positions. Existing stocks/facts/news fifth-card options stay unchanged. Keep another widget in the same rotation if you want the space to remain useful when the family feed is empty.
+3. In Widgets → Household Messages / Package Tracking, enable or disable the individual **Skip when empty** options (both on by default). When disabled, empty cards show a short status instead. A slot with only skipped widgets remains allocated, without showing a setup prompt.
+4. Save the profile. Assigned displays receive the per-profile settings; legacy profiles are unchanged unless explicitly edited. Build 25 or later is needed on Apple TV and iPad.
+
+Messages are filtered by the display's current time, including start-inclusive/end-exclusive timed events and local-date all-day windows. Multiple active notes or tracking candidates rotate every 12 seconds. The private family feed is polled about once a minute when used (the API caches provider refreshes for two minutes). Disabled/empty widgets are excluded from the rotation; the account's standard calendar feed remains separate. Family cards use the normal header and card appearance settings.
+
+Package Tracking displays recognized tracking numbers, optional carrier hints, and a notice that live status is unavailable. It does not guess the shipment carrier, delivery date or delivery state. Tracking candidates are gathered regardless of event time within the existing family-calendar query window; remove the source event to remove a package. Carrier API integration and automatic delivered-package expiry are future work. No family message or tracking data is saved in browser local storage or native preferences.

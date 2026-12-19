@@ -68,3 +68,38 @@ test('card header modes default to the existing layout and follow widget identit
  assert.equal(layout.headerMode({cardHeaderMode:'bad'},'Clock'),'full');
  assert.equal(JSON.stringify(config),original);
 });
+
+test('family widgets are opt-in and skip empty slots without disturbing the original rotation order',()=>{
+ const family='Household Messages',packages='Package Tracking';
+ assert.ok(!layout.names.includes(family)); // no surprise on legacy dashboards
+ const config={tvBrowserSlots:[{id:0,widgets:['Clock',family,'News',packages,'Calendar'],seconds:30},
+ {id:1,widgets:['Weather'],seconds:0},{id:2,widgets:[family],seconds:30},{id:3,widgets:['Photos'],seconds:0}]};
+ const excluded=[family,packages];
+ assert.deepEqual(layout.choose(config,[0,0,0,0],excluded),['Clock','Weather',null,'Photos']);
+ const items=config.tvBrowserSlots[0].widgets;
+ const next=layout.nextEligibleIndex(items,0,excluded);
+ assert.equal(next,2);
+ assert.equal(layout.choose(config,[next,0,0,0],excluded)[0],'News');
+ assert.equal(layout.nextEligibleIndex(items,next,excluded),4);
+ assert.equal(layout.nextEligibleIndex(items,4,excluded),0);
+ assert.equal(layout.choose(config,[1,0,0,0],[])[0],family);
+ assert.equal(layout.familySkip(config,family),true);
+ assert.equal(layout.familySkip({...config,familyMessagesSkipEmpty:false},family),false);
+ assert.equal(layout.familySkip({...config,packageTrackingSkipEmpty:false},packages),false);
+ assert.equal(layout.headerMode({cardHeaderMode:'custom',widgetHeaders:{[family]:'hidden',[packages]:'icon'}},family),'hidden');
+});
+test('family messages appear only during event windows, with exclusive end dates for all-day notes',()=>{
+ const now=new Date(2026,11,18,12,0,0);
+ const note=(title,date,end,extra={})=>({title,date,end,...extra});
+ const entries=[
+ note('active',new Date(+now-1000).toISOString(),new Date(+now+1000).toISOString()),
+ note('starts now',now.toISOString(),new Date(+now+1000).toISOString()),
+ note('ends now',new Date(+now-1000).toISOString(),now.toISOString()),
+ note('upcoming',new Date(+now+1000).toISOString(),new Date(+now+2000).toISOString()),
+ note('today','2026-12-18','2026-12-19',{allDay:true,day:'2026-12-18',endDay:'2026-12-19'}),
+ note('multi-day','2026-12-16','2026-12-19',{allDay:true,day:'2026-12-16',endDay:'2026-12-19'}),
+ note('yesterday','2026-12-17','2026-12-18',{allDay:true,day:'2026-12-17',endDay:'2026-12-18'}),
+ note('invalid','junk','junk')
+ ];
+ assert.deepEqual(layout.activeFamilyMessages(entries,now).map(e=>e.title),['active','starts now','today','multi-day']);
+});

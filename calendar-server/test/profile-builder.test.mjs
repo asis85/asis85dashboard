@@ -119,6 +119,14 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   $('profileTVSlots').querySelector('[data-tv-widget="News"]').click();
   $('profileTVSlots').querySelector('[data-tv-widget="Photos"]').click();
   assert.match($('profileScreenGrid').querySelector('[data-preview-slot="3"]').textContent,/News/);
+  $('profileTVSlots').querySelector('[data-tv-widget="Household Messages"]').click();
+  $('profileTVSlots').querySelector('[data-tv-widget="Package Tracking"]').click();
+  $('profileTabs').querySelector('[data-profile-tab="widgets"]').click();
+  $('profileWidgetGrid').querySelector('[data-widget-choice="family"]').click();
+  assert.equal($('profileFamilySkip').checked,true);
+  $('profileFamilySkip').click();
+  $('profileScreenGrid').querySelector('[data-preview-slot="3"]').click();
+
   $('profileScreenGrid').querySelector('[data-preview-slot="4"]').click();
   change($('profileBottomStripMode'),'both');
   assert.match($('profileTVSlots').querySelector('[data-select-slot="4"]').textContent,/Stocks \+ facts/);
@@ -167,7 +175,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.deepEqual(saved[0].settings.newsCategories,['top','local','technology','travel']);
   assert.equal(saved[0].settings.newsLocation,'Lacey, WA');assert.equal(saved[0].settings.newsStyle,'ticker');
   assert.equal(saved[0].settings.newsRefreshMinutes,5);assert.equal(saved[0].settings.newsRotateSeconds,30);assert.equal(saved[0].settings.newsShowSource,false);
-  assert.deepEqual(saved[0].settings.tvBrowserSlots[3].widgets,['News']);assert.deepEqual(saved[0].settings.tvSlots[3].widgets,['Photos']);
+  assert.deepEqual(saved[0].settings.tvBrowserSlots[3].widgets,['News','Household Messages','Package Tracking']);assert.equal(saved[0].settings.familyMessagesSkipEmpty,false);assert.equal(saved[0].settings.packageTrackingSkipEmpty,true);assert.deepEqual(saved[0].settings.tvSlots[3].widgets,['Photos']);
 
   assert.equal(saved[0].settings.bottomStripEnabled,true);
   assert.equal(saved[0].settings.bottomStripHeight,18);

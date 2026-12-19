@@ -407,6 +407,8 @@ function cloneProfileConfig(source){
  initial.stockTickerMovement=initial.stockTickerMovement==='rotate'?'rotate':'scroll';
  initial.stockTickerSpeed=['slow','medium','fast'].includes(initial.stockTickerSpeed)?initial.stockTickerSpeed:'medium';
  for(const key of ['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'])initial[key]=initial[key]!==false;
+ initial.familyMessagesSkipEmpty=initial.familyMessagesSkipEmpty!==false;
+ initial.packageTrackingSkipEmpty=initial.packageTrackingSkipEmpty!==false;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
  for(const key of ['clockInfoLeft','clockInfoRight'])initial[key]=clockInfoOptions.some(([v])=>v===initial[key])?initial[key]:'none';
  for(const [key,choices,fallback] of [['eventReminderLead',reminderLeadOptions,'30'],['eventReminderSeconds',reminderDurationOptions,'15'],['eventReminderStyle',reminderStyleOptions,'full']])initial[key]=choices.some(([v])=>v===initial[key])?initial[key]:fallback;
@@ -436,7 +438,7 @@ function activeProfileSlots(settings){return settings.tvBrowserSlots||splitLegac
 function storeProfileSlots(settings,slots){
  settings.tvBrowserSlots=slots;
  const previous=DashboardLayout.slots(settings);
- settings.tvSlots=slots.map((slot,i)=>{const widgets=[...new Set(slot.widgets.filter(w=>w!=='News').map(w=>weatherChoices.includes(w)?'Weather':w))];return {...slot,widgets:widgets.length||!slot.widgets.includes('News')?widgets:previous[i].widgets}});
+ settings.tvSlots=slots.map((slot,i)=>{const widgets=[...new Set(slot.widgets.filter(w=>w!=='News'&&!DashboardLayout.familyWidgets.includes(w)).map(w=>weatherChoices.includes(w)?'Weather':w))];return {...slot,widgets:widgets.length||!slot.widgets.some(w=>w==='News'||DashboardLayout.familyWidgets.includes(w))?widgets:previous[i].widgets}});
 }
 function defaultTVSlots(){
  return [
@@ -473,6 +475,8 @@ function profileSample(widget){
   'Now Playing':['♫','Now Playing','Apple TV'],
   'Sports':['🏈','SEA 24 – NYG 10','Q3 · Live'],
   'News':['▤','Latest headlines','Selected news categories'],
+  'Household Messages':['▤','Family reminder','Active calendar messages'],
+  'Package Tracking':['📦','Tracked packages','Tracking numbers from family calendar'],
   'Stocks':['↗','AAPL · NCLH','Market overview'],
   'MyVoyageBoard':['⚓','Next Voyage','Cruise countdown'],
   'Home Energy':['⚡','Home Energy','Solar & battery'],
@@ -613,7 +617,8 @@ const widgetDefinitions=[
  ['calendar','▤','Calendar',['Calendar']],['clock','◷','Clock',['Clock']],
  ['voyage','⚓','MyVoyageBoard',['MyVoyageBoard']],['birthdays','🎂','Birthdays & Holidays',['Birthdays & Holidays']],
  ['facts','✧','Random facts',['facts']],['playing','♫','Now Playing',['Now Playing']],
- ['energy','⚡','Home Energy',['Home Energy']],['links','▣','Services widget',['Services']]
+ ['energy','⚡','Home Energy',['Home Energy']],['links','▣','Services widget',['Services']],
+ ['family','▤','Household Messages',['Household Messages']],['packages','📦','Package Tracking',['Package Tracking']]
 ];
 let activeWidget='';
 const widgetFields=[
@@ -624,7 +629,7 @@ const widgetFields=[
  ['profileHolidays','showUSHolidays',true],['profileBirthdays','showBirthdayEvents',true],
  ['profileVoyageName','voyageName',''],['profileVoyageDate','voyageDate',''],['profileVoyageShip','voyageShip',''],['profileVoyagePort','voyagePort',''],
  ['profileEnergyCapacity','energyCapacity','5'],['profileEnergyPercent','energyPercent',''],['profileEnergyLoad','energyLoad',''],['profileEnergySolar','energySolar',''],
- ['profileServiceLinks','services','']
+ ['profileServiceLinks','services',''],['profileFamilySkip','familyMessagesSkipEmpty',true],['profilePackageSkip','packageTrackingSkipEmpty',true]
 ];
 function renderWidgetFields(){
  const settings=profileDraft.settings;
@@ -807,9 +812,9 @@ function slotEditorHTML(slots,index=0,settings=null){
  if(index===4)return map;
  return map+'<div class="profile-slot-editor" data-profile-slot="'+index+'">'+
  '<h3>'+profilePositions[index]+'</h3>'+
- '<div class="profile-slot-picks">'+[names[0],...weatherChoices,...names.slice(2),'News'].map(n=>
+ '<div class="profile-slot-picks">'+[names[0],...weatherChoices,...names.slice(2),'News',...DashboardLayout.familyWidgets].map(n=>
  '<label><input type="checkbox" data-tv-widget="'+esc(n)+'" '+(slot.widgets.includes(n)?'checked':'')+'>'+esc(n)+'</label>').join('')+
- '</div>'+(slot.widgets.includes('News')?'<p class="subtle">News requires native app build 21 or later. Configure categories under Widgets → News.</p>':'')+'<p class="profile-slot-order">'+esc(slot.widgets.length?slot.widgets.join(' → '):'No widgets selected')+'</p>'+
+ '</div>'+(slot.widgets.includes('News')?'<p class="subtle">News requires native app build 21 or later. Configure categories under Widgets → News.</p>':'')+(slot.widgets.some(w=>DashboardLayout.familyWidgets.includes(w))?'<p class="subtle">Family widgets require the updated native app (build 25 or later). Configure empty behavior under Widgets.</p>':'')+'<p class="profile-slot-order">'+esc(slot.widgets.length?slot.widgets.join(' → '):'No widgets selected')+'</p>'+
  '<label>Rotate every</label><select data-tv-rotate aria-label="Rotation interval for '+profilePositions[index]+'">'+rotationOptions(slot.seconds,true)+'</select></div>';
 }
 function renderTVSlots(){

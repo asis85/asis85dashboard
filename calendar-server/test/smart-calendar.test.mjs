@@ -135,6 +135,19 @@ test('Google/Microsoft connect, explicit purpose, iCloud recurrence, cache race,
   assert.deepEqual((await req('/events',{cookie:guest})).data.events,[]);
   await req('/family-calendar',{headers:device,status:401});
   await req('/dashboard-sync/family-calendar',{status:401});
+  const familySettings={name:'Existing dashboard',tvBrowserSlots:[
+   {id:0,widgets:['Clock','Household Messages','Package Tracking'],seconds:30},
+   {id:1,widgets:['Weather'],seconds:0},{id:2,widgets:['Calendar'],seconds:0},{id:3,widgets:['Photos'],seconds:0}
+  ],familyMessagesSkipEmpty:false,packageTrackingSkipEmpty:true,cardHeaderMode:'custom',widgetHeaders:{'Household Messages':'hidden','Package Tracking':'icon'}};
+  await req('/dashboard-sync/settings',{method:'PUT',cookie:admin,body:{revision:1,settings:{...familySettings,packageTrackingSkipEmpty:'false'}},status:400});
+  const updated=(await req('/dashboard-sync/settings',{method:'PUT',cookie:admin,body:{revision:1,settings:familySettings}})).data;
+  assert.equal(updated.settings.familyMessagesSkipEmpty,false);
+  assert.equal(updated.settings.packageTrackingSkipEmpty,true);
+  const effective=(await req('/dashboard-sync/settings',{headers:device})).data.settings;
+  assert.deepEqual(effective.tvBrowserSlots,familySettings.tvBrowserSlots);
+  assert.deepEqual(effective.widgetHeaders,familySettings.widgetHeaders);
+  assert.equal(effective.familyMessagesSkipEmpty,false);
+
   // Older selection calls cannot silently reclassify a family calendar.
   await select('google',{selected:['work']});await select('google',{selected:['work','family']});
   assert.deepEqual((await req('/calendars',{cookie:admin})).data.google.familyCalendarIds,['family']);
@@ -155,7 +168,8 @@ test('Google/Microsoft connect, explicit purpose, iCloud recurrence, cache race,
   admin=(await req('/login',{method:'POST',body:{username:'asis85',password}})).cookie;
   assert.deepEqual((await req('/calendars',{cookie:admin})).data.google.familyCalendarIds,['family']);
   assert.deepEqual((await req('/dashboard-sync/calendar',{headers:device})).data.events.map(e=>e.title),['Work meeting']);
-  assert.equal((await req('/dashboard-sync/settings',{headers:device})).data.settings.name,'Existing dashboard');
+  const persisted=(await req('/dashboard-sync/settings',{headers:device})).data.settings;
+  assert.equal(persisted.name,'Existing dashboard');assert.equal(persisted.familyMessagesSkipEmpty,false);assert.equal(persisted.packageTrackingSkipEmpty,true);assert.deepEqual(persisted.tvBrowserSlots,familySettings.tvBrowserSlots);
   await req('/disconnect/google',{method:'POST',cookie:admin,body:{}});
   assert.deepEqual((await req('/events',{cookie:admin})).data.events,[]);
   assert.deepEqual((await req('/family-calendar',{cookie:admin})).data.trackingCandidates,[]);
