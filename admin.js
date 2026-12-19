@@ -14,7 +14,7 @@ const profilePositions=DashboardLayout.positions,defaultProfileId='__default__';
 const deviceProfileId=id=>typeof id==='string'&&id.startsWith('device:');
 let profileTab='layout',profileSelectSequence=0;
 let draftPreviewSequence=0,previewReturnFocus=null;
-let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,calendarBusy=false,calendarError='';
+let calendarState=null,calendarLists={},calendarApps={},calendarEventsStatus=null,familyCalendarStatus=null,calendarBusy=false,calendarError='';
 function message(value){$('message').textContent=value||''}
 async function api(route,options={}){
  const response=await fetch('/api/calendar'+route,{method:options.method||'GET',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json',...(account?{'X-Digitaloxide-Account':account.id}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
@@ -48,8 +48,12 @@ async function boot(){
   if(!status.authenticated){account=null;loginView(true);setAuthMode(status.needsSetup?'setup':'login');message('Sign in to manage your dashboards.');return}
   showAccount(status.user);
   loginView(false);await Promise.all([loadDevices(),loadSettings()]);await loadProfiles();
-  if(!location.hash&&new URLSearchParams(location.search).get('calendar')==='connected')navigate('services','calendars',false);
-  else routeFromHash();
+  const calendarReturn=new URLSearchParams(location.search).get('calendar');
+  if(['connected','cancelled','failed'].includes(calendarReturn)){
+   navigate('services','calendars',false);
+   message(calendarReturn==='connected'?'Calendar account connected. Choose how each calendar is used, then save.':calendarReturn==='cancelled'?'Calendar sign-in was cancelled. Existing connections are unchanged.':'Calendar sign-in could not complete. Try again or review the provider setup.');
+   history.replaceState(null,'',location.pathname+'#services/calendars');
+  }else routeFromHash();
 
  }catch(e){loginView(true);message('Server unavailable: '+e.message)}
 }
@@ -233,66 +237,89 @@ async function loadCalendarAdmin(force=false){
   if(!status.authenticated)throw Error('Administrator session expired. Sign in again.');
   const results=await Promise.allSettled([
    api('/calendars'),api('/provider-config'),
-   api('/events'+(force?'?refresh=1':''))
+   api('/events'+(force?'?refresh=1':'')),api('/family-calendar'+(force?'?refresh=1':''))
   ]);
   calendarState=status;
   if(results[0].status==='fulfilled')calendarLists=results[0].value||{};
   if(results[1].status==='fulfilled')calendarApps=results[1].value||{};
   if(results[2].status==='fulfilled')calendarEventsStatus=results[2].value||{};
-  const failed=results.map((item,i)=>item.status==='rejected'?['Connected accounts','OAuth configuration','Event refresh'][i]:null).filter(Boolean);
+  familyCalendarStatus=results[3].status==='fulfilled'?results[3].value:null;
+  const failed=results.map((item,i)=>item.status==='rejected'?['Connected accounts','OAuth configuration','Event refresh','Smart Family feed'][i]:null).filter(Boolean);
   if(failed.length)calendarError=failed.join(', ')+' temporarily unavailable; existing connections remain saved.';
  }catch(error){calendarError=error.message}
  finally{calendarBusy=false;if(activePage==='services'&&activeService==='calendars')renderEditor()}
+}
+function calendarOAuthSetup(provider,label,app,available){
+ if(account?.role!=='system-admin')return '';
+ const google=provider==='google';
+ return '<details class="calendar-details"'+(!available?' open':'')+'><summary>One-time administrator setup · '+esc(label)+'</summary>'+
+  '<ol class="calendar-steps"><li>Open <a href="'+(google?'https://console.cloud.google.com/apis/credentials':'https://entra.microsoft.com/')+'" target="_blank" rel="noopener noreferrer">'+(google?'Google Cloud Console':'Microsoft Entra admin center')+'</a> and '+(google?'enable Google Calendar API, configure OAuth consent, and create a Web application OAuth client.':'register a Web application that supports personal Microsoft accounts and organizational accounts.')+'</li>'+
+  '<li>Add this exact Web redirect URI:<br><code class="calendar-callback">'+esc(location.origin)+'/api/calendar/'+provider+'/callback</code></li>'+
+  '<li>Use read-only calendar permissions: '+(google?'calendar.events.readonly and calendar.calendarlist.readonly. For lasting public connections complete applicable Google OAuth publishing and verification.':'Microsoft Graph delegated Calendars.Read and offline_access. Some organizations require their IT administrator to approve access.')+'</li>'+
+  '<li>Save the application credentials below. Ordinary users only sign in to '+(google?'Google':'Microsoft')+'.</li></ol>'+
+  '<label>Application client ID</label><input data-calendar-client="'+provider+'" value="'+esc(app.id||'')+'" autocomplete="off">'+
+  '<label>Application client secret</label><input data-calendar-secret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(app.hasSecret?'Saved — leave blank to keep':'Required for setup')+'">'+
+  '<button type="button" data-calendar-action="configure" data-provider="'+provider+'">Save app configuration</button></details>';
 }
 function calendarProviderHTML(provider,label,subtitle){
  const info=calendarLists[provider],connected=Boolean(info),isOAuth=provider!=='icloud';
  const app=calendarApps[provider]||{},available=Boolean(calendarState?.available?.[provider]);
  let html='<div class="calendar-provider" data-calendar-provider="'+provider+'">'+
  '<div class="row"><div><strong>'+esc(label)+'</strong><p class="subtle">'+esc(subtitle)+'</p></div>'+
- '<span class="pill '+(connected?'online':'')+'">'+(connected?'● Connected':'○ Not connected')+'</span></div>';
+ '<span class="pill '+(connected?'online':'')+'">'+(connected?'● Connected':isOAuth&&!available?'Setup required':'○ Ready to connect')+'</span></div>';
+ const connectLink=()=>'<a class="buttonlike calendar-provider-link" href="'+(available?'/api/calendar/'+provider+'/start?returnTo=admin':'#')+'" '+(!available?'data-calendar-unconfigured="'+provider+'" aria-disabled="true"':'')+'>'+
+  (connected?'Reconnect with ': 'Connect with ')+(provider==='google'?'Google':'Microsoft')+'</a>';
  if(connected){
   const selected=Array.isArray(info.selected)?info.selected:[];
+  const family=Array.isArray(info.familyCalendarIds)?info.familyCalendarIds:[];
   const calendars=Array.isArray(info.calendars)?info.calendars:[];
-  html+='<p class="subtle">'+calendars.length+' calendar'+(calendars.length===1?'':'s')+' discovered · '+selected.length+' selected for the dashboard</p>';
-  html+='<div class="calendar-choices">'+calendars.map(cal=>
-   '<label><input type="checkbox" data-calendar-choice="'+provider+'" data-calendar-id="'+esc(cal.id)+'" '+(selected.includes(cal.id)?'checked':'')+'><span>'+esc(cal.name||cal.id)+'</span></label>').join('')+'</div>';
+  const enabledFamily=selected.filter(id=>family.includes(id)).length;
+  html+='<p class="subtle">'+calendars.length+' discovered · '+(selected.length-enabledFamily)+' standard · '+enabledFamily+' Smart Family</p>'+
+   '<p class="subtle">Choose the purpose of each calendar. New calendars are not synced until you save a selection.</p>';
+  html+='<div class="calendar-choices">'+calendars.map(cal=>{
+   const value=selected.includes(cal.id)?(family.includes(cal.id)?'family':'standard'):'off';
+   return '<label><span>'+esc(cal.name||cal.id)+'</span><select data-calendar-choice="'+provider+'" data-calendar-id="'+esc(cal.id)+'" data-was-family="'+(family.includes(cal.id)?'1':'0')+'" aria-label="Calendar purpose: '+esc(cal.name||cal.id)+'">'+
+    [['off','Not used'],['standard','Standard calendar'],['family','Smart Family Calendar']].map(([key,text])=>'<option value="'+key+'" '+(value===key?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
+  }).join('')+'</div>';
   if(!calendars.length)html+='<p class="subtle">No calendars were returned by this account.</p>';
-  html+='<div class="actions"><button type="button" data-calendar-action="save" data-provider="'+provider+'">Save calendar selection</button>'+
-   '<button type="button" class="danger" data-calendar-action="disconnect" data-provider="'+provider+'">Disconnect</button></div>';
+  html+='<div class="actions"><button type="button" class="primary" data-calendar-action="save" data-provider="'+provider+'">Save calendar purposes</button>'+
+   '<button type="button" data-calendar-action="discover" data-provider="'+provider+'">Discover calendars</button>'+(isOAuth?connectLink():'')+'<button type="button" class="danger" data-calendar-action="disconnect" data-provider="'+provider+'">Disconnect</button></div>';
  }else if(provider==='icloud'){
-  html+='<p class="subtle">Use your Apple Account email and an <strong>app-specific password</strong> (not your regular Apple password). The credentials are stored encrypted on your server.</p>'+
+  html+='<p class="subtle">Use your Apple Account email and an <strong>app-specific password</strong> (not your regular Apple password). You will then choose which calendars to use.</p>'+
    '<label>Apple Account email</label><input data-icloud-email type="email" autocomplete="username" placeholder="you@icloud.com">'+
    '<label>App-specific password</label><input data-icloud-password type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx">'+
    '<div class="actions"><button type="button" data-calendar-action="connect" data-provider="icloud" class="primary">Connect iCloud</button></div>';
  }else if(isOAuth){
-  html+='<div class="actions"><a class="buttonlike calendar-provider-link" href="'+(available?'/api/calendar/'+provider+'/start?returnTo=admin':'#')+'" '+(!available?'data-calendar-unconfigured="'+provider+'"':'')+'>'+
-   (provider==='google'?'Connect Google Calendar':'Connect Microsoft Outlook')+'</a></div>';
-  if(!available)html+='<p class="subtle">A system administrator must configure this provider before connection.</p>';
-  if(account?.role==='system-admin')html+='<details class="calendar-details"><summary>Advanced setup · '+esc(label)+'</summary>'+
-   '<p class="subtle">Only an administrator needs to provide the OAuth client credentials. Previously saved secrets are never displayed.</p>'+
-   '<label>Application client ID</label><input data-calendar-client="'+provider+'" value="'+esc(app.id||'')+'" autocomplete="off">'+
-   '<label>Application client secret</label><input data-calendar-secret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(app.hasSecret?'Saved — leave blank to keep':'Required for setup')+'">'+
-   '<p class="subtle">Authorized callback: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</p>'+
-   '<button type="button" data-calendar-action="configure" data-provider="'+provider+'">Save app configuration</button></details>';
+  html+='<p class="subtle">Sign in with your '+(provider==='google'?'Google':'Microsoft')+' account, approve read-only calendar access, then choose how each calendar is used.</p><div class="actions">'+connectLink()+'</div>';
+  if(!available)html+='<p class="subtle">A system administrator must complete the one-time provider setup before you can connect.</p>';
  }
+ if(isOAuth)html+=calendarOAuthSetup(provider,label,app,available);
  return html+'</div>';
 }
 function calendarAdminHTML(){
- let count=0;
- if(calendarEventsStatus?.events)count=calendarEventsStatus.events.length;
+ const count=calendarEventsStatus?.events?.length||0;
  const errors=Object.keys(calendarEventsStatus?.errors||{});
- let html='<h3>Calendar Connect</h3><p class="subtle">Manage Apple iCloud, Google Calendar and Outlook connections centrally. These accounts are shared read-only with authorized displays; dashboard profiles do not change account credentials.</p>';
- html+='<div class="actions"><button type="button" data-calendar-action="refresh">Refresh calendars & events</button></div>';
+ const familyErrors=Object.keys(familyCalendarStatus?.errors||{});
+ const familyCount=Object.values(calendarLists).reduce((n,info)=>n+(info.selected||[]).filter(id=>(info.familyCalendarIds||[]).includes(id)).length,0);
+ let html='<h3>Calendar Connect</h3><p class="subtle">Connect Google Calendar, Microsoft Outlook or iCloud once. Read-only calendar access is shared with your authorized displays.</p>'+
+ '<div class="calendar-purpose-guide"><div><strong>Standard calendar</strong><p class="subtle">Appointments, next events, birthdays and calendar reminders.</p></div>'+
+ '<div><strong>Smart Family Calendar</strong><p class="subtle">Only feeds Smart Family widgets. Never included in appointments, next events, birthdays or regular calendar reminders.</p></div></div>';
+ html+='<div class="actions"><button type="button" data-calendar-action="refresh">Refresh calendars &amp; events</button></div>';
  html+='<div id="calendarStatusSummary"><span class="pill '+(calendarError?'':'online')+'">'+
- (calendarBusy?'Loading…':calendarError?'Unable to load calendar data':count+' upcoming event'+(count===1?'':'s')+' synced')+'</span>'+
+ (calendarBusy?'Loading…':calendarError?'Calendar status requires attention':count+' standard event'+(count===1?'':'s')+' synced')+'</span>'+
  (calendarEventsStatus?.refreshedAt?'<span class="subtle"> Updated '+esc(new Date(calendarEventsStatus.refreshedAt).toLocaleString())+'</span>':'')+
- (errors.length?'<p class="subtle">Connection warning: '+esc(errors.join(', '))+'</p>':'')+'</div>';
+ (errors.length?'<p class="subtle">Standard calendar warning: '+esc(errors.join(', '))+'</p>':'')+'</div>';
  if(calendarError)html+='<p role="alert">'+esc(calendarError)+'</p>';
- if(!calendarState&&!calendarBusy)html+='<p class="subtle">Calendar data has not loaded yet. Select Refresh calendars & events.</p>';
- html+=calendarProviderHTML('icloud','Apple iCloud','CalDAV · iCloud Calendar')+
-  calendarProviderHTML('google','Google Calendar','Google Workspace and personal Gmail')+
-  calendarProviderHTML('microsoft','Microsoft Outlook','Outlook.com, Microsoft 365 and Hotmail');
- html+='<p class="subtle">Calendar selections are saved immediately on the server. Use Dashboard Profiles → Layout to show or hide the Calendar card.</p>';
+ if(!calendarState&&!calendarBusy)html+='<p class="subtle">Calendar data has not loaded yet. Select Refresh calendars &amp; events.</p>';
+ html+=calendarProviderHTML('google','Google Calendar','Google Workspace and personal Gmail')+
+  calendarProviderHTML('microsoft','Microsoft Outlook','Outlook.com, Microsoft 365 and Hotmail')+
+  calendarProviderHTML('icloud','Apple iCloud','CalDAV · iCloud Calendar');
+ html+='<div class="calendar-provider"><h3>Smart Family feed</h3><p class="subtle">'+familyCount+' selected family calendar'+(familyCount===1?'':'s')+'</p>';
+ if(familyCalendarStatus&&!familyErrors.length){
+  html+='<p><strong>'+Number(familyCalendarStatus.messages?.length||0)+'</strong> message entries · <strong>'+Number(familyCalendarStatus.trackingCandidates?.length||0)+'</strong> tracking candidates</p>';
+ }else if(familyErrors.length)html+='<p class="subtle">Family feed warning: '+esc(familyErrors.join(', '))+'</p>';
+ else html+='<p class="subtle">Family feed status unavailable.</p>';
+ html+='<p class="subtle">Create a shared family calendar in your calendar app. Messages use event titles, descriptions, and start/end times. A tracking number by itself in the description is detected as a package candidate. The dedicated dashboard widgets and live carrier status are a separate upcoming update.</p></div>';
  return html;
 }
 async function handleCalendarAdmin(button){
@@ -301,9 +328,14 @@ async function handleCalendarAdmin(button){
  if(!['icloud','google','microsoft'].includes(provider))return;
  const section=button.closest('[data-calendar-provider]');if(!section)return;
  if(action==='save'){
-  const selected=Array.from(section.querySelectorAll('input[data-calendar-choice]:checked')).map(input=>input.dataset.calendarId);
-  await api('/calendars/'+provider+'/selection',{method:'POST',body:{selected}});
-  message('Saved selected '+provider+' calendars for all authorized displays.');
+  const choices=Array.from(section.querySelectorAll('select[data-calendar-choice]'));
+  const selected=choices.filter(input=>input.value!=='off').map(input=>input.dataset.calendarId);
+  const familyCalendarIds=choices.filter(input=>input.value==='family'||(input.value==='off'&&input.dataset.wasFamily==='1')).map(input=>input.dataset.calendarId);
+  await api('/calendars/'+provider+'/selection',{method:'POST',body:{selected,familyCalendarIds}});
+  message('Saved calendar purposes. Smart Family calendars are excluded from the normal calendar feed.');
+ }else if(action==='discover'){
+  const result=await api('/calendars/'+provider+'/discover',{method:'POST',body:{}});
+  message('Discovered '+result.count+' calendars. New calendars are not used until you select a purpose.');
  }else if(action==='disconnect'){
   if(!confirm('Disconnect '+provider+' from Digitaloxide Calendar Connect? This removes its stored credentials and calendars from all displays.'))return;
   await api('/disconnect/'+provider,{method:'POST',body:{}});
@@ -313,7 +345,7 @@ async function handleCalendarAdmin(button){
   const password=section.querySelector('[data-icloud-password]')?.value||'';
   if(!username||!password)throw Error('Enter your Apple Account email and app-specific password.');
   await api('/icloud/connect',{method:'POST',body:{username,password}});
-  message('iCloud connected. Available calendars are now listed below.');
+  message('iCloud connected. Choose each calendar’s purpose, then save.');
  }else if(action==='configure'&&provider!=='icloud'){
   const id=section.querySelector('[data-calendar-client]')?.value.trim()||'';
   const secret=section.querySelector('[data-calendar-secret]')?.value||'';

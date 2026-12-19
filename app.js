@@ -2151,11 +2151,11 @@ const connected=(calendarStatus.connected||[]).includes(provider),available=cale
 top+='<div class="entry"><div class="row"><div><strong>'+label+'</strong><div class="status">'+sub+'</div></div><small>'+(connected?'✓ Connected':'Not connected')+'</small></div>';
 if(connected){
 const info=calendarLists[provider]||{calendars:[],selected:[]};
-top+='<p class="status">Choose which calendars appear on Home:</p>'+info.calendars.map(c=>'<label><input type="checkbox" data-calchoice="'+provider+'" data-calid="'+esc(c.id)+'" '+(info.selected.includes(c.id)?'checked':'')+'> '+esc(c.name)+'</label>').join('');
+top+='<p class="status">Choose calendars to sync. Set Standard or Smart Family purpose in the <a href="/admin#services/calendars">Admin Portal</a>.</p>'+info.calendars.map(c=>'<label><input type="checkbox" data-calchoice="'+provider+'" data-calid="'+esc(c.id)+'" '+(info.selected.includes(c.id)?'checked':'')+'> '+esc(c.name)+((info.familyCalendarIds||[]).includes(c.id)?' (Smart Family · not in Calendar card)':'')+'</label>').join('');
 top+='<p><button data-calendar-save="'+provider+'">Save calendars</button> <button data-calendar-disconnect="'+provider+'">Disconnect</button></p>';
 }else if(provider==='icloud')top+='<p class="status">Apple iCloud uses CalDAV with an app-specific password instead of OAuth sign-in.</p><label>Apple Account email</label><input id="icloudEmail" type="email" autocomplete="username"><label>App-specific password</label><input id="icloudPassword" type="password" autocomplete="off"><p><button id="icloudConnect">Connect iCloud Calendar</button></p>';
 else{
-top+='<p><a class="calendar-connect-link" '+(available?'href="/api/calendar/'+provider+'/start"':'href="#" data-unconfigured="'+provider+'"')+'>'+ (provider==='microsoft'?'Sign in with Microsoft':'Sign in with Google') +' →</a></p>';
+top+='<p><a class="calendar-connect-link" '+(available?'href="/api/calendar/'+provider+'/start?returnTo=admin"':'href="#" data-unconfigured="'+provider+'"')+'>'+ (provider==='microsoft'?'Sign in with Microsoft':'Sign in with Google') +' →</a></p>';
 if(!available)top+='<p class="status">First-time app authorization is required before sign-in can work. Open Advanced setup below to save the app registration details once.</p>';
 const cfg=calendarProviders[provider]||{};
 if(calendarStatus.user?.role==='system-admin')top+='<details><summary>Advanced setup · '+label+' app registration</summary><p class="status">Only the dashboard owner completes this once. Your calendar users sign in normally afterward.</p><label>Application client ID</label><input data-calclient="'+provider+'" value="'+esc(cfg.id||'')+'" autocomplete="off"><label>Application client secret</label><input data-calsecret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(cfg.hasSecret?'Already saved — leave blank to keep':'Required for initial setup')+'"><p><button data-calconfig="'+provider+'">Save app configuration</button></p><small>Authorized callback: '+esc(location.origin)+'/api/calendar/'+provider+'/callback</small></details>';
@@ -2356,7 +2356,7 @@ async function refreshCalendars(force=false){
    const d=await calendarAPI('/events'+(force?'?refresh=1':''));
    const received=Array.isArray(d.events)?d.events:[];
    const errors=Object.keys(d.errors||{});
-   if(received.length||errors.length===0){
+   if(d.authoritative===true||received.length||errors.length===0){
     calendarEvents=received;
     if(errors.length===0){
      calendarLastSuccessful=Date.now();calendarStale=false;

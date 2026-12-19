@@ -216,3 +216,70 @@ The two optional settings are validated by Calendar Connect and delivered throug
 Appearance, Smart Experience and Smart Takeover now use the same selectable settings cards as Widgets and Connected Services. Each card shows a summary of the selected dashboard's settings; select a card to edit it, then return to the group overview. Only the selected settings editor is shown. Plex artwork and playback options remain conditional on its display mode; rotation durations, sports notifications and calendar reminder options remain conditional on their respective switches. Changes stay in the same profile draft until saved.
 
 The desktop preview and Save button remain available while editing longer settings, and smaller windows use a single-column layout. Import existing settings is now a direct, confirmed action. No changes to the persisted settings schema, account integrations, device assignments, dashboard rendering or native apps are required. Redeploy the dashboard service after merging.
+
+## v4.6 — Smart Family Calendar foundation and calendar sign-in
+
+Under **Connected Services → Calendars**, connect with Google or Microsoft, or
+use iCloud's app-specific password. New connections discover calendars without
+selecting any automatically: choose **Standard calendar**, **Smart Family
+Calendar**, or **Not used**, then save. Existing selected calendars retain
+their original standard behavior. Reconnecting or discovering calendars keeps
+choices for unchanged IDs; ordinary/legacy calendar selections cannot
+implicitly turn a family calendar into a standard one.
+
+A Smart Family Calendar is never fetched by the standard calendar feed.
+Appointments, the clock's next appointment, birthday/calendar-derived widgets
+and ordinary reminders continue using that feed. Changes apply to the next
+successful refresh on paired displays, including existing Apple TV/iPad apps.
+Refresh displays after reclassifying previously visible calendars; an offline
+display can retain data it previously downloaded. The server checks the current
+calendar selections before caching a refresh result, even if a reclassification
+happens mid-request. Existing encrypted data, profiles and paired-device
+credentials are retained. No native rebuild is needed for the exclusion.
+
+### One-time provider registration (system administrator only)
+
+- Google: enable Calendar API in Google Cloud, configure OAuth consent, and
+  create a **Web application** client. Register
+  `https://dashboard.digitaloxide.online/api/calendar/google/callback`.
+  The server requests read-only calendar list and event scopes. For external
+  production users follow Google's publishing/verification rules; in external
+  testing mode refresh tokens for these scopes can expire after seven days.
+- Microsoft: register a **Web** app with support for personal Microsoft accounts
+  and organizational accounts, and add
+  `https://dashboard.digitaloxide.online/api/calendar/microsoft/callback`.
+  Use delegated Microsoft Graph Calendars.Read and offline_access. Work/school
+  tenant policies may require administrator consent.
+- Enter the client credentials once in the corresponding administrator setup
+  panel (or use the existing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET and
+  MICROSOFT_CLIENT_ID/MICROSOFT_CLIENT_SECRET environment variables). Never
+  commit secrets to Git. Regular users have a single Connect with Google or
+  Connect with Microsoft action. Authorization uses a session-bound state and
+  PKCE, and returns to calendar purpose selection. Cancelling or a failed
+  authorization does not discard an existing connection.
+
+### Separate family feed (first development phase)
+
+The authenticated owner can check the family feed summary in Connected
+Services. The server provides `GET /api/calendar/family-calendar` for the
+owner and `GET /api/calendar/dashboard-sync/family-calendar` for authorized
+paired displays, separately from the existing appointment API. It includes:
+
+- Message entries with plain-text title, description and start/end time
+  (including all-day date boundaries). Entries with tracking candidates are
+  excluded from the message list.
+- Deduplicated package tracking candidates detected from standalone tracking
+  numbers in calendar descriptions or explicit `Tracking:` lines. Recognizable
+  UPS numbers receive a carrier hint; ambiguous numeric formats never claim
+  a carrier unless supplied. Multiple lines are supported.
+- Read-only provider data, fetched on demand and cached by owner and purpose.
+  The family query covers 60 days in the past and 60 days ahead and caps the
+  feed at 1,000 events; upstream provider response limits also apply.
+
+This phase does **not** add dedicated dashboard cards or live package status,
+flight tracking, or SMS/email intake. The calendar application still requires
+a date for saving an event; it is only a discovery window for tracking
+candidates, not the delivery date. Live updates and a persistent shipment
+registry require a future carrier integration. A later message widget will
+render entries only between their start/end boundaries (all-day boundaries
+use calendar dates). Normal appointments never use family event text.
