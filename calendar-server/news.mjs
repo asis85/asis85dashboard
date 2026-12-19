@@ -29,7 +29,17 @@ export function newsFeedURL(category,settings={}){
  const url=new URL('https://news.google.com/rss');
  if(category!=='top'){
   let q=topics[category];
-  if(category==='local'){const place=text(settings.newsLocation,120)||text(settings.place?.name,120)||text(settings.zip,120);if(!place)return null;q=place+' local news'}
+  if(category==='local'){
+   const override=text(settings.newsLocation,120),weatherZip=text(settings.zip,120),place=text(settings.place?.name,120);
+   if(override)q=override+' local news';
+   else if(/^\d{5}$/.test(weatherZip)){
+    // Search the configured weather ZIP plus its already-selected city/state.
+    // An OR lets local publishers omit postal codes from their headlines.
+    const city=place.replace(/"/g,'').trim();
+    q=city&&city!==weatherZip?'"'+weatherZip+'" OR "'+city+'"':weatherZip+' local news';
+   }else if(place||weatherZip)q=(place||weatherZip)+' local news';
+   else return null;
+  }
   if(category==='custom'){q=text(settings.newsKeywords,120);if(!q)return null}
   url.pathname='/rss/search';url.searchParams.set('q',q);
  }

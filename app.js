@@ -1111,7 +1111,23 @@ function fitBrowserCards(){
  for(const card of grid.querySelectorAll('.browser-four-card')){
   const content=card.querySelector('.widget-content');if(!content)continue;
   const inner=content.querySelector('.tv-content-fit');
-  if(inner){
+  const current=!!inner&&inner.classList.contains('tv-current-fit');
+  content.classList.toggle('tv-current-content',current);
+  // Reset the last measurement before checking the card's natural dimensions.
+  content.style.removeProperty('--tv-current-height');
+  content.style.removeProperty('--tv-current-width');
+  if(current){
+   content.style.setProperty('--tv-content-scale','1');
+   if(window.innerWidth>760&&window.innerHeight>540&&content.clientHeight&&content.clientWidth){
+    const width=content.clientWidth,height=content.clientHeight;
+    // Natural block sizes include all summary rows, metric tiles and alerts,
+    // unlike a vertically centered, already-constrained flex child.
+    const scale=Math.min(1,height/Math.max(1,inner.scrollHeight,Math.ceil(inner.getBoundingClientRect().height)),width/Math.max(1,inner.scrollWidth));
+    content.style.setProperty('--tv-current-width',(width/scale)+'px');
+    content.style.setProperty('--tv-current-height',(height/scale)+'px');
+    content.style.setProperty('--tv-content-scale',String(scale));
+   }
+  }else if(inner){
    const scale=fixed&&content.clientHeight?Math.min(1,content.clientHeight/Math.max(1,inner.scrollHeight),content.clientWidth/Math.max(1,inner.scrollWidth)):1;
    content.style.setProperty('--tv-content-scale',String(scale));
   }

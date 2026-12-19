@@ -11,14 +11,19 @@ const profileId='a'.repeat(24);
 const user={id:'admin',username:'asis85',role:'system-admin'};
 const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
-const config={dashboardTitle:'Smouse Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
+const config={zip:'98503',place:{name:'Lacey, Washington',lat:47.03,lon:-122.82},dashboardTitle:'Smouse Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
 let savedSettings,previewSettings,plexPlayback=null,pairedNight=false;
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
-async function fixtures(page,role='admin'){
+async function fixtures(page,role='admin',withWeather=false){
  const errors=[];page.on('pageerror',err=>errors.push(String(err)));
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());
+  if(withWeather&&url.hostname==='api.open-meteo.com')return route.fulfill({json:{
+   current:{temperature_2m:49,apparent_temperature:44,relative_humidity_2m:85,weather_code:3},
+   daily:{time:['2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23','2026-12-24'],weather_code:[3,73,73,61,45,3,61],temperature_2m_max:[51,44,36,40,36,42,42],temperature_2m_min:[43,33,32,31,27,27,34],precipitation_probability_max:[85,62,65,25,24,62,73],sunrise:['2026-12-18T07:53:00'],sunset:['2026-12-18T16:23:00']}
+  }});
+  if(withWeather&&url.hostname==='api.weather.gov')return route.fulfill({json:{features:[]}});
   if(url.origin!==base)return route.fulfill({status:503,contentType:'application/json',body:'{}'});
   if(url.pathname.startsWith('/api/calendar/')){
    const p=url.pathname.slice('/api/calendar'.length),method=route.request().method();
@@ -120,6 +125,54 @@ function landscape(bounds){
   assert.equal(await page.locator('#plexOverlay').isVisible(),false);
   assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation and continuous single-symbol ticker passed.');
   await page.close();
+  // The reported regression occurs in a wide, short browser window. Test
+  // the inner text/metric geometry, not only whether the card itself fits.
+  const weatherPage=await browser.newPage({viewport:{width:1920,height:1080}});
+  const weatherErrors=await fixtures(weatherPage,'admin',true);
+  await weatherPage.goto(base);
+  await weatherPage.waitForFunction(()=>weather?.alert==='No active NWS alerts'&&syncIdentityKnown);
+  await weatherPage.evaluate(()=>{
+   s.tvBrowserSlots=s.tvSlots.map((slot,i)=>i===1?{...slot,widgets:["Today's Weather"],seconds:0}:slot);
+   render();
+  });
+  const todayCard=weatherPage.locator(".browser-four-card[data-widget=\"Today's Weather\"]");
+  await todayCard.locator('.weather-insights').waitFor();
+  async function checkTodayBounds(width,height,stripHeight,alert='No active NWS alerts',stripEnabled=true){
+   await weatherPage.setViewportSize({width,height});
+   await weatherPage.evaluate(({stripHeight,alert,stripEnabled})=>{
+    s.bottomStripHeight=stripHeight;s.bottomStripEnabled=stripEnabled;weather.alert=alert;render();
+   },{stripHeight,alert,stripEnabled});
+   await weatherPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const geometry=await todayCard.evaluate(card=>{
+    const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,left:r.left,bottom:r.bottom,right:r.right,width:r.width,height:r.height}};
+    const content=card.querySelector('.widget-content'),summary=card.querySelector('.weather-current-summary'),metrics=card.querySelector('.weather-insights'),alert=card.querySelector('.tv-weather-alert');
+    return {content:rect(content),summary:rect(summary),rows:[...summary.children].map(rect),metrics:rect(metrics),values:[...metrics.querySelectorAll('div,div>*')].map(rect),alert:alert&&rect(alert),scale:Number(content.style.getPropertyValue('--tv-content-scale'))};
+   });
+   const label=JSON.stringify({width,height,stripHeight,stripEnabled,geometry});
+   const tolerance=2;
+   for(const item of [...geometry.rows,...geometry.values,...(geometry.alert?[geometry.alert]:[])]){
+    assert.ok(item.top>=geometry.content.top-tolerance&&item.bottom<=geometry.content.bottom+tolerance,label);
+    assert.ok(item.left>=geometry.content.left-tolerance&&item.right<=geometry.content.right+tolerance,label);
+    assert.ok(item.height>0,label);
+   }
+   for(let i=1;i<geometry.rows.length;i++)assert.ok(geometry.rows[i-1].bottom<=geometry.rows[i].top+tolerance,label);
+   assert.ok(geometry.rows.at(-1).bottom<=geometry.metrics.top+tolerance,label);
+   assert.ok(geometry.metrics.width>=geometry.content.width-tolerance,label);
+   if(geometry.alert)assert.ok(geometry.metrics.bottom<=geometry.alert.top+tolerance,label);
+   if(width>760&&height>540&&stripEnabled)landscape(await layoutBounds(weatherPage));
+   return geometry.scale;
+  }
+  assert.ok(await checkTodayBounds(1600,680,18)<1,'Short wide browser must shrink the content');
+  for(const [width,height] of [[1920,1080],[1700,700],[1440,650],[1280,720],[1024,600],[800,600],[390,844],[1280,500]]){
+   for(const stripHeight of [10,14,18])await checkTodayBounds(width,height,stripHeight);
+  }
+  await checkTodayBounds(1366,600,18,'Winter Storm Warning, Flood Watch, High Wind Warning');
+  await checkTodayBounds(1600,680,14,'No active NWS alerts',false);
+  await weatherPage.evaluate(()=>{s.tvBrowserSlots[1].widgets=['7-Day Forecast'];render()});
+  await weatherPage.locator('.tv-weather-week .tv-weather-day').first().waitFor();
+  assert.equal(await weatherPage.locator('.tv-weather-day').count(),7);
+  assert.deepEqual(weatherErrors,[]);await weatherPage.close();
+  console.log('Weather: resize, all current conditions and metric bounds, active alerts, card rotation, and all fifth-card heights passed.');
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
   await admin.clock.install({time:testTime});
   await admin.goto(base+'/admin#settings/widgets');await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');await admin.locator('#profileTVSlots [data-select-slot]').first().waitFor();
@@ -152,6 +205,18 @@ function landscape(bounds){
   assert.deepEqual(frameBounds,{w:3840,h:2160,sw:3840,sh:2160});
   await admin.locator('#profileClosePreview').click();
   assert.equal(await admin.locator('#profileTVModal').isVisible(),false);
+  await admin.locator('#profileNewsLocalOnly').click();
+  assert.deepEqual(await admin.locator('#profileNewsCategories input:checked').evaluateAll(inputs=>inputs.map(i=>i.dataset.newsCategory)),['local']);
+  assert.equal(await admin.locator('#profileNewsLocation').inputValue(),'');
+  assert.match(await admin.locator('#profileNewsWeatherLocation').innerText(),/Lacey, Washington · ZIP 98503/);
+  await admin.locator('#profileNewsLocation').fill('Seattle, WA');
+  await admin.locator('#profileNewsLocation').blur();
+  assert.match(await admin.locator('#profileNewsWeatherLocation').innerText(),/override/);
+  await admin.locator('#profileNewsLocalOnly').click();
+  await admin.locator('#profilePreviewFull').click();
+  assert.deepEqual(previewSettings.newsCategories,['local']);assert.equal(previewSettings.newsLocation,'');
+  await admin.locator('#profileClosePreview').click();
+
   assert.deepEqual(adminErrors,[]);console.log('Admin: master save, layout map and 1080p/4K live draft preview passed.');
   await admin.close();
   savedSettings=null;

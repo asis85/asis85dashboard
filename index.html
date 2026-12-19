@@ -731,10 +731,17 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
 #dashboardBrandSubtitle{text-transform:uppercase;overflow-wrap:anywhere}
 #dashboardBrandSubtitle[hidden]{display:none!important}
 .weather-current-summary{text-align:center}
-body.browser-apple-tv .tv-current-fit{height:100%;display:flex;flex-direction:column}
-body.browser-apple-tv .tv-weather-today{flex:1;display:flex;flex-direction:column;min-height:0}
-body.browser-apple-tv .tv-weather-today .weather-current-summary{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
+/* Never shrink the summary below its natural height. The measured wrapper
+   reserves the metric row and any alerts, then scales all content together. */
+body.browser-apple-tv .tv-current-fit{display:flex;flex-direction:column;width:var(--tv-current-width,100%);height:var(--tv-current-height,auto)}
+body.browser-apple-tv .tv-weather-today{flex:1 0 auto;display:flex;flex-direction:column;min-width:0}
+body.browser-apple-tv .tv-weather-today .weather-current-summary{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+body.browser-apple-tv .tv-weather-today .weather-current-summary>*{flex-shrink:0}
 body.browser-apple-tv .tv-weather-today .weather-insights{flex:0 0 auto;margin-top:.55em}
+body.browser-apple-tv .tv-current-fit>.tv-weather-alert{flex:0 0 auto;overflow-wrap:anywhere}
+@media(min-width:761px) and (min-height:541px){
+ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .tv-current-content{overflow:hidden}
+}
 body.browser-apple-tv{background:var(--dashboard-surface,var(--tv-profile-bg))!important;--accent:var(--dashboard-accent,#38bdf8)}
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card,body.browser-apple-tv .browser-bottom-strip{background:var(--slot-bg,#ffffff1a)!important;border-color:var(--slot-border,#ffffff2b)!important;color:var(--slot-fg,#edf6ff)!important;--text:var(--slot-fg,#edf6ff);--tv-profile-fg:var(--slot-fg,#edf6ff);--accent:var(--slot-accent,#38bdf8);--muted:var(--slot-fg,#edf6ff)}
 body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{color:var(--slot-title,#edf6ff)!important}

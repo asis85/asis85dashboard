@@ -173,7 +173,7 @@ This update does not change the native application configuration schema, pairing
 
 1. In Dashboard Profiles, choose the destination (Default Dashboard, a saved profile, or an individual display).
 2. In **Layout**, add **News** to any of the four browser cards, or select News or a combination of Stocks, Random facts and News in the full-width fifth card.
-3. In **Widgets → News**, select one or more news categories. Choose a city/ZIP for Local news (defaults to the profile's weather location) or enter keywords for Custom topics.
+3. In **Widgets → News**, select one or more news categories. Choose **Use weather location — local news only** for automatic ZIP-based news, or select any combination of categories. With no override, Local news searches the saved weather ZIP and its selected city/state (city only if no ZIP exists). You can still override this location or enter keywords for Custom topics. Local relevance is based on RSS search results, not an exact geographic radius.
 4. Choose a headline, list or scrolling ticker style, headline rotation, refresh frequency, headline age, category ordering and publisher/time labels. The compact fifth card uses one headline at a time. Preview the draft and save it, then assign the profile as usual.
 
 The server fetches only Google News RSS over a fixed HTTPS origin and returns attributed headlines and safe links (no article scraping). Local location and custom search keywords are sent to Google News; avoid private information. Feed availability depends on the upstream service. The feed is cached in memory per tenant, with bounded requests, duplicate removal, age filtering and temporary stale-data fallback.
@@ -181,3 +181,6 @@ The server fetches only Google News RSS over a fixed HTTPS origin and returns at
 News is opt-in and does not trigger a takeover. Existing defaults, paired-display credentials, profile assignments, Plex integration, and the native four-slot and bottom-strip fields are unchanged. The current native iPad and Apple TV apps continue to receive their prior compatible content; native news rendering needs a separate app update. Arbitrary RSS URLs, article pictures/summaries and breaking-news notifications are not included in this release.
 
 Redeploy both the dashboard and calendar services from the same commit. Keep the existing calendar data volume.
+
+### v4.4.1 — Weather sizing and local news
+Today’s Weather now measures its complete natural content before sizing the card. The full-width metric row and any active alerts are included in the measurement, so shorter desktop and TV windows do not crop the location or overlap the high/low temperature with the metrics. Small windows retain natural scrolling. Local News follows the saved weather location on web and News-capable native devices without a separate ZIP entry.
