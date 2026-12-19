@@ -217,3 +217,115 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.deepEqual(errors,[]);
  }finally{window.close()}
 });
+
+test('unified Admin: widget scope, legacy routes, service connections and optional assignment flow',async()=>{
+ const errors=[],console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error.message));
+ const dom=new JSDOM(html,{url:'https://dashboard.test/admin#settings/weather',runScripts:'outside-only',virtualConsole:console});
+ const {window}=dom,doc=window.document,$=id=>doc.getElementById(id);
+ const master={...structuredClone(settings),zip:'98501',place:{name:'Olympia, Washington',lat:47.04,lon:-122.9},photoAlbum:'https://example.test/master',photoInterval:'20',stockSymbols:'AAPL',showStockCharts:true,plexMode:'full'};
+ const original={...structuredClone(profile),settings:{...structuredClone(master),zip:'98101',place:{name:'Seattle, Washington',lat:47.61,lon:-122.33},photoAlbum:'https://example.test/profile',photoInterval:'30',stockSymbols:'MSFT'}};
+ const profiles=[original],devices=[{id:'tv',name:'Living Room',profileId:'existing',controls:{backgroundColor:'#123456'},online:true},{id:'ipad',name:'iPad',customDashboard:true,controls:{},online:false}];
+ const writes=[],requests=[];
+ let connected=['google'],webhook=true,allowConfirmation=true;
+ window.confirm=()=>allowConfirmation;
+ window.fetch=async(url,options={})=>{
+  if(url==='https://api.zippopotam.us/us/98503')return {ok:true,json:async()=>({places:[{'place name':'Lacey',state:'Washington',latitude:'47.03',longitude:'-122.82'}]})};
+  const route=url.replace('/api/calendar',''),method=options.method||'GET',body=options.body?JSON.parse(options.body):null;
+  requests.push({route,method,headers:options.headers});
+  if(method!=='GET')writes.push({route,method,body});
+  let data;
+  if(route==='/status')data={authenticated:true,user:{id:'tenant-a',username:'andrew',role:'user'},connected,available:{google:true,microsoft:true,icloud:true}};
+  else if(route==='/display/devices')data={devices};
+  else if(route==='/dashboard-sync/settings')data={initialized:true,revision:5,settings:master};
+  else if(route==='/dashboard-sync/settings?deviceId=ipad')data={initialized:true,revision:4,source:'device',settings:{...master,photoInterval:'60'}};
+  else if(route==='/dashboard-profiles'&&method==='POST'){const created={...body,id:'new',revision:1};profiles.push(created);data={profile:created}}
+  else if(route==='/dashboard-profiles')data={profiles};
+  else if(route==='/dashboard-profiles/existing'&&method==='PUT'){Object.assign(original,body,{revision:4});data={profile:original}}
+  else if(route==='/dashboard-profiles/new/assign'){for(const id of body.deviceIds){const device=devices.find(d=>d.id===id);device.profileId='new';device.customDashboard=false;device.controls={}}data={ok:true}}
+  else if(route==='/integrations/plex')data={configured:webhook,source:{plexConfigured:true,tmdbConfigured:true,origin:'https://plex.example.test'},sessions:[],history:[]};
+  else if(route==='/integrations/plex/rotate'){webhook=true;data={url:'https://example.test/private-webhook'};}
+  else if(route==='/calendars')data={google:{calendars:[{id:'g',name:'Home'}],selected:['g']}};
+  else if(route==='/provider-config')data={};
+  else if(route.startsWith('/events'))data={events:[]};
+  else if(route==='/calendars/google/selection')data={ok:true};
+  else throw Error('Unexpected request: '+route);
+  return {ok:true,json:async()=>structuredClone(data)};
+ };
+ const change=(id,value)=>{const el=$(id);el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}))};
+ const input=(id,value)=>{const el=$(id);el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))};
+ const widget=id=>$('profileWidgetGrid').querySelector('[data-widget-choice="'+id+'"]');
+ try{
+  window.eval(layoutScript);window.eval(script);
+  await eventually(()=>$('profileSelect').value==='__default__'&&!$('page-profiles').hidden);
+  assert.equal(doc.querySelector('#adminSidebar [data-page="settings"]'),null);
+  assert.equal(doc.querySelectorAll('#adminSidebar [data-page="services"]').length,1);
+  assert.equal($('page-settings'),null);
+  assert.equal(widget('weather').getAttribute('aria-pressed'),'true');
+  assert.match(widget('weather').textContent,/In layout/);
+  assert.match(widget('facts').textContent,/Not in layout/);
+  assert.equal(doc.querySelectorAll('[data-widget-panel]:not([hidden])').length,1);
+  assert.equal($('profilePhotoAlbum').value,master.photoAlbum);
+  change('profileSelect','existing');
+  assert.equal($('profileWeatherZip').value,'98101');assert.equal($('profilePhotoAlbum').value,'https://example.test/profile');
+  input('profileWeatherZip','98503');$('profileGeoLookup').click();
+  await eventually(()=>$('profileGeoResults').querySelector('button'));
+  $('profileGeoResults').querySelector('button').click();change('profileWeatherUnit','C');
+  widget('news').click();$('profileNewsLocalOnly').click();
+  assert.match($('profileNewsWeatherLocation').textContent,/Lacey, Washington · ZIP 98503/);
+  widget('photos').click();change('profilePhotoAlbum','https://example.test/updated');change('profilePhotoInterval','60');
+  widget('stocks').click();change('profileStockCount','1');$('profileStockCharts').click();
+  widget('voyage').click();change('profileVoyageName','Alaska');change('profileVoyageDate','2027-06-01');
+  assert.equal(writes.length,0,'Draft edits must not write master, device or connection settings');
+  $('profileSave').click();await eventually(()=>writes.some(w=>w.route==='/dashboard-profiles/existing')&&!$('profileSave').disabled);
+  assert.equal(writes.length,1);
+  const settingsSaved=writes[0].body.settings;
+  assert.equal(settingsSaved.zip,'98503');assert.deepEqual(settingsSaved.place,{name:'Lacey, Washington',lat:47.03,lon:-122.82});
+  assert.equal(settingsSaved.unit,'C');assert.equal(settingsSaved.photoAlbum,'https://example.test/updated');
+  assert.equal(settingsSaved.photoInterval,'60');assert.equal(settingsSaved.stockDisplayCount,'1');assert.equal(settingsSaved.showStockCharts,false);
+  assert.equal(settingsSaved.voyageName,'Alaska');assert.equal(settingsSaved.plexMode,'full');
+  assert.equal(master.zip,'98501');assert.equal(master.photoAlbum,'https://example.test/master');
+  assert.equal($('profileAssignmentSection').hidden,true);
+  assert.match($('profileAssignedCount').textContent,/1 assigned display/);
+  $('profileAssignmentOpen').click();assert.equal($('profileAssignmentSection').hidden,false);
+  assert.equal($('profileDeviceChoices').querySelector('[data-profile-device="tv"]').disabled,true);
+  assert.equal($('profileDeviceChoices').querySelector('[data-edit-display="tv"]').textContent,'Edit display');
+  $('profileAssignmentClose').click();
+  // Existing profile drafts remain selected while account-scoped connections are managed.
+  doc.querySelector('#adminSidebar [data-page="services"]').click();
+  await eventually(()=>$('servicePlexStatus').textContent==='Webhook enabled'&&/1 provider connected/.test($('serviceCalendarStatus').textContent));
+  $('serviceGrid').querySelector('[data-service="plex"]').click();
+  await eventually(()=>$('plexServerOrigin').value==='https://plex.example.test');
+  assert.equal(doc.querySelector('#adminSidebar [data-page="services"]').getAttribute('aria-current'),'page');
+  $('plexRotate').click();await eventually(()=>$('plexSecret').value.includes('private-webhook'));
+  $('serviceBack').click();assert.equal($('plexSecret').value,'');assert.equal($('plexSecretBox').hidden,true);
+  $('serviceGrid').querySelector('[data-service="calendars"]').click();
+  await eventually(()=>doc.querySelector('[data-calendar-choice="google"]'));
+  assert.equal(doc.querySelector('[data-calendar-client="google"]'),null,'Standard users cannot edit OAuth app secrets');
+  doc.querySelector('[data-calendar-action="save"][data-provider="google"]').click();
+  await eventually(()=>writes.some(w=>w.route==='/calendars/google/selection'));
+  $('serviceBack').click();$('serviceGrid').querySelector('[data-service="voyage"]').click();
+  $('serviceVoyageProfile').click();
+  assert.equal($('profileSelect').value,'existing');assert.equal(widget('voyage').getAttribute('aria-pressed'),'true');
+  assert.equal($('profileVoyageName').value,'Alaska');
+  // New profiles are saved first, then explicitly assigned. Skipping changes no display.
+  $('profileNew').click();input('profileName','Kitchen');$('profileSave').click();
+  await eventually(()=>$('profileAssignmentSection').hidden===false&&$('profileSelect').value==='new');
+  assert.match($('profileAssignmentTitle').textContent,/Profile saved/);
+  assert.equal($('profileDeviceChoices').querySelectorAll('input:checked').length,0);
+  $('profileAssignmentClose').click();assert.equal(devices[0].profileId,'existing');assert.equal(devices[1].customDashboard,true);
+  $('profileAssignmentOpen').click();$('profileDeviceChoices').querySelector('[data-profile-device="ipad"]').click();
+  allowConfirmation=false;$('profileAssign').click();assert.ok(!writes.some(w=>w.route.endsWith('/assign')));
+  allowConfirmation=true;$('profileAssign').click();
+  await eventually(()=>devices[1].profileId==='new'&&$('profileAssignmentSection').hidden===true);
+  assert.deepEqual(writes.find(w=>w.route.endsWith('/assign')).body.deviceIds,['ipad']);
+  assert.equal(devices[0].profileId,'existing');assert.equal(devices[0].controls.backgroundColor,'#123456');
+  // Legacy access paths still work after removing old settings and Plex pages.
+  window.location.hash='settings/calendars';await eventually(()=>!$('page-services').hidden&&!doc.querySelector('[data-service-panel="calendars"]').hidden);
+  window.location.hash='plex';await eventually(()=>!doc.querySelector('[data-service-panel="plex"]').hidden);
+  window.location.hash='settings/stocks';await eventually(()=>$('profileSelect').value==='__default__'&&widget('stocks').getAttribute('aria-pressed')==='true');
+  assert.equal($('profileTickerSymbols').value,'AAPL');
+  assert.ok(requests.filter(r=>r.route!=='/status').every(r=>r.headers['X-Digitaloxide-Account']==='tenant-a'));
+  assert.ok(!writes.some(w=>w.route.startsWith('/dashboard-sync/settings')));
+  assert.deepEqual(errors,[]);
+ }finally{window.close()}
+});

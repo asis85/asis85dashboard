@@ -34,6 +34,7 @@ async function fixtures(page,role='admin',withWeather=false){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config};
    }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000}],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
+   else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
    else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
@@ -235,7 +236,7 @@ function landscape(bounds){
   console.log('Facts: large centered short facts, long fact wrapping, width-only resize, all fifth-card heights and mobile bounds passed.');
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
   await admin.clock.install({time:testTime});
-  await admin.goto(base+'/admin#settings/widgets');await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');await admin.locator('#profileTVSlots [data-select-slot]').first().waitFor();
+  await admin.goto(base+'/admin#settings/widgets');await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');await admin.locator('[data-profile-tab="layout"]').click();await admin.locator('#profileTVSlots [data-select-slot]').first().waitFor();
   assert.equal(await admin.locator('#profileTVSlots [data-select-slot]').count(),5);
   await admin.locator('#profileScreenGrid [data-preview-slot="4"]').click();
   assert.equal(await admin.locator('#profileTVSlots [data-select-slot="4"]').getAttribute('aria-pressed'),'true');
@@ -277,7 +278,41 @@ function landscape(bounds){
   assert.deepEqual(previewSettings.newsCategories,['local']);assert.equal(previewSettings.newsLocation,'');
   await admin.locator('#profileClosePreview').click();
 
-  assert.deepEqual(adminErrors,[]);console.log('Admin: master save, layout map and 1080p/4K live draft preview passed.');
+  // The widget manager stays scoped to the active profile and contains all settings.
+  await admin.locator('#profileWidgetsBack').click();
+  await admin.locator('[data-widget-choice="weather"]').click();
+  assert.equal(await admin.locator('#profileWeatherZip').inputValue(),'98503');
+  assert.equal(await admin.locator('#profileNewsSettings').isVisible(),false);
+  assert.equal(await admin.locator('[data-widget-panel]:visible').count(),1);
+  await admin.locator('#profileWidgetsBack').click();
+  await admin.locator('[data-widget-choice="photos"]').click();
+  await admin.locator('#profilePhotoInterval').selectOption('60');
+  await admin.locator('#adminSidebar [data-page="services"]').click();
+  await admin.locator('#servicePlexStatus').getByText('Webhook enabled').waitFor();
+  assert.equal(await admin.locator('#serviceGrid .service-card').count(),3);
+  await admin.locator('[data-service="plex"]').click();
+  await admin.locator('#plexConnectionStatus').getByText('Webhook enabled · waiting for Plex events').waitFor();
+  await admin.locator('#serviceBack').click();
+  await admin.setViewportSize({width:390,height:844});
+  assert.equal(await admin.locator('#serviceGrid').isVisible(),true);
+  assert.ok(await admin.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await admin.setViewportSize({width:1440,height:900});
+  await admin.locator('[data-service="voyage"]').click();
+  await admin.locator('#serviceVoyageProfile').click();
+  assert.equal(await admin.locator('#profileSelect').inputValue(),profileId);
+  assert.equal(await admin.locator('#profilePhotoInterval').inputValue(),'60');
+  assert.equal(await admin.locator('[data-widget-choice="voyage"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),false);
+  // Reopen a clean saved profile: compact assignment button, optional dialog.
+  admin.on('dialog',dialog=>dialog.accept());
+  await admin.locator('#profileSelect').selectOption('__default__');
+  await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');
+  await admin.locator('#profileSelect').selectOption(profileId);
+  await admin.locator('#profileAssignmentOpen').click();
+  assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),true);
+  await admin.locator('#profileAssignmentClose').click();
+  assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),false);
+  assert.deepEqual(adminErrors,[]);console.log('Admin: master save, layout map, 1080p/4K preview, widget manager, Connected Services and assignment dialog passed.');
   await admin.close();
   savedSettings=null;
   const tv=await browser.newPage({viewport:{width:1920,height:1080},...(compatibilityDir?{userAgent:'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.5) SamsungBrowser/4.0'}:{})});
