@@ -244,9 +244,10 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   else if(route==='/dashboard-profiles/new/assign'){for(const id of body.deviceIds){const device=devices.find(d=>d.id===id);device.profileId='new';device.customDashboard=false;device.controls={}}data={ok:true}}
   else if(route==='/integrations/plex')data={configured:webhook,source:{plexConfigured:true,tmdbConfigured:true,origin:'https://plex.example.test'},sessions:[],history:[]};
   else if(route==='/integrations/plex/rotate'){webhook=true;data={url:'https://example.test/private-webhook'};}
-  else if(route==='/calendars')data={google:{calendars:[{id:'g',name:'Home'}],selected:['g']}};
+  else if(route==='/calendars')data={google:{calendars:[{id:'g',name:'Home'},{id:'family',name:'Family board'}],selected:['g'],familyCalendarIds:[]}};
   else if(route==='/provider-config')data={};
   else if(route.startsWith('/events'))data={events:[]};
+  else if(route.startsWith('/family-calendar'))data={messages:[],trackingCandidates:[],errors:{}};
   else if(route==='/calendars/google/selection')data={ok:true};
   else throw Error('Unexpected request: '+route);
   return {ok:true,json:async()=>structuredClone(data)};
@@ -317,8 +318,13 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   $('serviceGrid').querySelector('[data-service="calendars"]').click();
   await eventually(()=>doc.querySelector('[data-calendar-choice="google"]'));
   assert.equal(doc.querySelector('[data-calendar-client="google"]'),null,'Standard users cannot edit OAuth app secrets');
+  assert.equal(doc.querySelector('[data-calendar-id="g"]').value,'standard');
+  assert.equal(doc.querySelector('[data-calendar-id="family"]').value,'off');
+  doc.querySelector('[data-calendar-id="family"]').value='family';
+  assert.match($('editor').textContent,/Smart Family Calendar/);
   doc.querySelector('[data-calendar-action="save"][data-provider="google"]').click();
   await eventually(()=>writes.some(w=>w.route==='/calendars/google/selection'));
+  assert.deepEqual(writes.find(w=>w.route==='/calendars/google/selection').body,{selected:['g','family'],familyCalendarIds:['family']});
   $('serviceBack').click();$('serviceGrid').querySelector('[data-service="voyage"]').click();
   $('serviceVoyageProfile').click();
   assert.equal($('profileSelect').value,'existing');assert.equal(widget('voyage').getAttribute('aria-pressed'),'true');

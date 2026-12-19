@@ -5,6 +5,7 @@ import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
+import {calendarProviders, familyCalendarIds, selectedCalendars, validateCalendarSelection, connectionSelection, calendarSnapshot, sameCalendarSnapshot, plainCalendarText, familyFeed} from './smart-calendar.mjs';
 import {createNewsService,validateNewsSetting} from './news.mjs';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
 import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbArtwork} from './plex-source.mjs';
@@ -82,7 +83,7 @@ function scopedCache(name){return new Proxy({},{
 const cache=scopedCache('cache'),ecoCache=scopedCache('ecoCache');
 for(const p of Object.keys(providers)){providers[p].id=database.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=database.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
 const ready=()=>Boolean(base.startsWith('https://')&&Object.keys(database.users).length);
-function persist(){cache.time=0;cache.events=[];cache.errors={};const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(database),{mode:0o600});fs.renameSync(tmp,storeFile)}
+function persist(){cache.time=0;cache.events=[];cache.errors={};cache.snapshot=null;tenantRuntime().familyCache=null;const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(database),{mode:0o600});fs.renameSync(tmp,storeFile)}
 const digest=x=>crypto.createHash('sha256').update(x).digest('hex');
 const equal=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(x=>x.length===2));
@@ -206,32 +207,100 @@ app.patch('/account',guard,(req,res)=>{
 app.get('/provider-config',guard,(_req,res)=>res.json(Object.fromEntries(Object.keys(providers).map(p=>[p,{id:providers[p].id,hasSecret:!!providers[p].secret}]))));
 app.post('/provider-config/:provider',systemGuard,(req,res)=>{const p=req.params.provider,c=own(providers,p)?providers[p]:null;if(!c)return res.status(404).json({error:'Unknown provider'});const id=String(req.body?.id||'').trim(),secret=String(req.body?.secret||'');if(id.length<5||id.length>500||secret.length>1000||(!secret&&!c.secret))return res.status(400).json({error:'Enter valid client ID and client secret'});c.id=id;if(secret)c.secret=secret;database.settings[p]={id:c.id,secret:c.secret};persist();res.json({ok:true})});
 const callback=p=>base+'/api/calendar/'+p+'/callback';
-function oauthURL(p,req){const c=providers[p];if(!c?.id||!c?.secret)throw Error('Provider not configured');const nonce=crypto.randomBytes(24).toString('hex');pending.set(nonce,{p,expiry:Date.now()+600000,session:cookies(req).dxcalendar,returnTo:req.query.returnTo==='admin'?'admin':'dashboard'});const u=new URL(c.authorize);for(const [k,v] of Object.entries({client_id:c.id,redirect_uri:callback(p),response_type:'code',scope:c.scopes,state:nonce}))u.searchParams.set(k,v);if(p==='google'){u.searchParams.set('access_type','offline');u.searchParams.set('prompt','consent')}return u.toString()}
+function oauthURL(p,req){
+ const c=providers[p];if(!c?.id||!c?.secret)throw Error('Provider not configured');
+ const now=Date.now();for(const [id,attempt] of pending)if(attempt.expiry<now)pending.delete(id);
+ if(pending.size>=1000)throw Error('Too many outstanding authorization attempts');
+ const nonce=crypto.randomBytes(24).toString('hex'),verifier=crypto.randomBytes(32).toString('base64url');
+ const challenge=crypto.createHash('sha256').update(verifier).digest('base64url');
+ pending.set(nonce,{p,expiry:now+600000,session:cookies(req).dxcalendar,returnTo:req.query.returnTo==='admin'?'admin':'dashboard',verifier});
+ const u=new URL(c.authorize);
+ for(const [k,v] of Object.entries({client_id:c.id,redirect_uri:callback(p),response_type:'code',scope:c.scopes,state:nonce,code_challenge:challenge,code_challenge_method:'S256'}))u.searchParams.set(k,v);
+ if(p==='google'){u.searchParams.set('access_type','offline');u.searchParams.set('prompt','consent select_account')}
+ else u.searchParams.set('prompt','select_account');
+ return u.toString();
+}
 for(const p of Object.keys(providers)){
-  app.get('/'+p+'/start',guard,(req,res)=>{try{res.redirect(oauthURL(p,req))}catch(e){res.status(503).send(e.message)}});
-  app.get('/'+p+'/callback',guard,async(req,res)=>{const n=String(req.query.state||''),rec=pending.get(n);pending.delete(n);if(!rec||rec.expiry<Date.now()||rec.p!==p||!equal(rec.session,cookies(req).dxcalendar)||!req.query.code)return res.status(400).send('Invalid or expired authorization attempt. Start again from Calendar Settings.');try{const tok=await tokenRequest(p,{grant_type:'authorization_code',code:String(req.query.code),redirect_uri:callback(p)});state.accounts[p]={token:tok,selected:[],calendars:[],updated:Date.now()};const list=await listCalendars(p);state.accounts[p].calendars=list;state.accounts[p].selected=list.map(c=>c.id);persist();res.redirect(base+(rec.returnTo==='admin'?'/admin?calendar=connected':'/?calendar=connected'))}catch(e){console.error('Calendar OAuth:',e.message);res.status(502).send('Calendar authorization failed. Return to Settings and try again.')}});
+ app.get('/'+p+'/start',guard,(req,res)=>{try{res.redirect(oauthURL(p,req))}catch(e){res.status(503).send(e.message)}});
+ app.get('/'+p+'/callback',guard,async(req,res)=>{
+  const n=String(req.query.state||''),rec=pending.get(n);
+  if(!rec||rec.expiry<Date.now()||rec.p!==p||!equal(rec.session,cookies(req).dxcalendar))return res.status(400).send('Invalid or expired authorization attempt. Start again from Calendar Settings.');
+  pending.delete(n);
+  if(req.query.error||!req.query.code)return res.redirect(base+'/admin?calendar=cancelled');
+  const previous=state.accounts[p];
+  try{
+   const tok=await tokenRequest(p,{grant_type:'authorization_code',code:String(req.query.code),redirect_uri:callback(p),code_verifier:rec.verifier});
+   const list=await listCalendars(p,tok.access_token);
+   if(state.accounts[p]!==previous)return res.status(409).send('Calendar connection changed. Start again from Connected Services.');
+   state.accounts[p]={token:tok,calendars:list,...connectionSelection(previous,list),updated:Date.now()};
+   persist();res.redirect(base+'/admin?calendar=connected');
+  }catch(e){console.error('Calendar OAuth:',p,e.message);res.redirect(base+'/admin?calendar=failed')}
+ });
 }
 async function tokenRequest(p,fields){const c=providers[p];const data=new URLSearchParams({...fields,client_id:c.id,client_secret:c.secret});const r=await fetch(c.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data,signal:AbortSignal.timeout(15000)});const out=await r.json();if(!r.ok||!out.access_token)throw Error(p+' authorization returned HTTP '+r.status);return {...out,expires_at:Date.now()+Number(out.expires_in||3600)*1000}}
 async function access(p){const acc=state.accounts[p];if(!acc)throw Error('Calendar is disconnected');let t=acc.token;if(t.expires_at>Date.now()+60000)return t.access_token;if(!t.refresh_token)throw Error('Reconnect '+p+' to restore access');const newer=await tokenRequest(p,{grant_type:'refresh_token',refresh_token:t.refresh_token});acc.token={...newer,refresh_token:newer.refresh_token||t.refresh_token};persist();return acc.token.access_token}
 async function getJSON(url,token,headers={}){const r=await fetch(url,{headers:{Authorization:'Bearer '+token,...headers},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Calendar API HTTP '+r.status);return r.json()}
-async function listCalendars(p){if(p==='icloud')return icloudCalendars();const token=await access(p);if(p==='google'){const v=await getJSON('https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250',token);return (v.items||[]).map(c=>({id:c.id,name:c.summary||c.id,color:c.backgroundColor||''}))}const v=await getJSON('https://graph.microsoft.com/v1.0/me/calendars?$top=100',token);return (v.value||[]).map(c=>({id:c.id,name:c.name||'Calendar',color:c.hexColor||''}))}
-async function fetchEvents(p,start,end){const a=state.accounts[p];if(!a)return [];if(p==='icloud')return icloudEvents(start,end);const token=await access(p),selected=a.selected||[];const events=[];for(const id of selected){const cal=a.calendars?.find(c=>c.id===id);if(!cal)continue;let url;if(p==='google'){url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(id)+'/events?'+new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',orderBy:'startTime',maxResults:'250'}).toString()}else{url='https://graph.microsoft.com/v1.0/me/calendars/'+encodeURIComponent(id)+'/calendarView?'+new URLSearchParams({startDateTime:start,endDateTime:end,$top:'250'}).toString()}const v=await getJSON(url,token,p==='microsoft'?{Prefer:'outlook.timezone="UTC"'}:{});for(const e of (p==='google'?v.items:v.value)||[]){if(e.isCancelled||e.status==='cancelled')continue;const date=p==='google'?(e.start?.dateTime||e.start?.date):(e.start?.dateTime?e.start.dateTime+'Z':null);if(!date)continue;events.push({title:p==='google'?e.summary||'Untitled event':e.subject||'Untitled event',date,source:p,calendar:cal.name,allDay:p==='google'?!e.start?.dateTime:!!e.isAllDay,day:p==='google'&&e.start?.date?e.start.date:(p==='microsoft'&&e.isAllDay?String(e.start?.dateTime||'').slice(0,10):undefined)})}}return events}
+async function listCalendars(p,accessToken){if(p==='icloud')return icloudCalendars();const token=accessToken||await access(p);if(p==='google'){const v=await getJSON('https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250',token);return (v.items||[]).map(c=>({id:c.id,name:c.summary||c.id,color:c.backgroundColor||''}))}const v=await getJSON('https://graph.microsoft.com/v1.0/me/calendars?$top=100',token);return (v.value||[]).map(c=>({id:c.id,name:c.name||'Calendar',color:c.hexColor||''}))}
+function graphDate(value){return typeof value==='string'&&value ? (/Z$|[+-]\d\d:\d\d$/.test(value)?value:value+'Z') : null}
+function familyEvent(event,description,end,endDay){
+ const title=plainCalendarText(event.title==='Untitled event'?'':event.title,180);
+ return {...event,title,description:plainCalendarText(description),end:typeof end==='string'?end:null,...(endDay?{endDay}:{})};
+}
+async function fetchEvents(p,start,end,purpose='standard',a=state.accounts[p]){
+ if(!a)return [];
+ const selected=selectedCalendars(a,purpose);
+ if(!selected.length)return [];
+ if(p==='icloud')return icloudEvents(start,end,purpose,a,selected);
+ const token=await access(p),events=[];
+ if(state.accounts[p]!==a)throw Error('Calendar connection changed');
+ for(const cal of selected){
+  let url;
+  if(p==='google'){
+   const params=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',orderBy:'startTime',maxResults:'250'});
+   if(purpose==='standard')params.set('fields','items(summary,start,status),nextPageToken');
+   url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(cal.id)+'/events?'+params.toString();
+  }else{
+   const params=new URLSearchParams({startDateTime:start,endDateTime:end,$top:'250'});
+   params.set('$select',purpose==='family'?'subject,start,end,isAllDay,isCancelled,body':'subject,start,isAllDay,isCancelled');
+   url='https://graph.microsoft.com/v1.0/me/calendars/'+encodeURIComponent(cal.id)+'/calendarView?'+params.toString();
+  }
+  const headers=p==='microsoft'?{Prefer:purpose==='family'?'outlook.timezone="UTC", outlook.body-content-type="text"':'outlook.timezone="UTC"'}:{};
+  const v=await getJSON(url,token,headers);
+  for(const e of (p==='google'?v.items:v.value)||[]){
+   if(e.isCancelled||e.status==='cancelled')continue;
+   const date=p==='google'?(e.start?.dateTime||e.start?.date):graphDate(e.start?.dateTime);
+   if(!date||!Number.isFinite(Date.parse(date)))continue;
+   const event={title:p==='google'?e.summary||'Untitled event':e.subject||'Untitled event',date,source:p,calendar:cal.name,allDay:p==='google'?!e.start?.dateTime:!!e.isAllDay,day:p==='google'&&e.start?.date?e.start.date:(p==='microsoft'&&e.isAllDay?String(e.start?.dateTime||'').slice(0,10):undefined)};
+   if(purpose==='family'){
+    const endDate=p==='google'?(e.end?.dateTime||e.end?.date):graphDate(e.end?.dateTime);
+    const endDay=event.allDay?(p==='google'?e.end?.date:String(e.end?.dateTime||'').slice(0,10)):undefined;
+    events.push(familyEvent(event,p==='google'?e.description:e.body?.content,endDate,endDay));
+   }else events.push(event);
+  }
+ }
+ return events;
+}
 const findProps=x=>{const a=x?.propstat||[];for(const p of a){const v=p?.prop;if(v)return v}return x?.prop||{}};
 const first=x=>Array.isArray(x)?x[0]:x;
 const href=x=>{if(typeof x==='string')return x;return first(x?.href)||''};
 const extractHref=x=>href(first(x?.href))||href(x);
 function secureDav(url){const u=new URL(url);if(u.protocol!=='https:'||!(u.hostname==='caldav.icloud.com'||u.hostname.endsWith('.icloud.com')))throw Error('Unsafe CalDAV server address');return u.toString()}
-async function dav(url,body,method='PROPFIND',depth='0'){const a=state.accounts.icloud;const auth=Buffer.from(a.username+':'+a.password).toString('base64');let current=secureDav(url);for(let hop=0;hop<4;hop++){const r=await fetch(current,{method,headers:{Authorization:'Basic '+auth,Depth:depth,'Content-Type':'application/xml; charset=utf-8'},body,redirect:'manual',signal:AbortSignal.timeout(20000)});if([301,302,307,308].includes(r.status)){const loc=r.headers.get('location');if(!loc)throw Error('iCloud redirect lacks a destination');current=secureDav(new URL(loc,current));continue}if(!r.ok)throw Error('iCloud CalDAV HTTP '+r.status);return xml.parse(await r.text())?.multistatus}throw Error('iCloud CalDAV redirected too many times')}
+async function dav(url,body,method='PROPFIND',depth='0',a=state.accounts.icloud){const auth=Buffer.from(a.username+':'+a.password).toString('base64');let current=secureDav(url);for(let hop=0;hop<4;hop++){const r=await fetch(current,{method,headers:{Authorization:'Basic '+auth,Depth:depth,'Content-Type':'application/xml; charset=utf-8'},body,redirect:'manual',signal:AbortSignal.timeout(20000)});if([301,302,307,308].includes(r.status)){const loc=r.headers.get('location');if(!loc)throw Error('iCloud redirect lacks a destination');current=secureDav(new URL(loc,current));continue}if(!r.ok)throw Error('iCloud CalDAV HTTP '+r.status);return xml.parse(await r.text())?.multistatus}throw Error('iCloud CalDAV redirected too many times')}
 const propBody=props=>'<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>'+props+'</d:prop></d:propfind>';
-async function discoverDav(){const root='https://caldav.icloud.com/';const x=await dav(root,propBody('<d:current-user-principal/>'));const principal=extractHref(findProps(first(x?.response))['current-user-principal']);if(!principal)throw Error('iCloud principal unavailable');const principalURL=secureDav(new URL(principal,root));const y=await dav(principalURL,propBody('<c:calendar-home-set/>'));const home=extractHref(findProps(first(y?.response))['calendar-home-set']);if(!home)throw Error('iCloud calendar home unavailable');return secureDav(new URL(home,principalURL))}
-async function icloudCalendars(){const home=await discoverDav();state.accounts.icloud.home=home;const x=await dav(home,propBody('<d:displayname/><d:resourcetype/>'),'PROPFIND','1');const out=[];for(const item of x?.response||[]){const props=findProps(item);if(!props.resourcetype||!Object.prototype.hasOwnProperty.call(props.resourcetype,'calendar'))continue;const u=secureDav(new URL(extractHref(item.href),home));out.push({id:u,name:typeof props.displayname==='string'?props.displayname:'iCloud Calendar'})}return out}
-function parseICS(raw,source,calendar){
+async function discoverDav(a){const root='https://caldav.icloud.com/';const x=await dav(root,propBody('<d:current-user-principal/>'),'PROPFIND','0',a);const principal=extractHref(findProps(first(x?.response))['current-user-principal']);if(!principal)throw Error('iCloud principal unavailable');const principalURL=secureDav(new URL(principal,root));const y=await dav(principalURL,propBody('<c:calendar-home-set/>'),'PROPFIND','0',a);const home=extractHref(findProps(first(y?.response))['calendar-home-set']);if(!home)throw Error('iCloud calendar home unavailable');return secureDav(new URL(home,principalURL))}
+async function icloudCalendars(a=state.accounts.icloud){const home=await discoverDav(a);a.home=home;const x=await dav(home,propBody('<d:displayname/><d:resourcetype/>'),'PROPFIND','1',a);const out=[];for(const item of x?.response||[]){const props=findProps(item);if(!props.resourcetype||!Object.prototype.hasOwnProperty.call(props.resourcetype,'calendar'))continue;const u=secureDav(new URL(extractHref(item.href),home));out.push({id:u,name:typeof props.displayname==='string'?props.displayname:'iCloud Calendar'})}return out}
+function parseICS(raw,source,calendar,purpose='standard',rangeStart=Date.now()-86400000,rangeEnd=Date.now()+35*86400000){
  const out=[];
  try{
   const parsed=new ICAL.Component(ICAL.parse(raw));
-  for(const v of parsed.getAllSubcomponents('vevent')){
+  const components=parsed.getAllSubcomponents('vevent');
+  for(const v of components){
    try{
-    const ev=new ICAL.Event(v);
+    const uid=v.getFirstPropertyValue('uid');
+    const exceptions=components.filter(component=>component.hasProperty('recurrence-id')&&component.getFirstPropertyValue('uid')===uid);
+    if(purpose==='family'&&v.hasProperty('recurrence-id')&&components.some(component=>!component.hasProperty('recurrence-id')&&component.getFirstPropertyValue('uid')===uid))continue;
+    const ev=purpose==='family'&&!v.hasProperty('recurrence-id')?new ICAL.Event(v,{exceptions,strictExceptions:true}):new ICAL.Event(v);
+    if(purpose==='family'&&String(v.getFirstPropertyValue('status')||'').toUpperCase()==='CANCELLED')continue;
     const originalAllDay=Boolean(ev.startDate?.isDate);
     const makeEvent=t=>({
      title:ev.summary||'Untitled event',
@@ -239,7 +308,17 @@ function parseICS(raw,source,calendar){
      source,calendar,allDay:originalAllDay,
      day:originalAllDay?t.toString().slice(0,10):undefined
     });
-    if(ev.isRecurring()){
+    if(purpose==='family'){
+     const append=(t,item=ev,end=item.endDate)=>{
+      if(String(item.component.getFirstPropertyValue('status')||'').toUpperCase()==='CANCELLED')return;
+      const startTime=t.toJSDate().getTime(),endTime=end.toJSDate().getTime();
+      if(startTime<=rangeEnd&&Math.max(startTime,endTime)>=rangeStart)
+       out.push(familyEvent({title:item.summary||'Untitled event',date:t.toJSDate().toISOString(),source,calendar,allDay:t.isDate,day:t.isDate?t.toString().slice(0,10):undefined},item.description,end.toJSDate().toISOString(),t.isDate?end.toString().slice(0,10):undefined));
+     };
+     if(ev.isRecurring()){
+      const it=ev.iterator();for(let i=0;i<12000;i++){const t=it.next();if(!t||t.toJSDate().getTime()>rangeEnd)break;const detail=ev.getOccurrenceDetails(t);append(detail.startDate,detail.item,detail.endDate)}
+     }else append(ev.startDate);
+    }else if(ev.isRecurring()){
      const it=ev.iterator(),limit=12000;
      for(let i=0;i<limit;i++){
       const t=it.next();if(!t)break;
@@ -253,28 +332,76 @@ function parseICS(raw,source,calendar){
  }catch(e){console.error('Could not parse calendar response:',e.message)}
  return out;
 }
-async function icloudEvents(start,end){const a=state.accounts.icloud,items=[];for(const id of a.selected||[]){const cal=a.calendars?.find(c=>c.id===id);if(!cal)continue;const body='<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="'+start.replace(/[-:]/g,'').replace('.000','')+'" end="'+end.replace(/[-:]/g,'').replace('.000','')+'"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>';const x=await dav(id,body,'REPORT','1');for(const r of x?.response||[]){const data=findProps(r)['calendar-data'];if(typeof data==='string')items.push(...parseICS(data,'icloud',cal.name))}}return items.filter(e=>new Date(e.date)>=new Date(start)&&new Date(e.date)<=new Date(end))}
-app.get('/calendars',guard,async(_req,res)=>{try{const result={};for(const p of Object.keys(state.accounts)){const acc=state.accounts[p];result[p]={calendars:acc.calendars||[],selected:acc.selected||[],updated:acc.updated||0}}res.json(result)}catch{res.status(500).json({error:'Unable to list calendars'})}});
-app.post('/calendars/:provider/selection',guard,(req,res)=>{const p=req.params.provider,a=state.accounts[p];if(!a)return res.status(404).json({error:'Provider not connected'});const chosen=req.body?.selected;if(!Array.isArray(chosen)||chosen.length>100||chosen.some(id=>typeof id!=='string'||!a.calendars.some(c=>c.id===id)))return res.status(400).json({error:'Invalid calendars'});a.selected=chosen;persist();res.json({ok:true})});
-app.post('/icloud/connect',guard,async(req,res)=>{const username=String(req.body?.username||'').trim(),password=String(req.body?.password||'');if(!/^\S+@\S+\.\S+$/.test(username)||password.length<8||password.length>200)return res.status(400).json({error:'Enter Apple Account email and an app-specific password'});const old=state.accounts.icloud;state.accounts.icloud={username,password,selected:[],calendars:[]};try{const calendars=await icloudCalendars();state.accounts.icloud.calendars=calendars;state.accounts.icloud.selected=calendars.map(c=>c.id);state.accounts.icloud.updated=Date.now();persist();res.json({ok:true,calendars:calendars.length})}catch(e){if(old)state.accounts.icloud=old;else delete state.accounts.icloud;console.error('iCloud connect:',e.message);res.status(502).json({error:'iCloud authorization or calendar discovery failed. Check your app-specific password.'})}});
+async function icloudEvents(start,end,purpose='standard',a=state.accounts.icloud,selected=selectedCalendars(a,purpose)){
+ const items=[];
+ for(const cal of selected){
+  const body='<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="'+start.replace(/[-:]/g,'').replace('.000','')+'" end="'+end.replace(/[-:]/g,'').replace('.000','')+'"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>';
+  const x=await dav(cal.id,body,'REPORT','1',a);
+  for(const r of x?.response||[]){const data=findProps(r)['calendar-data'];if(typeof data==='string')items.push(...parseICS(data,'icloud',cal.name,purpose,Date.parse(start),Date.parse(end)))}
+ }
+ return purpose==='family'?items:items.filter(e=>new Date(e.date)>=new Date(start)&&new Date(e.date)<=new Date(end));
+}
+app.get('/calendars',guard,(_req,res)=>{
+ const result={};
+ for(const p of calendarProviders){const acc=state.accounts[p];if(acc)result[p]={calendars:acc.calendars||[],selected:acc.selected||[],familyCalendarIds:familyCalendarIds(acc),updated:acc.updated||0}}
+ res.json(result);
+});
+app.post('/calendars/:provider/discover',guard,async(req,res)=>{
+ const p=req.params.provider,a=calendarProviders.includes(p)?state.accounts[p]:null;
+ if(!a)return res.status(404).json({error:'Provider not connected'});
+ try{
+  const calendars=p==='icloud'?await icloudCalendars(a):await listCalendars(p);
+  if(state.accounts[p]!==a)return res.status(409).json({error:'Calendar connection changed; try again.'});
+  Object.assign(a,connectionSelection(a,calendars),{calendars,updated:Date.now()});
+  persist();res.json({ok:true,count:calendars.length});
+ }catch{res.status(502).json({error:'Unable to discover calendars. Reconnect this provider if authorization has expired.'})}
+});
+app.post('/calendars/:provider/selection',guard,(req,res)=>{
+ const p=req.params.provider,a=calendarProviders.includes(p)?state.accounts[p]:null;
+ if(!a)return res.status(404).json({error:'Provider not connected'});
+ try{Object.assign(a,validateCalendarSelection(a,req.body));persist();res.json({ok:true})}
+ catch(e){res.status(400).json({error:e.message})}
+});
+app.post('/icloud/connect',guard,async(req,res)=>{
+ const username=String(req.body?.username||'').trim(),password=String(req.body?.password||'');
+ if(!/^\S+@\S+\.\S+$/.test(username)||password.length<8||password.length>200)return res.status(400).json({error:'Enter Apple Account email and an app-specific password'});
+ const previous=state.accounts.icloud,candidate={username,password,selected:[],calendars:[]};
+ try{
+  const calendars=await icloudCalendars(candidate);
+  if(state.accounts.icloud!==previous)return res.status(409).json({error:'Calendar connection changed; try again.'});
+  Object.assign(candidate,{calendars,...connectionSelection(previous,calendars),updated:Date.now()});
+  state.accounts.icloud=candidate;persist();res.json({ok:true,calendars:calendars.length});
+ }catch(e){console.error('iCloud connect:',e.message);res.status(502).json({error:'iCloud authorization or calendar discovery failed. Check your app-specific password.'})}
+});
 app.post('/disconnect/:provider',guard,(req,res)=>{if(!['google','microsoft','icloud'].includes(req.params.provider))return res.status(400).json({error:'Unsupported provider'});delete state.accounts[req.params.provider];persist();res.json({ok:true})});
 
-app.get('/events',guard,async(req,res)=>{
- if(!req.query.refresh&&Date.now()-cache.time<120000)return res.json({events:cache.events,errors:cache.errors||{},refreshedAt:cache.time});
- const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();
+// Independent purpose-scoped feeds with a snapshot check before serving or
+// caching results. A reclassification/disconnect during an upstream request
+// must never repopulate the ordinary feed with newly private family entries.
+async function readCalendarFeed(purpose,force=false){
+ const snapshot=calendarSnapshot(state.accounts),runtime=tenantRuntime();
+ const saved=purpose==='family'?runtime.familyCache:runtime.cache;
+ const valid=saved?.snapshot&&sameCalendarSnapshot(saved.snapshot,state.accounts);
+ if(valid&&!force&&Date.now()-saved.time<120000)return {events:saved.events,errors:saved.errors||{},refreshedAt:saved.time,stale:!!Object.keys(saved.errors||{}).length};
+ const now=Date.now(),days=purpose==='family'?60:1,endDays=purpose==='family'?60:35;
+ const start=new Date(now-days*86400000).toISOString(),end=new Date(now+endDays*86400000).toISOString();
  const events=[],errors={};
- const providers=Object.keys(state.accounts);
- for(const p of providers){
-  try{events.push(...await fetchEvents(p,start,end))}
-  catch(e){console.error('Calendar fetch '+p+':',e.message);errors[p]='Sync unavailable'}
+ for(const {provider,account} of snapshot){
+  try{events.push(...await fetchEvents(provider,start,end,purpose,account))}
+  catch(e){errors[provider]='Sync unavailable';console.warn('Calendar refresh:',provider,e.message)}
  }
- const complete=providers.length>0&&Object.keys(errors).length===0;
- if(events.length||complete){
-  cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);
-  cache.time=Date.now();
- }else if(!cache.time)cache.time=Date.now();
- cache.errors=errors;
- res.json({events:cache.events||[],errors,refreshedAt:cache.time,stale:Object.keys(errors).length>0});
+ if(!sameCalendarSnapshot(snapshot,state.accounts))return {events:[],errors:{selection:'Calendar selection changed; refreshing'},refreshedAt:0,stale:true};
+ const stale=!!Object.keys(errors).length;
+ // Use cached values only for this exact set of connections and purposes.
+ const result=events.length||!stale?events.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)).slice(0,purpose==='family'?1000:400):valid?saved.events:[];
+ const next={events:result,errors,time:Date.now(),snapshot};
+ if(purpose==='family')runtime.familyCache=next;else runtime.cache=next;
+ return {events:result,errors,refreshedAt:next.time,stale};
+}
+app.get('/events',guard,async(req,res)=>res.json({...await readCalendarFeed('standard',Boolean(req.query.refresh)),authoritative:true}));
+app.get('/family-calendar',guard,async(req,res)=>{
+ const result=await readCalendarFeed('family',Boolean(req.query.refresh));
+ res.json({...familyFeed(result.events),errors:result.errors,refreshedAt:result.refreshedAt,stale:result.stale});
 });
 
 /* EcoFlow official Open API. Read-only: no device control endpoints are exposed. */
@@ -1676,20 +1803,12 @@ app.get('/dashboard-sync/status',(req,res)=>{
 // developer keys never leave this server.
 app.get('/dashboard-sync/calendar',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view the calendar'});
- if(Date.now()-cache.time<120000&&cache.time)return res.json({events:cache.events||[],errors:cache.errors||{},refreshedAt:cache.time});
- const events=[],errors={};
- const start=new Date(Date.now()-86400000).toISOString(),end=new Date(Date.now()+35*86400000).toISOString();
- const providers=Object.keys(state.accounts);
- for(const provider of providers){
-  try{events.push(...await fetchEvents(provider,start,end))}
-  catch(e){errors[provider]='Sync unavailable';console.warn('Shared display calendar refresh:',provider,e.message)}
- }
- if(events.length||!Object.keys(errors).length){
-  cache.events=events.sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,400);
-  cache.time=Date.now();
- }
- cache.errors=errors;
- res.json({events:cache.events||[],errors,refreshedAt:cache.time,stale:!!Object.keys(errors).length});
+ res.json({...await readCalendarFeed('standard'),authoritative:true});
+});
+app.get('/dashboard-sync/family-calendar',async(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view family calendar data'});
+ const result=await readCalendarFeed('family');
+ res.json({...familyFeed(result.events),errors:result.errors,refreshedAt:result.refreshedAt,stale:result.stale});
 });
 app.get('/dashboard-sync/energy',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view energy data'});
