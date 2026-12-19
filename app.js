@@ -252,6 +252,8 @@ function renderBrowserBottomStrip(){
  applySlotAppearance(node,4);
  const quotes=marketData?.quotes||[];
  const widgets=DashboardLayout.bottomWidgets(s),mode=widgets[bottomStripFace%widgets.length];
+ node.classList.toggle('has-fact',mode==='facts');
+ if(mode!=='facts')node.style.removeProperty('--bottom-fact-font');
  if(mode==='news'){
   tickerSignature='';node.classList.remove('has-stock-ticker');node.classList.add('has-news');
   const html='<strong>NEWS</strong>'+newsHTML(true);if(node._newsHTML!==html){node.innerHTML=html;node._newsHTML=html}
@@ -275,10 +277,33 @@ function renderBrowserBottomStrip(){
  const eligible=bottomFacts.filter(f=>!/^factfacts/i.test(f.source||''));
  const fact=eligible.length?eligible[bottomFactCursor%eligible.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
  const label=document.createElement('strong'),content=document.createElement('span');
- label.textContent='DID YOU KNOW?';content.textContent=fact.text;
+ label.textContent='DID YOU KNOW?';content.className='bottom-fact';content.textContent=fact.text;
  if(fact.source)content.title=fact.source;
  while(node.firstChild)node.removeChild(node.firstChild);
- node.appendChild(label);node.appendChild(content);
+ node.appendChild(label);node.appendChild(content);fitBottomFact();
+}
+function fitBottomFact(){
+ const node=$('browserBottomStrip'),fact=node?.querySelector('.bottom-fact'),label=node?.querySelector('strong');
+ if(!fact||!label)return;
+ node.style.removeProperty('--bottom-fact-font');
+ // Small screens let the entire strip grow with the fact instead of
+ // lowering the font size to squeeze it into a fixed-height box.
+ if(window.innerWidth<=760||window.innerHeight<=540||!node.clientHeight||!node.clientWidth)return;
+ const style=window.getComputedStyle(node);
+ const availableHeight=node.clientHeight-parseFloat(style.paddingTop||0)-parseFloat(style.paddingBottom||0)-label.getBoundingClientRect().height-(parseFloat(style.rowGap)||4)-1;
+ const width=fact.clientWidth;
+ if(availableHeight<=0||!width)return;
+ const fits=size=>{
+  node.style.setProperty('--bottom-fact-font',size+'px');
+  return Math.ceil(fact.getBoundingClientRect().height)<=availableHeight&&fact.scrollWidth<=width+1;
+ };
+ let high=Math.min(42,Math.max(20,width/20)),low=0;
+ if(fits(high))low=high;
+ else for(let n=0;n<8;n++){
+  const mid=(low+high)/2;
+  if(fits(mid))low=mid;else high=mid;
+ }
+ node.style.setProperty('--bottom-fact-font',Math.max(.1,Math.floor(low*100)/100)+'px');
 }
 window.addEventListener('resize',measureTicker);
 const tickerMotionPreference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -1050,7 +1075,7 @@ function renderBrowserFourCards(grid){
  nextCards.forEach((card,i)=>{if(grid.children[i]!==card)grid.insertBefore(card,grid.children[i]||null)});
 }
 let gridFrame=0;
-function scheduleGridLayout(){if(gridFrame)cancelAnimationFrame(gridFrame);gridFrame=requestAnimationFrame(()=>{gridFrame=0;fitBrowserCards()})}
+function scheduleGridLayout(){if(gridFrame)cancelAnimationFrame(gridFrame);gridFrame=requestAnimationFrame(()=>{gridFrame=0;fitBrowserCards();fitBottomFact()})}
 window.addEventListener('resize',scheduleGridLayout,{passive:true});
 function pagedCalendarHTML(){
  const today=localDayKey(new Date()),tomorrowDate=new Date();
@@ -1113,19 +1138,29 @@ function fitBrowserCards(){
   const inner=content.querySelector('.tv-content-fit');
   const current=!!inner&&inner.classList.contains('tv-current-fit');
   content.classList.toggle('tv-current-content',current);
-  // Reset the last measurement before checking the card's natural dimensions.
-  content.style.removeProperty('--tv-current-height');
-  content.style.removeProperty('--tv-current-width');
+  // Clear the previous size before measuring, including after a weather
+  // rotation or window resize. The Today's Weather wrapper stays 100% wide.
+  content.style.removeProperty('--tv-weather-height');
+  content.style.removeProperty('--tv-weather-font');
   if(current){
    content.style.setProperty('--tv-content-scale','1');
    if(window.innerWidth>760&&window.innerHeight>540&&content.clientHeight&&content.clientWidth){
     const width=content.clientWidth,height=content.clientHeight;
-    // Natural block sizes include all summary rows, metric tiles and alerts,
-    // unlike a vertically centered, already-constrained flex child.
-    const scale=Math.min(1,height/Math.max(1,inner.scrollHeight,Math.ceil(inner.getBoundingClientRect().height)),width/Math.max(1,inner.scrollWidth));
-    content.style.setProperty('--tv-current-width',(width/scale)+'px');
-    content.style.setProperty('--tv-current-height',(height/scale)+'px');
-    content.style.setProperty('--tv-content-scale',String(scale));
+    // Pick a readable font based on width, then find the largest size that
+    // fits the actual natural height. All weather gaps and text use em units.
+    // Leave one pixel for browser rounding; never scale the layout box.
+    const fits=size=>{
+     content.style.setProperty('--tv-weather-font',size+'px');
+     return Math.ceil(inner.getBoundingClientRect().height)<=height-1&&inner.scrollHeight<=height-1&&inner.scrollWidth<=width+1;
+    };
+    let high=Math.min(24,Math.max(12,width/22)),low=0;
+    if(fits(high))low=high;
+    else for(let n=0;n<8;n++){
+     const mid=(low+high)/2;
+     if(fits(mid))low=mid;else high=mid;
+    }
+    content.style.setProperty('--tv-weather-font',Math.max(.1,Math.floor(low*100)/100)+'px');
+    content.style.setProperty('--tv-weather-height',height+'px');
    }
   }else if(inner){
    const scale=fixed&&content.clientHeight?Math.min(1,content.clientHeight/Math.max(1,inner.scrollHeight),content.clientWidth/Math.max(1,inner.scrollWidth)):1;

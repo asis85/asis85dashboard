@@ -617,6 +617,15 @@ body.browser-apple-tv.tv-compact #grid.browser-four-grid>.browser-four-card{padd
  .browser-bottom-strip>strong,.browser-bottom-strip>small{flex:1 1 100%;text-align:left}
  .bottom-quotes,.bottom-fact{flex:1 1 100%;text-align:left}
 }
+/* Facts use the whole fifth card and a readable headline-sized type scale. */
+body.browser-apple-tv .browser-bottom-strip.has-fact{flex-direction:column;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px;text-align:center}
+body.browser-apple-tv .browser-bottom-strip.has-fact>strong{flex:0 0 auto;line-height:1.1;text-align:center}
+body.browser-apple-tv .browser-bottom-strip.has-fact>.bottom-fact{
+ flex:0 0 auto;display:block;width:100%;min-width:0;max-width:100%;
+ font-size:24px;font-size:var(--bottom-fact-font,clamp(19px,2.4vw,38px));
+ font-weight:700;line-height:1.15;text-align:center;overflow-wrap:break-word;overflow-wrap:anywhere;
+ -webkit-text-size-adjust:100%;text-size-adjust:100%;
+}
 body.browser-apple-tv.remote-night-clock #remoteClock{display:grid!important}
 body.browser-apple-tv.remote-night-clock #greeting,body.browser-apple-tv.remote-night-clock header,body.browser-apple-tv.remote-night-clock #grid.browser-four-grid,body.browser-apple-tv.remote-night-clock #browserBottomStrip{display:none!important}
 body.browser-apple-tv.remote-night-clock main{display:grid!important;place-items:center}
@@ -731,14 +740,27 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
 #dashboardBrandSubtitle{text-transform:uppercase;overflow-wrap:anywhere}
 #dashboardBrandSubtitle[hidden]{display:none!important}
 .weather-current-summary{text-align:center}
-/* Never shrink the summary below its natural height. The measured wrapper
-   reserves the metric row and any alerts, then scales all content together. */
-body.browser-apple-tv .tv-current-fit{display:flex;flex-direction:column;width:var(--tv-current-width,100%);height:var(--tv-current-height,auto)}
-body.browser-apple-tv .tv-weather-today{flex:1 0 auto;display:flex;flex-direction:column;min-width:0}
-body.browser-apple-tv .tv-weather-today .weather-current-summary{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+/* Reflow Today's Weather at its real card width. Never transform the
+   wrapper: Safari can constrain the enlarged layout box before scaling,
+   leaving the right side empty. Only typography and spacing get smaller. */
+body.browser-apple-tv .tv-current-fit{
+ display:flex;flex-direction:column;width:100%;max-width:100%;min-width:0;
+ height:var(--tv-weather-height,auto);transform:none!important;
+ font-size:16px;font-size:var(--tv-weather-font,clamp(14px,1.2vw,20px));
+ line-height:1.2;-webkit-text-size-adjust:100%;text-size-adjust:100%;
+}
+body.browser-apple-tv .tv-weather-today{flex:1 0 auto;display:flex;flex-direction:column;min-width:0;width:100%}
+body.browser-apple-tv .tv-weather-today .weather-current-summary{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;gap:.22em;min-width:0;width:100%;overflow-wrap:anywhere}
 body.browser-apple-tv .tv-weather-today .weather-current-summary>*{flex-shrink:0}
-body.browser-apple-tv .tv-weather-today .weather-insights{flex:0 0 auto;margin-top:.55em}
-body.browser-apple-tv .tv-current-fit>.tv-weather-alert{flex:0 0 auto;overflow-wrap:anywhere}
+body.browser-apple-tv .tv-weather-today .tv-weather-location{font-size:.9em;line-height:1.2;margin:0}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .tv-current-fit .weather-current-summary .big{font-size:3.8em!important;line-height:1.06;letter-spacing:-.035em}
+body.browser-apple-tv .tv-weather-today .weather-current-summary p{font-size:.95em;line-height:1.2;margin:0!important}
+body.browser-apple-tv .tv-weather-today .weather-insights{flex:0 0 auto;width:100%;min-width:0;gap:.5em;margin:.55em 0 0!important}
+body.browser-apple-tv .tv-weather-today .weather-insights>div{gap:.16em;padding:.4em .2em;border-radius:.7em;line-height:1.2;overflow-wrap:anywhere}
+body.browser-apple-tv .tv-weather-today .weather-insights span{font-size:1.35em;line-height:1.15}
+body.browser-apple-tv .tv-weather-today .weather-insights small{font-size:.78em;line-height:1.2}
+body.browser-apple-tv .tv-weather-today .weather-insights strong{font-size:.92em;line-height:1.2;white-space:normal}
+body.browser-apple-tv .tv-current-fit>.tv-weather-alert{flex:0 0 auto;font-size:.8em;line-height:1.2;overflow-wrap:anywhere}
 @media(min-width:761px) and (min-height:541px){
  body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .tv-current-content{overflow:hidden}
 }
