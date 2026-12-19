@@ -746,8 +746,11 @@ function markProfileChanged(){
 }
 const newsFields=[['profileNewsLocation','newsLocation',''],['profileNewsKeywords','newsKeywords',''],['profileNewsStyle','newsStyle','headline'],['profileNewsRotate','newsRotateSeconds',15],['profileNewsRefresh','newsRefreshMinutes',15],['profileNewsAge','newsMaxAgeHours',24],['profileNewsOrder','newsCategoryOrder','mixed'],['profileNewsSource','newsShowSource',true],['profileNewsTime','newsShowTime',true]];
 function updateNewsControls(){
- const chosen=profileDraft.settings.newsCategories||['top'];
+ const settings=profileDraft.settings,chosen=settings.newsCategories||['top'];
  $('profileNewsLocal').hidden=!chosen.includes('local');$('profileNewsCustom').hidden=!chosen.includes('custom');
+ const zip=String(settings.zip||'').trim(),place=String(settings.place?.name||'').trim();
+ const location=place&&/^\d{5}$/.test(zip)?place+' · ZIP '+zip:place||zip;
+ $('profileNewsWeatherLocation').textContent=settings.newsLocation?.trim()?'Using your news-location override. Clear it to follow weather.':location?'Automatically following weather: '+location:'Set a city or ZIP for weather, or enter a news-location override.';
 }
 function renderNewsSettings(){
  const chosen=profileDraft.settings.newsCategories||['top'];
@@ -762,7 +765,13 @@ $('profileNewsCategories').onchange=e=>{
  profileDraft.settings.newsCategories=chosen;markProfileChanged();
 };
 for(const [id,key,def] of newsFields)$(id).onchange=e=>{
- if(!profileDraft)return;profileDraft.settings[key]=typeof def==='boolean'?e.target.checked:typeof def==='number'?Number(e.target.value):e.target.value.trim();markProfileChanged();
+ if(!profileDraft)return;profileDraft.settings[key]=typeof def==='boolean'?e.target.checked:typeof def==='number'?Number(e.target.value):e.target.value.trim();updateNewsControls();markProfileChanged();
+};
+$('profileNewsLocalOnly').onclick=()=>{
+ if(!profileDraft)return;
+ profileDraft.settings.newsCategories=['local'];
+ profileDraft.settings.newsLocation='';
+ renderNewsSettings();markProfileChanged();
 };
 $('profileNewsShortcut').onclick=()=>{showProfileTab('widgets');$('profileNewsSettings').open=true;$('profileNewsSettings').querySelector('summary').focus()};
 function bottomChoice(settings){const current=DashboardLayout.bottomWidgets(settings);return Object.keys(bottomChoices).find(k=>bottomChoices[k].length===current.length&&bottomChoices[k].every(v=>current.includes(v)))||'stocks'}

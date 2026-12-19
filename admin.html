@@ -328,12 +328,13 @@ body.profile-preview-open{overflow:hidden}
 <div><label for="profileBottomStripHeight">Height</label><select id="profileBottomStripHeight"><option value="10">Compact</option><option value="14">Balanced</option><option value="18">Large</option></select></div>
 </div>
 
-<button type="button" id="profileNewsShortcut" hidden>Customize news categories</button><p class="subtle">Choose what rotates in this full-width card. News is available on browsers; current native Apple TV and iPad apps retain their Stocks / Random facts fallback until updated.</p>
+<button type="button" id="profileNewsShortcut" hidden>Customize news categories</button><p class="subtle">Choose what rotates in this full-width card. News is available on the web and native Apple TV / iPad apps with News support (build 21 or later).</p>
 </div>
 </div><div data-profile-panel="widgets" hidden><h2>Widget settings</h2><details class="profile-extra" id="profileNewsSettings"><summary>News</summary>
 <p class="subtle">Choose the headlines for this dashboard profile. News is only shown after selecting News in Layout or the fifth card.</p>
 <div id="profileNewsCategories" class="profile-slot-picks"></div>
-<div id="profileNewsLocal" hidden><label for="profileNewsLocation">Local news location (city or ZIP)</label><input id="profileNewsLocation" maxlength="120" placeholder="Use dashboard weather location"></div>
+<button type="button" id="profileNewsLocalOnly">Use weather location — local news only</button>
+<div id="profileNewsLocal" hidden><p class="subtle" id="profileNewsWeatherLocation"></p><label for="profileNewsLocation">Override local news location (optional city or ZIP)</label><input id="profileNewsLocation" maxlength="120" placeholder="Leave blank to follow the weather location"></div>
 <div id="profileNewsCustom" hidden><label for="profileNewsKeywords">Custom topics or keywords</label><input id="profileNewsKeywords" maxlength="120" placeholder="e.g. Norwegian Cruise Line OR Apple"></div>
 <div class="profile-bottom-options">
 <div><label for="profileNewsStyle">Display style</label><select id="profileNewsStyle"><option value="headline">Large headline</option><option value="list">Headline list</option><option value="ticker">Scrolling ticker</option></select></div>
@@ -441,4 +442,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=2"></script><script src="/admin.js?v=45"></script></body></html>
+</main><script src="/dashboard-layout.js?v=2"></script><script src="/admin.js?v=46"></script></body></html>

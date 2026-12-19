@@ -22,6 +22,27 @@ test('news settings validate values and never accept an arbitrary upstream host'
  url=new URL(newsFeedURL('custom',{newsKeywords:'Travel & Cruises'}));assert.equal(url.searchParams.get('q'),'Travel & Cruises');
  assert.equal(newsFeedURL('custom',{}),null);
 });
+test('local news follows weather ZIP and locality; explicit overrides and city-only profiles still work',async()=>{
+ const query=settings=>new URL(newsFeedURL('local',settings)).searchParams.get('q');
+ const weather={zip:'98503',place:{name:'Lacey, Washington'}};
+ assert.equal(query(weather),'"98503" OR "Lacey, Washington"');
+ assert.equal(query({...weather,newsLocation:'  '}),query(weather));
+ assert.equal(query({...weather,newsLocation:'Seattle, WA'}),'Seattle, WA local news');
+ assert.equal(query({zip:'98501'}),'98501 local news');
+ assert.equal(query({zip:'Portland',place:{name:'Portland, Oregon'}}),'Portland, Oregon local news');
+ assert.equal(query({place:{name:'Olympia, Washington'}}),'Olympia, Washington local news');
+ assert.equal(newsFeedURL('local',{}),null);
+ const calls=[];
+ const service=createNewsService({now:()=>now,fetcher:async url=>{
+  calls.push(new URL(url).searchParams.get('q'));return new Response(feed(item('Local headline')));
+ }});
+ const tenant={},settings={...weather,bottomStripWidgets:['news'],newsCategories:['local']};
+ const first=await service(tenant,settings);
+ assert.deepEqual(first.articles.map(a=>a.category),['local']);
+ assert.deepEqual(calls,[query(weather)]);
+ const changed={...settings,zip:'97201',place:{name:'Portland, Oregon'}};
+ await service(tenant,changed);assert.deepEqual(calls,[query(weather),query(changed)]);
+});
 test('headline parsing is bounded and drops unsafe, malformed and future entries',()=>{
  const articles=parseHeadlines(feed(item('News &amp; updates'),item('Unsafe','2',now-1000,'News','javascript:alert(1)'),item('Future','3',now+3600000),item('Bad host','4',now-1000,'News','https://news.google.com.evil.test/rss/articles/4')),'top',now);
  assert.equal(articles.length,1);assert.deepEqual(articles[0],{title:'News & updates',source:'Example News',url:'https://news.google.com/rss/articles/1',publishedAt:now-60000,category:'top'});
