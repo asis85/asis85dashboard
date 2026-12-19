@@ -137,16 +137,18 @@ function landscape(bounds){
   });
   const todayCard=weatherPage.locator(".browser-four-card[data-widget=\"Today's Weather\"]");
   await todayCard.locator('.weather-insights').waitFor();
-  async function checkTodayBounds(width,height,stripHeight,alert='No active NWS alerts',stripEnabled=true){
+  async function checkTodayBounds(width,height,stripHeight,alert='No active NWS alerts',stripEnabled=true,resizeOnly=false){
    await weatherPage.setViewportSize({width,height});
-   await weatherPage.evaluate(({stripHeight,alert,stripEnabled})=>{
+   if(!resizeOnly)await weatherPage.evaluate(({stripHeight,alert,stripEnabled})=>{
     s.bottomStripHeight=stripHeight;s.bottomStripEnabled=stripEnabled;weather.alert=alert;render();
    },{stripHeight,alert,stripEnabled});
    await weatherPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const geometry=await todayCard.evaluate(card=>{
     const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,left:r.left,bottom:r.bottom,right:r.right,width:r.width,height:r.height}};
     const content=card.querySelector('.widget-content'),summary=card.querySelector('.weather-current-summary'),metrics=card.querySelector('.weather-insights'),alert=card.querySelector('.tv-weather-alert');
-    return {content:rect(content),summary:rect(summary),rows:[...summary.children].map(rect),metrics:rect(metrics),values:[...metrics.querySelectorAll('div,div>*')].map(rect),alert:alert&&rect(alert),scale:Number(content.style.getPropertyValue('--tv-content-scale'))};
+    const wrapper=card.querySelector('.tv-current-fit'),range=document.createRange();
+    range.selectNodeContents(summary.querySelector('.big'));
+    return {content:rect(content),wrapper:rect(wrapper),summary:rect(summary),temperature:rect(range),rows:[...summary.children].map(rect),metrics:rect(metrics),boxes:[...metrics.children].map(rect),values:[...metrics.querySelectorAll('div,div>*')].map(rect),alert:alert&&rect(alert),font:parseFloat(getComputedStyle(wrapper).fontSize),transform:getComputedStyle(wrapper).transform};
    });
    const label=JSON.stringify({width,height,stripHeight,stripEnabled,geometry});
    const tolerance=2;
@@ -157,12 +159,33 @@ function landscape(bounds){
    }
    for(let i=1;i<geometry.rows.length;i++)assert.ok(geometry.rows[i-1].bottom<=geometry.rows[i].top+tolerance,label);
    assert.ok(geometry.rows.at(-1).bottom<=geometry.metrics.top+tolerance,label);
-   assert.ok(geometry.metrics.width>=geometry.content.width-tolerance,label);
+   // The visual bounds, not just the outer wrapper, must span the full width.
+   // This catches the previous Safari failure where the transform shrank the
+   // weather toward the left while its card still filled the grid.
+   assert.equal(geometry.transform,'none',label);
+   for(const item of [geometry.wrapper,geometry.summary,geometry.metrics]){
+    assert.ok(Math.abs(item.left-geometry.content.left)<=tolerance,label);
+    assert.ok(Math.abs(item.right-geometry.content.right)<=tolerance,label);
+   }
+   assert.ok(Math.abs(geometry.boxes[0].left-geometry.content.left)<=tolerance,label);
+   assert.ok(Math.abs(geometry.boxes[2].right-geometry.content.right)<=tolerance,label);
+   assert.ok(geometry.boxes.every(b=>Math.abs(b.width-geometry.boxes[0].width)<=tolerance),label);
+   const middle=rect=>(rect.left+rect.right)/2;
+   assert.ok(Math.abs(middle(geometry.temperature)-middle(geometry.content))<=tolerance,label);
    if(geometry.alert)assert.ok(geometry.metrics.bottom<=geometry.alert.top+tolerance,label);
    if(width>760&&height>540&&stripEnabled)landscape(await layoutBounds(weatherPage));
-   return geometry.scale;
+   return geometry;
   }
-  assert.ok(await checkTodayBounds(1600,680,18)<1,'Short wide browser must shrink the content');
+  const short=await checkTodayBounds(1600,680,18);
+  const tall=await checkTodayBounds(1600,1080,18,'No active NWS alerts',true,true);
+  assert.ok(short.font<tall.font,'Short wide browser must shrink the typography');
+  // Resize only, without re-rendering or changing settings, in both directions.
+  const wide=await checkTodayBounds(1920,1080,18,'No active NWS alerts',true,true);
+  const narrow=await checkTodayBounds(800,1080,18,'No active NWS alerts',true,true);
+  assert.ok(narrow.font<wide.font&&narrow.metrics.width<wide.metrics.width);
+  const wideAgain=await checkTodayBounds(1920,1080,18,'No active NWS alerts',true,true);
+  assert.ok(Math.abs(wide.metrics.width-wideAgain.metrics.width)<=2&&Math.abs(wide.font-wideAgain.font)<=.1);
+  await checkTodayBounds(1700,680,18,'No active NWS alerts',true,true);
   for(const [width,height] of [[1920,1080],[1700,700],[1440,650],[1280,720],[1024,600],[800,600],[390,844],[1280,500]]){
    for(const stripHeight of [10,14,18])await checkTodayBounds(width,height,stripHeight);
   }
@@ -171,8 +194,45 @@ function landscape(bounds){
   await weatherPage.evaluate(()=>{s.tvBrowserSlots[1].widgets=['7-Day Forecast'];render()});
   await weatherPage.locator('.tv-weather-week .tv-weather-day').first().waitFor();
   assert.equal(await weatherPage.locator('.tv-weather-day').count(),7);
+  console.log('Weather: horizontal-only and vertical-only resize, centered temperature, full-width equal metrics without transforms, alerts, rotation and all fifth-card heights passed.');
+  const shortFact='A day on Venus lasts longer than a Venusian year.';
+  const longFact='This is a deliberately long display fixture. '.repeat(5).trim();
+  async function checkFactBounds(width,height,stripHeight,text,resizeOnly=false){
+   await weatherPage.setViewportSize({width,height});
+   if(!resizeOnly)await weatherPage.evaluate(({stripHeight,text})=>{
+    s.bottomStripWidgets=['facts'];s.bottomStripEnabled=true;s.bottomStripHeight=stripHeight;
+    bottomFacts=[{text,source:'Useless Facts'}];bottomFactCursor=0;bottomStripFace=0;render();
+   },{stripHeight,text});
+   await weatherPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const geometry=await weatherPage.locator('#browserBottomStrip.has-fact').evaluate(node=>{
+    const fact=node.querySelector('.bottom-fact'),label=node.querySelector('strong'),range=document.createRange();
+    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+    range.selectNodeContents(fact);
+    return {strip:rect(node),label:rect(label),fact:rect(fact),text:rect(range),font:parseFloat(getComputedStyle(fact).fontSize),content:fact.textContent};
+   });
+   const message=JSON.stringify({width,height,stripHeight,geometry});
+   assert.equal(geometry.content,text);
+   for(const item of [geometry.label,geometry.fact,geometry.text]){
+    assert.ok(item.left>=geometry.strip.left-1&&item.right<=geometry.strip.right+1,message);
+    assert.ok(item.top>=geometry.strip.top-1&&item.bottom<=geometry.strip.bottom+1,message);
+   }
+   assert.ok(geometry.label.bottom<=geometry.fact.top+1,message);
+   assert.ok(geometry.fact.width>=geometry.strip.width*.9,message);
+   assert.ok(Math.abs((geometry.text.left+geometry.text.right)/2-(geometry.strip.left+geometry.strip.right)/2)<=2,message);
+   if(width>760&&height>540)landscape(await layoutBounds(weatherPage));
+   return geometry.font;
+  }
+  const shortFont=await checkFactBounds(1600,680,14,shortFact);
+  assert.ok(shortFont>=30,'Short facts should use prominent headline text');
+  await checkFactBounds(1200,680,14,shortFact,true);
+  await checkFactBounds(1600,680,14,shortFact,true);
+  for(const [width,height] of [[1920,1080],[1600,680],[800,600],[390,844]]){
+   for(const stripHeight of [10,14,18])await checkFactBounds(width,height,stripHeight,longFact);
+  }
+  const longFont=await checkFactBounds(1600,680,14,longFact);
+  assert.ok(longFont>=16&&longFont<=shortFont,'Long facts wrap and remain legible');
   assert.deepEqual(weatherErrors,[]);await weatherPage.close();
-  console.log('Weather: resize, all current conditions and metric bounds, active alerts, card rotation, and all fifth-card heights passed.');
+  console.log('Facts: large centered short facts, long fact wrapping, width-only resize, all fifth-card heights and mobile bounds passed.');
   const admin=await browser.newPage({viewport:{width:1440,height:900}});const adminErrors=await fixtures(admin);
   await admin.clock.install({time:testTime});
   await admin.goto(base+'/admin#settings/widgets');await admin.waitForFunction(()=>document.getElementById('profileSelect').value==='__default__');await admin.locator('#profileTVSlots [data-select-slot]').first().waitFor();

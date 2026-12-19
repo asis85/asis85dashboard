@@ -184,3 +184,7 @@ Redeploy both the dashboard and calendar services from the same commit. Keep the
 
 ### v4.4.1 — Weather sizing and local news
 Today’s Weather now measures its complete natural content before sizing the card. The full-width metric row and any active alerts are included in the measurement, so shorter desktop and TV windows do not crop the location or overlap the high/low temperature with the metrics. Small windows retain natural scrolling. Local News follows the saved weather location on web and News-capable native devices without a separate ZIP entry.
+
+### v4.4.2 — Full-width weather resizing
+Today’s Weather no longer uses a CSS transform to fit the card. Its layout always occupies the real available width, with three equal full-width insight columns; the text and spacing resize to fit the actual card height and width. This avoids the left-aligned, compressed weather content seen in Safari after shrinking the window.
+The full-width Random Facts face now uses centered, substantially larger text with font sizing measured against the available strip height. Long facts wrap instead of clipping; narrow/short scrolling displays retain readable text. The fifth-card rotation and stock/news presentation are unchanged.
