@@ -795,9 +795,26 @@ function espnStatus(event){
  const raw=String(status?.type?.state||'pre');
  return {state:raw==='in'?'live':raw==='post'?'final':'scheduled',detail:String(status?.type?.shortDetail||status?.type?.detail||'').slice(0,60),clock:String(status?.displayClock||'').slice(0,15),period:Number(status?.period)||0};
 }
+function brandColor(value){
+  var hex=typeof value==='string'?value.replace(/^#/,''):'';
+  return hex.length===6&&/^[0-9a-f]{6}$/i.test(hex)?'#'+hex.toUpperCase():null;
+ }
+function brandLogo(value){
+  if(typeof value!=='string'||value.length>400)return '';
+  return /^https:\/\/a[0-9]?\.espncdn\.com\/i\/teamlogos\/[a-z0-9_\/-]+\.(?:png|jpe?g|webp)(?:\?[a-z0-9_=&%-]+)?$/i.test(value)?value:'';
+ }
+function brandMetadata(team){
+  team=team||{};
+  return {color:brandColor(team.color),alternateColor:brandColor(team.alternateColor),logo:brandLogo(team.logo||team.logos&&team.logos[0]&&team.logos[0].href)};
+ }
+function fillGameBrand(game,team,profile){
+ if(!game)return game;
+ const extra=brandMetadata(profile);
+ return {...game,teams:game.teams.map(side=>side.abbr!==team?side:{...side,color:side.color||extra.color,alternateColor:side.alternateColor||extra.alternateColor,logo:side.logo||extra.logo})};
+}
 function espnMatch(event,team){
  const comp=event?.competitions?.[0];if(!comp)return null;
- const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:(()=>{const n=Number(typeof c.score==='object'?c.score.value??c.score.displayValue:c.score);return Number.isFinite(n)?n:null})(),home:c.homeAway==='home',winner:c.winner===true}));
+ const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:(()=>{const n=Number(typeof c.score==='object'?c.score.value??c.score.displayValue:c.score);return Number.isFinite(n)?n:null})(),home:c.homeAway==='home',winner:c.winner===true,...brandMetadata(c.team)}));
  if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
  return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
 }
@@ -1093,7 +1110,7 @@ app.get('/public/nfl',async(req,res)=>{
    }
   }
   const result={team,teamName:String(teamLabel),logo:teamLogo,record:String(summary),division,divisionRank,conferenceRank,
-   game:live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
+   game:fillGameBrand(live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,team,tm),isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
   putCache(nflCache,'team:'+team,result);res.json(result);
  }catch(e){
   console.error('NFL feed for '+team+' failed:',e.message);
@@ -1126,7 +1143,7 @@ function parseMlbEvent(event,code){
   const state=event.status?.type?.state||competition.status?.type?.state||'pre';
   const raw=c.score,score=raw==null?null:Number(typeof raw==='object'?raw.value??raw.displayValue:raw);
   return {abbr,name:String(c.team?.displayName||abbr),home:c.homeAway==='home',
-   score:state==='pre'||!Number.isFinite(score)?null:score};
+   score:state==='pre'||!Number.isFinite(score)?null:score,...brandMetadata(c.team)};
  });
  if(teams.length!==2||!teams.some(c=>c.abbr===code))return null;
  const status=event.status||competition.status||{};
@@ -1268,7 +1285,7 @@ app.get('/public/mlb',async(req,res)=>{
   const result={team:code,teamName:String(profile.displayName||boardEntry?.team?.displayName||
    mlbFallback.find(t=>t.code===code)?.name||code),
    logo:profile.logos?.[0]?.href||boardEntry?.team?.logo||'',
-   record:String(record),division,divisionRank,game:live||recentFinal||next||null,isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',
+   record:String(record),division,divisionRank,game:fillGameBrand(live||recentFinal||next||null,code,profile),isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',
    offseason:!live&&!recentFinal&&!next,updatedAt:Date.now(),source:'ESPN MLB public scores (unofficial)'};
   putCache(nflCache,key,result);res.json(result);
  }catch(e){
@@ -1294,7 +1311,7 @@ app.post('/public/sports/relay',(req,res)=>{
   ['live','final','scheduled'].includes(String(game.status?.state||''))&&
   Array.isArray(game.teams)&&game.teams.length===2&&game.teams.some(t=>relayCode(t.abbr)===team);
  const cleanTeam=t=>({abbr:relayCode(t.abbr),name:String(t.name||'').slice(0,75),
-  home:t.home===true,score:t.score!=null&&Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
+  ...brandMetadata(t),home:t.home===true,score:t.score!=null&&Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
  const safeGame=validGame?{
   id:String(game.id),date:String(game.date||'').slice(0,40),
   teams:game.teams.map(cleanTeam),
@@ -1352,7 +1369,7 @@ const dashboardConfigKeys=new Set([
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
@@ -1400,6 +1417,8 @@ function sanitizeDashboardConfig(input){
  for(const [key,value] of Object.entries(input)){
   if(!dashboardConfigKeys.has(key))continue;
   validateNewsSetting(key,value);
+  if(key==='sportsBranding'&&!['full','subtle','neutral'].includes(value))throw Error('Invalid sports branding mode');
+  if(key==='sportsBrandLogos'&&typeof value!=='boolean')throw Error('Invalid sports logo preference');
   if(['familyMessagesSkipEmpty','packageTrackingSkipEmpty'].includes(key)&&typeof value!=='boolean')throw Error('Invalid family widget skip setting');
   if(JSON.stringify(value)?.length>120000)throw Error('Dashboard value is too large');
   if(key==='widgets'||key==='hidden'){

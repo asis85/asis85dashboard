@@ -118,7 +118,34 @@
   var pages=Math.ceil(quotes.length/pageSize),start=(cursor%pages)*pageSize;
   return quotes.slice(start,start+pageSize);
  }
- var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
+ function brandColor(value){
+  var hex=typeof value==='string'?value.replace(/^#/,''):'';
+  return hex.length===6&&/^[0-9a-f]{6}$/i.test(hex)?'#'+hex.toUpperCase():null;
+ }
+ function brandLogo(value){
+  if(typeof value!=='string'||value.length>400)return '';
+  return /^https:\/\/a[0-9]?\.espncdn\.com\/i\/teamlogos\/[a-z0-9_\/-]+\.(?:png|jpe?g|webp)(?:\?[a-z0-9_=&%-]+)?$/i.test(value)?value:'';
+ }
+ function brandMetadata(team){
+  team=team||{};
+  return {color:brandColor(team.color),alternateColor:brandColor(team.alternateColor),logo:brandLogo(team.logo||team.logos&&team.logos[0]&&team.logos[0].href)};
+ }
+ function blendBrand(color,base,amount){
+  var a=brandColor(color)||'#304760',b=brandColor(base)||'#08121F',out='#';
+  for(var i=1;i<7;i+=2){var n=Math.round(parseInt(a.substr(i,2),16)*amount+parseInt(b.substr(i,2),16)*(1-amount));out+=('0'+n.toString(16)).slice(-2);}
+  return out;
+ }
+ function sportsTheme(league,team,mode,logos,fallbackLogo){
+  team=team||{};var data=brandMetadata(team),fallback={
+   'nfl:SEA':['#002244','#69BE28'],'nfl:PHI':['#004C54','#A5ACAF'],
+   'nfl:KC':['#E31837','#FFB81C'],'mlb:SEA':['#0C2C56','#005C5C']
+  }[String(league).toLowerCase()+':'+String(team.abbr||'').toUpperCase()]||['#304760','#86BDE2'];
+  var neutral=mode==='neutral',primary=neutral?'#304760':data.color||fallback[0];
+  var accent=neutral?'#86BDE2':data.alternateColor||data.color||fallback[1];
+  return {panel:blendBrand(primary,'#08121F',0.65),background:blendBrand(primary,'#08121F',0.55),
+   accent:blendBrand(accent,'#FFFFFF',0.65),logo:!neutral&&logos===true?(data.logo||brandLogo(fallbackLogo)):'',code:String(team.abbr||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)||'TEAM'};
+ }
+ var api={brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

@@ -534,5 +534,36 @@ function landscape(bounds){
   await family.setViewportSize({width:390,height:844});assert.ok((await layoutBounds(family)).page[0]<=390);
   assert.deepEqual(familyErrors,[]);await family.close();
   console.log('Family widgets: paired feed, skip-empty rotation, scheduled expiration, tracking-only presentation, independent toggles and mobile sizing passed.');
+  // Favorite-team Game Day styling, missing artwork fallback, compact close and live focus.
+  savedSettings={...config,sportsNFL:true,experienceGameDay:true,sportsBranding:'full',sportsBrandLogos:false};
+  const gamePage=await browser.newPage({viewport:{width:1920,height:1080}});
+  const gameErrors=await fixtures(gamePage);await gamePage.goto(base);
+  await gamePage.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Andrew'));
+  await gamePage.evaluate(()=>{
+   s.sportsNFL=true;s.experienceGameDay=true;s.sportsBranding='full';s.sportsBrandLogos=false;
+   const game={id:'123',teams:[{abbr:'SEA',name:'Seattle Seahawks',home:false,score:17,logo:'https://a.espncdn.com/i/teamlogos/nfl/500/sea.png'},{abbr:'PHI',name:'Philadelphia Eagles',home:true,score:10}],status:{state:'live',detail:'Q3'}};
+   nflData={team:'SEA',teamName:'Seattle Seahawks',game};favoriteFeeds.nfl=[nflData];nflLiveDetail={live:true,updatedAt:Date.now(),period:3,clock:'7:43',downDistance:'2nd & 5',fieldPosition:'SEA 38',field:{away:'SEA',home:'PHI',yards:38,firstDownYards:43,spot:'SEA 38'},lastPlay:'Example live play'};refreshGameTakeover('nfl:123');
+  });
+  const overlay=gamePage.locator('#gameTakeover');
+  assert.equal(await overlay.isVisible(),true);
+  assert.equal(await overlay.locator('.game-team-logo').count(),0);
+  assert.equal(await overlay.locator('.game-team-code').first().textContent(),'SEA');
+  assert.match(await overlay.getAttribute('style'),/linear-gradient/);
+  const dismiss=overlay.locator('#gameDismiss');
+  const bounds=await dismiss.boundingBox();assert.ok(bounds.width<250&&bounds.height<65&&bounds.y<160,JSON.stringify(bounds));
+  assert.equal(await overlay.locator('.nfl-field-away strong').textContent(),'SEA');
+  assert.notEqual(await overlay.locator('.nfl-field-away').evaluate(el=>getComputedStyle(el).backgroundColor),await overlay.locator('.nfl-field-home').evaluate(el=>getComputedStyle(el).backgroundColor));
+  await dismiss.focus();
+  await gamePage.evaluate(()=>{nflData.game.teams[0].score=24;refreshGameTakeover('nfl:123')});
+  assert.equal(await dismiss.evaluate(el=>document.activeElement===el),true);
+  await gamePage.evaluate(()=>{s.sportsBrandLogos=true;refreshGameTakeover('nfl:123')});
+  // Fixture rejects all external HTTP requests, including artwork.
+  await overlay.locator('.game-team-code').first().waitFor({state:'visible'});
+  await gamePage.evaluate(()=>{s.sportsBranding='neutral';refreshGameTakeover('nfl:123')});
+  assert.equal(await overlay.locator('.game-team-logo').count(),0);
+  assert.equal(await overlay.evaluate(el=>el.style.background),'');
+  await gamePage.keyboard.press('Escape');assert.equal(await overlay.isVisible(),false);
+  assert.deepEqual(gameErrors,[]);await gamePage.close();
+  console.log('Game Day: team theme, logo permission and failure fallback, compact control, focus across score updates, neutral mode and Escape passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
