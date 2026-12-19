@@ -66,13 +66,30 @@
   var height=Number(config&&config.bottomStripHeight);
   return [10,14,18].indexOf(height)!==-1?height:14;
  }
+ // A header policy belongs to the widget, not its position, so rotation
+ // and the fifth-card faces can each show the right heading. Old configs
+ // (including native clients) keep precisely the previous default.
+ var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services'];
+ var headerModes=['full','title','icon','hidden'];
+ function headerMode(config,widget){
+  config=config||{};
+  var aliases={'Plex Now Playing':'Now Playing','Weather':"Today's Weather",'stocks':'Stocks','facts':'Random facts','news':'News'};
+  widget=Object.prototype.hasOwnProperty.call(aliases,widget)?aliases[widget]:widget;
+  var mode=config.cardHeaderMode;
+  if(mode==='custom'){
+   var entries=config.widgetHeaders;
+   var chosen=entries&&Object.prototype.hasOwnProperty.call(entries,widget)&&entries[widget];
+   return headerWidgets.indexOf(widget)!==-1&&headerModes.indexOf(chosen)!==-1?chosen:'full';
+  }
+  return ['full','icon','hidden'].indexOf(mode)!==-1?mode:'full';
+ }
  function stockPage(quotes,cursor,count){
   var pageSize=Math.min(count,quotes.length);
   if(!pageSize)return [];
   var pages=Math.ceil(quotes.length/pageSize),start=(cursor%pages)*pageSize;
   return quotes.slice(start,start+pageSize);
  }
- var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage};
+ var api={names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

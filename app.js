@@ -85,7 +85,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
  'newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
@@ -252,24 +252,26 @@ function renderBrowserBottomStrip(){
  applySlotAppearance(node,4);
  const quotes=marketData?.quotes||[];
  const widgets=DashboardLayout.bottomWidgets(s),mode=widgets[bottomStripFace%widgets.length];
+ const headerMode=DashboardLayout.headerMode(s,mode);node.dataset.headerMode=headerMode;node.setAttribute('aria-label',mode==='facts'?'Random facts':mode==='news'?'News':'Market watch');
+ const headerText=(title,icon)=>headerMode==='icon'?icon:headerMode==='full'&&s.cardHeaderMode==='custom'?icon+' '+title:title;
  node.classList.toggle('has-fact',mode==='facts');
  if(mode!=='facts')node.style.removeProperty('--bottom-fact-font');
  if(mode==='news'){
   tickerSignature='';node.classList.remove('has-stock-ticker');node.classList.add('has-news');
-  const html='<strong>NEWS</strong>'+newsHTML(true);if(node._newsHTML!==html){node.innerHTML=html;node._newsHTML=html}
+  const html='<strong'+(headerMode==='hidden'?' hidden':'')+'>'+headerText('NEWS','▤')+'</strong>'+newsHTML(true);if(node._newsHTML!==html){node.innerHTML=html;node._newsHTML=html}
   return;
  }
  node.classList.remove('has-news');node._newsHTML=null;
  if(mode==='stocks'){
   const paged=tickerIsPaged();
   const visible=paged?quotes.slice(tickerPageStart,tickerPageStart+tickerPageSize):quotes;
-  const signature=JSON.stringify([mode,quotes,marketError,s.stockTickerStyle,s.stockTickerMovement,s.stockTickerSpeed,s.stockTickerCharts,s.stockTickerOpen,s.stockTickerRange,s.stockTickerNames,paged,paged?tickerPageStart:0,paged?tickerPageSize:0]);
+  const signature=JSON.stringify([mode,headerMode,quotes,marketError,s.stockTickerStyle,s.stockTickerMovement,s.stockTickerSpeed,s.stockTickerCharts,s.stockTickerOpen,s.stockTickerRange,s.stockTickerNames,paged,paged?tickerPageStart:0,paged?tickerPageSize:0]);
   if(node.classList.contains('has-stock-ticker')&&signature===tickerSignature)return;
   tickerSignature=signature;node.classList.add('has-stock-ticker');
   const states=[...new Set(quotes.filter(q=>q.price!=null&&!q.stale).map(q=>tickerMarketLabel(q.state)))];
   const label=states.length===1?states[0]:states.length>1?'Mixed market status':quotes.length?'Quotes unavailable':'Waiting for quotes';
   const status=marketError||quotes.some(q=>q.stale||q.price==null)?'Some quotes unavailable · saved prices may be shown':'Quotes may be delayed';
-  node.innerHTML='<div class="ticker-heading"><b>MARKET WATCH</b><span>'+esc(label)+'</span><small>'+esc(status)+'</small></div>'+
+  node.innerHTML='<div class="ticker-heading"><b'+(headerMode==='hidden'?' hidden':'')+'>'+headerText('MARKET WATCH','↑')+'</b><span>'+esc(label)+'</span><small>'+esc(status)+'</small></div>'+
    '<div class="ticker-viewport">'+(visible.length?'<div class="ticker-track'+(paged?' ticker-static':'')+'"><div class="ticker-group">'+visible.map(tickerCard).join('')+'</div></div>':'<p class="ticker-empty">'+esc(marketError||'Loading market prices…')+'</p>')+'</div>';
   measureTicker();return;
  }
@@ -277,7 +279,7 @@ function renderBrowserBottomStrip(){
  const eligible=bottomFacts.filter(f=>!/^factfacts/i.test(f.source||''));
  const fact=eligible.length?eligible[bottomFactCursor%eligible.length]:{text:'Octopuses have three hearts.',source:'Offline fact'};
  const label=document.createElement('strong'),content=document.createElement('span');
- label.textContent='DID YOU KNOW?';content.className='bottom-fact';content.textContent=fact.text;
+ label.textContent=headerText('DID YOU KNOW?','✧');label.hidden=headerMode==='hidden';content.className='bottom-fact';content.textContent=fact.text;
  if(fact.source)content.title=fact.source;
  while(node.firstChild)node.removeChild(node.firstChild);
  node.appendChild(label);node.appendChild(content);fitBottomFact();
@@ -290,7 +292,7 @@ function fitBottomFact(){
  // lowering the font size to squeeze it into a fixed-height box.
  if(window.innerWidth<=760||window.innerHeight<=540||!node.clientHeight||!node.clientWidth)return;
  const style=window.getComputedStyle(node);
- const availableHeight=node.clientHeight-parseFloat(style.paddingTop||0)-parseFloat(style.paddingBottom||0)-label.getBoundingClientRect().height-(parseFloat(style.rowGap)||4)-1;
+ const availableHeight=node.clientHeight-parseFloat(style.paddingTop||0)-parseFloat(style.paddingBottom||0)-(label.hidden?0:label.getBoundingClientRect().height+(parseFloat(style.rowGap)||4))-1;
  const width=fact.clientWidth;
  if(availableHeight<=0||!width)return;
  const fits=size=>{
@@ -1024,6 +1026,19 @@ function render(){
  tick();updatePhotoSlide();scheduleGridLayout();
 }
 function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||s.dashboardTextColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8')}
+function applyBrowserCardHeader(card,name){
+ if(!name)return; // Keep the setup guidance in an empty slot.
+ const widget=name==='Weather'?(String(s.weatherRotateInterval)==='0'||weatherSlide===1?'7-Day Forecast':"Today's Weather"):name;
+ const mode=DashboardLayout.headerMode(s,widget),heading=card.querySelector('h2');
+ if(!heading)return;
+ card.dataset.headerMode=mode;
+ card.setAttribute('aria-label',name);
+ heading.hidden=mode==='hidden';
+ const icon=heading.querySelector('.widget-icon'),title=heading.querySelector('.widget-title');
+ if(icon)icon.hidden=mode==='title';
+ if(title)title.hidden=mode==='icon';
+ if(mode==='icon')heading.setAttribute('aria-label',name);else heading.removeAttribute('aria-label');
+}
 function renderBrowserFourCards(grid){
  grid.classList.add('browser-four-grid');
  const selected=browserTVChooseCards();
@@ -1032,7 +1047,7 @@ function renderBrowserFourCards(grid){
   // Update content in-place; leave photos loaded when another widget refreshes.
   for(let i=0;i<4;i++){
    const card=grid.children[i],name=selected[i];
-   applySlotAppearance(card,i);
+   applySlotAppearance(card,i);applyBrowserCardHeader(card,name);
    if(!name||card.dataset.widget!==name)continue;
    const contentNode=card.querySelector('.widget-content');
    if(contentNode&&(name!=='Photos'||!photoData?.photos?.length||!contentNode.querySelector('#photoSlide'))){
@@ -1055,7 +1070,7 @@ function renderBrowserFourCards(grid){
    card=document.createElement('section');
    card.className='card browser-four-card';
    if(name){
-    card.innerHTML='<h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[name]||'')+'</span>'+esc(name)+'</h2><div class="widget-content"></div>';
+    card.innerHTML='<h2><span class="widget-icon" aria-hidden="true">'+esc(widgetIcons[name]||'')+'</span><span class="widget-title">'+esc(name)+'</span></h2><div class="widget-content"></div>';
     card.querySelector('.widget-content').innerHTML=browserCardHTML(name);
    }else{
     card.innerHTML='<h2>AVAILABLE CARD</h2><div class="widget-content"><p class="muted">Choose a widget in Dashboard Profile Studio.</p></div>';
@@ -1065,7 +1080,7 @@ function renderBrowserFourCards(grid){
   if(name&&name!=='Photos'){const contentNode=card.querySelector('.widget-content'),next=browserCardHTML(name);if(contentNode&&contentNode.innerHTML!==next)contentNode.innerHTML=next}
   card.dataset.widget=name||'';
   card.dataset.tvSlot=String(idx);
-  applySlotAppearance(card,idx);
+  applySlotAppearance(card,idx);applyBrowserCardHeader(card,name);
   card.style.gridColumn='';card.style.gridRowEnd='';
   card.removeAttribute('data-tile-size');
   return card;
@@ -1129,12 +1144,29 @@ function browserCardHTML(name){
  const content=widget(name);
  return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
 }
+function fitHeaderlessClock(card,content){
+ content.style.removeProperty('--clock-headerless-size');
+ if(card.dataset.headerMode!=='hidden'||window.innerWidth<=760||window.innerHeight<=540)return;
+ const face=content.querySelector('.clock-card-face'),main=content.querySelector('.clock-main'),time=content.querySelector('#time'),date=content.querySelector('#date');
+ if(!face||!main||!time||!date||!main.clientWidth||!content.clientHeight)return;
+ const normal=parseFloat(getComputedStyle(time).fontSize)||24;
+ const fits=size=>{
+  content.style.setProperty('--clock-headerless-size',size+'px');
+  return time.getBoundingClientRect().width<=main.clientWidth-2&&time.getBoundingClientRect().height+date.getBoundingClientRect().height+5<=main.clientHeight&&face.scrollHeight<=content.clientHeight+1;
+ };
+ let high=Math.min(normal*1.24,160),low=0;
+ if(fits(high))low=high;
+ else for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
+ if(low>0)content.style.setProperty('--clock-headerless-size',Math.floor(low*100)/100+'px');
+ else content.style.removeProperty('--clock-headerless-size');
+}
 function fitBrowserCards(){
  if(!browserFourCardActive())return;
  const grid=$('grid');
  const fixed=window.innerWidth>980&&window.innerHeight>540;
  for(const card of grid.querySelectorAll('.browser-four-card')){
   const content=card.querySelector('.widget-content');if(!content)continue;
+  if(card.dataset.widget==='Clock')fitHeaderlessClock(card,content);
   const inner=content.querySelector('.tv-content-fit');
   const current=!!inner&&inner.classList.contains('tv-current-fit');
   content.classList.toggle('tv-current-content',current);
@@ -1221,7 +1253,7 @@ function clockInfoHTML(){
  }).join('');
 }
 function clockCardHTML(){const info=clockInfoHTML();return '<div class="clock-card-face'+(info?' has-info':'')+'"><div class="clock-main"><div class="big" id="time"></div><p id="date" class="muted"></p></div><div id="clockInfo" class="clock-info-grid"'+(info?'':' hidden')+'>'+info+'</div>'+(!handsFreeDisplay()?'<p class="optional-nav clock-mode-link"><a href="clock.html">Clock mode</a></p>':'')+'</div>'}
-function updateClockInfo(){const box=$('clockInfo');if(!box)return;const html=clockInfoHTML();if(box.innerHTML!==html)box.innerHTML=html;box.hidden=!html;box.parentElement.classList.toggle('has-info',Boolean(html))}
+function updateClockInfo(){const box=$('clockInfo');if(!box)return;const html=clockInfoHTML();if(box.innerHTML!==html){box.innerHTML=html;if(box.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}box.hidden=!html;box.parentElement.classList.toggle('has-info',Boolean(html))}
 function widget(n){
 if(n==='Clock')return clockCardHTML();
 if(n==='Weather'||weatherChoices.includes(n))return weather?(browserFourCardActive()||weatherChoices.includes(n)?compactWeatherHTML(n):weatherHTML()):'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
@@ -1471,6 +1503,7 @@ function stockSparkline(values,trend,symbol,day){
 function replaceWidgetOnly(name,relayout=true){
  const card=Array.from($('grid')?.children||[]).find(c=>c.dataset.widget===name);
  if(!card)return;
+ if(browserFourCardActive())applyBrowserCardHeader(card,name);
  const content=card.querySelector('.widget-content');
  if(content){const next=browserFourCardActive()?browserCardHTML(name):widget(name);if(content.innerHTML!==next)content.innerHTML=next}
  if(relayout)scheduleGridLayout();
@@ -1991,7 +2024,7 @@ async function refreshPhotos(){
  }
 }
 
-function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time'))$('time').textContent=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-Date.now();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){

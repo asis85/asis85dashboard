@@ -197,3 +197,16 @@ The full-width Random Facts face now uses centered, substantially larger text wi
 - Old Admin bookmarks such as `#settings/weather`, `#settings/sports`, `#settings/photos`, `#settings/stocks`, `#settings/calendars` and `#plex` still open their corresponding new panels. OAuth redirects from calendar providers still return to the calendar management panel.
 
 This is an Admin-only reorganization; no new persisted schema, credential migration, data reset, or native Apple TV/iPad rebuild is required. Keep the existing `calendar_data` volume. Redeploy the dashboard service after merging; the current paired displays and native apps continue using their existing API contracts.
+
+## v4.5.1 — Optional card headers
+
+Choose a destination under **Dashboard Profiles → Appearance → Card headers**:
+
+- **All titles visible (default):** preserves existing dashboards and their heading styles.
+- **Hide all headers:** removes the headings and their layout space, without hiding widget data, weather alerts, calendar reminders, market status or full-screen takeover controls.
+- **Icons only:** keeps a small widget icon instead of a written title.
+- **Customize individually:** select title and icon, title only, icon only, or hidden for each widget. Choices follow the content when a card rotates, including Today’s Weather / 7-Day Forecast and the stocks, facts and news fifth-card faces. Switching modes retains individual choices.
+
+**Use recommended minimal headers** hides Clock, Today’s Weather, Photos and Now Playing headings, keeps Market Watch and Did You Know as text, and leaves other widget headings visible. Review the layout map or open the live preview, then save the selected destination. Default Dashboard, named profiles and individual display overrides remain independent.
+
+The two optional settings are validated by Calendar Connect and delivered through the existing dashboard settings API. All previous profiles default to visible headers without a migration. The web dashboard and paired browser displays support these options, including the existing Samsung compatibility bundle; native Apple TV and iPad apps retain their existing header appearance until a separate native update. Redeploy both the dashboard and calendar services together, keeping the existing persistent data volume.

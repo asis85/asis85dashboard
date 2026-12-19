@@ -275,6 +275,21 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   widget('photos').click();change('profilePhotoAlbum','https://example.test/updated');change('profilePhotoInterval','60');
   widget('stocks').click();change('profileStockCount','1');$('profileStockCharts').click();
   widget('voyage').click();change('profileVoyageName','Alaska');change('profileVoyageDate','2027-06-01');
+  // Headers are independent of card position and keep saved per-widget choices.
+  assert.equal($('profileCardHeaderMode').value,'full');
+  assert.equal($('profileWidgetHeaderOptions').hidden,true);
+  change('profileCardHeaderMode','hidden');
+  assert.equal($('profileScreenGrid').querySelectorAll('.profile-card-label:not([hidden])').length,0);
+  change('profileCardHeaderMode','icon');
+  assert.equal($('profileScreenGrid').querySelector('.profile-card-label').textContent,'🏈');
+  change('profileCardHeaderMode','custom');$('profileMinimalHeaders').click();
+  const photoHeader=$('profileWidgetHeaders').querySelector('[data-widget-header="Photos"]');
+  photoHeader.value='icon';photoHeader.dispatchEvent(new window.Event('change',{bubbles:true}));
+  const weeklyHeader=$('profileWidgetHeaders').querySelector('[data-widget-header="7-Day Forecast"]');
+  weeklyHeader.value='title';weeklyHeader.dispatchEvent(new window.Event('change',{bubbles:true}));
+  assert.equal($('profileWidgetHeaderOptions').hidden,false);
+  change('profileCardHeaderMode','full');change('profileCardHeaderMode','custom');
+  assert.equal($('profileWidgetHeaders').querySelector('[data-widget-header="Photos"]').value,'icon');
   assert.equal(writes.length,0,'Draft edits must not write master, device or connection settings');
   $('profileSave').click();await eventually(()=>writes.some(w=>w.route==='/dashboard-profiles/existing')&&!$('profileSave').disabled);
   assert.equal(writes.length,1);
@@ -282,6 +297,7 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   assert.equal(settingsSaved.zip,'98503');assert.deepEqual(settingsSaved.place,{name:'Lacey, Washington',lat:47.03,lon:-122.82});
   assert.equal(settingsSaved.unit,'C');assert.equal(settingsSaved.photoAlbum,'https://example.test/updated');
   assert.equal(settingsSaved.photoInterval,'60');assert.equal(settingsSaved.stockDisplayCount,'1');assert.equal(settingsSaved.showStockCharts,false);
+  assert.equal(settingsSaved.cardHeaderMode,'custom');assert.deepEqual(settingsSaved.widgetHeaders,{Clock:'hidden',"Today's Weather":'hidden',Photos:'icon','Now Playing':'hidden',Stocks:'title','Random facts':'title','7-Day Forecast':'title'});
   assert.equal(settingsSaved.voyageName,'Alaska');assert.equal(settingsSaved.plexMode,'full');
   assert.equal(master.zip,'98501');assert.equal(master.photoAlbum,'https://example.test/master');
   assert.equal($('profileAssignmentSection').hidden,true);
@@ -323,7 +339,7 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   window.location.hash='settings/calendars';await eventually(()=>!$('page-services').hidden&&!doc.querySelector('[data-service-panel="calendars"]').hidden);
   window.location.hash='plex';await eventually(()=>!doc.querySelector('[data-service-panel="plex"]').hidden);
   window.location.hash='settings/stocks';await eventually(()=>$('profileSelect').value==='__default__'&&widget('stocks').getAttribute('aria-pressed')==='true');
-  assert.equal($('profileTickerSymbols').value,'AAPL');
+  assert.equal($('profileTickerSymbols').value,'AAPL');assert.equal($('profileCardHeaderMode').value,'full');
   assert.ok(requests.filter(r=>r.route!=='/status').every(r=>r.headers['X-Digitaloxide-Account']==='tenant-a'));
   assert.ok(!writes.some(w=>w.route.startsWith('/dashboard-sync/settings')));
   assert.deepEqual(errors,[]);
