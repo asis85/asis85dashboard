@@ -294,3 +294,7 @@ Package Tracking displays recognized tracking numbers, optional carrier hints, a
 
 ### v4.7 Game Day branding
 Dashboard Profiles → Smart Takeover → Live sports: select full favorite-team colors, subtle team panels, or a neutral scoreboard. Provider logos are opt-in and should only be enabled when authorized. Missing/invalid logos use team initials; missing colors use selected-team or neutral fallback palettes. Game Day has a compact Dashboard control (Escape on web). Existing game/notification settings and assignments are unchanged.
+
+### v4.7.2 Game Day full-screen and season records
+
+Game Day displays each team's reported overall win–loss (and optional ties) record independently, including when the favorite team plays away. The API preserves the records from the ESPN matchup and existing standings snapshot; the paired relay sanitizes records. If unavailable, the record is omitted rather than guessed. Browser scoreboards use the available width, larger logo marks and a taller field; native build 27 adds adaptive viewport sizing, larger team marks and field artwork (subject to the existing profile opt-in). The first-down indicator, notifications, rotations and user-specific configuration remain unchanged.

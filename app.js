@@ -995,7 +995,10 @@ function refreshGameTakeover(choice=coordinateTakeover()){
  const theme=t=>DashboardLayout.sportsTheme(league,t,mode,s.sportsBrandLogos,t?.abbr===data.team?data.logo:'');
  const fav=theme(favorite),awayTheme=theme(away),homeTheme=theme(home);
  const logo=t=>t.logo?'<img class="game-team-logo" src="'+esc(t.logo)+'" alt=""><span class="game-team-code" hidden>'+esc(t.code)+'</span>':'<span class="game-team-code">'+esc(t.code)+'</span>';
- const panel=(team,t)=>'<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+'</small><strong>'+esc(team?.score??'—')+'</strong></div>';
+ const panel=(team,t)=>{
+  const record=DashboardLayout.seasonRecord(team?.record)||(team?.abbr===data.team?DashboardLayout.seasonRecord(data.record):null);
+  return '<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+(record?'<span class="game-team-record" aria-label="Season record: '+esc(record)+'">'+esc(record)+'</span>':'')+'</small><strong>'+esc(team?.score??'—')+'</strong></div>';
+ };
  const markup='<div class="experience-dialog experience-scoreboard" style="--game-accent:'+fav.accent+'"><div class="game-day-header"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div><button type="button" id="gameDismiss" aria-label="Return to dashboard" title="Return to dashboard">↩ Dashboard</button></div>'+
  '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+panel(away,awayTheme)+'<span>–</span>'+panel(home,homeTheme)+'</div>'+
  '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML(mode==='full'?fav.logo:''):mlbLiveHTML())+'</div>';
@@ -1632,7 +1635,7 @@ async function nflBrowserFallback(chosen=String(s.nflTeam||'SEA').toUpperCase())
    const abbr=aliases[c.team?.abbreviation]||c.team?.abbreviation;
    const rawScore=c.score;
    const number=rawScore==null?null:Number(typeof rawScore==='object'?rawScore.value??rawScore.displayValue:rawScore);
-   return {abbr:abbr||'',name:c.team?.displayName||'',score:Number.isFinite(number)?number:null,home:c.homeAway==='home',...DashboardLayout.brandMetadata(c.team)};
+   return {abbr:abbr||'',name:c.team?.displayName||'',score:Number.isFinite(number)?number:null,home:c.homeAway==='home',...DashboardLayout.brandMetadata(c.team),record:DashboardLayout.competitorRecord(c)};
   })||[];
   if(!sides.some(x=>x.abbr===team))return null;
   const rawState=event.status?.type?.state||event.competitions?.[0]?.status?.type?.state||'pre';
@@ -1985,7 +1988,7 @@ async function mlbBrowserFallback(team){
   const state=e.status?.type?.state||comp.status?.type?.state||'pre';
   const teams=(comp.competitors||[]).map(t=>{
    const raw=t.score,score=raw==null?null:Number(typeof raw==='object'?raw.value??raw.displayValue:raw);
-   return {abbr:aliases[t.team?.abbreviation]||t.team?.abbreviation||'',name:t.team?.displayName||'',home:t.homeAway==='home',score:state==='pre'||!Number.isFinite(score)?null:score,...DashboardLayout.brandMetadata(t.team)};
+   return {abbr:aliases[t.team?.abbreviation]||t.team?.abbreviation||'',name:t.team?.displayName||'',home:t.homeAway==='home',score:state==='pre'||!Number.isFinite(score)?null:score,...DashboardLayout.brandMetadata(t.team),record:DashboardLayout.competitorRecord(t)};
   });
   if(teams.length!==2||!teams.some(t=>t.abbr===team))return null;
   const st=e.status||comp.status||{};

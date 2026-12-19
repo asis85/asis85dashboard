@@ -807,14 +807,54 @@ function brandMetadata(team){
   team=team||{};
   return {color:brandColor(team.color),alternateColor:brandColor(team.alternateColor),logo:brandLogo(team.logo||team.logos&&team.logos[0]&&team.logos[0].href)};
  }
-function fillGameBrand(game,team,profile){
+// Use whole-season records only; home/away splits are not overall standings.
+function seasonRecord(value){
+ return typeof value==='string'&&/^[0-9]{1,3}-[0-9]{1,3}(?:-[0-9]{1,3})?$/.test(value.trim())?value.trim():null;
+}
+function competitorRecord(competitor){
+ const records=Array.isArray(competitor?.records)?competitor.records:[];
+ for(const record of records){
+  if(['total','overall'].includes(String(record?.type||'').toLowerCase())||String(record?.name||'').toLowerCase()==='overall'){
+   const summary=seasonRecord(record.summary);if(summary)return summary;
+  }
+ }
+ return null;
+}
+function standingsRecords(root,aliases){
+ const result=Object.create(null);
+ function walk(node,depth=0){
+  if(!node||typeof node!=='object'||depth>12)return;
+  if(Array.isArray(node)){for(const child of node)walk(child,depth+1);return}
+  if(Array.isArray(node.standings?.entries)){
+   for(const entry of node.standings.entries){
+    const code=aliases[entry.team?.abbreviation]||entry.team?.abbreviation;
+    if(!/^[A-Z]{2,4}$/.test(code||''))continue;
+    const stats=Array.isArray(entry.stats)?entry.stats:[];
+    const record=stats.find(x=>['overall','record','winsLosses'].includes(x.name));
+    const printed=seasonRecord(record?.displayValue);
+    const number=name=>stats.find(x=>x.name===name)?.value;
+    const wins=number('wins'),losses=number('losses'),ties=number('ties');
+    if(printed)result[code]=printed;
+    else if([wins,losses].every(n=>Number.isInteger(n)&&n>=0&&n<=999))
+     result[code]=wins+'-'+losses+(Number.isInteger(ties)&&ties>0&&ties<=999?'-'+ties:'');
+   }
+  }
+  for(const [key,value] of Object.entries(node))if(key!=='entries')walk(value,depth+1);
+ }
+ walk(root);return result;
+}
+function fillGameBrand(game,team,profile,record,records={}){
  if(!game)return game;
  const extra=brandMetadata(profile);
- return {...game,teams:game.teams.map(side=>side.abbr!==team?side:{...side,color:side.color||extra.color,alternateColor:side.alternateColor||extra.alternateColor,logo:side.logo||extra.logo})};
+ return {...game,teams:game.teams.map(side=>{
+  const selected=side.abbr===team;
+  return {...side,record:seasonRecord(side.record)||seasonRecord(records[side.abbr])||(selected?seasonRecord(record):null),
+   ...(selected?{color:side.color||extra.color,alternateColor:side.alternateColor||extra.alternateColor,logo:side.logo||extra.logo}:{})};
+ })};
 }
 function espnMatch(event,team){
  const comp=event?.competitions?.[0];if(!comp)return null;
- const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:(()=>{const n=Number(typeof c.score==='object'?c.score.value??c.score.displayValue:c.score);return Number.isFinite(n)?n:null})(),home:c.homeAway==='home',winner:c.winner===true,...brandMetadata(c.team)}));
+ const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:(()=>{const n=Number(typeof c.score==='object'?c.score.value??c.score.displayValue:c.score);return Number.isFinite(n)?n:null})(),home:c.homeAway==='home',winner:c.winner===true,...brandMetadata(c.team),record:competitorRecord(c)}));
  if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
  return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
 }
@@ -1128,7 +1168,7 @@ app.get('/public/nfl',async(req,res)=>{
    }
   }
   const result={team,teamName:String(teamLabel),logo:teamLogo,record:String(summary),division,divisionRank,conferenceRank,
-   game:fillGameBrand(live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,team,tm),isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
+   game:fillGameBrand(live||(last&&now-new Date(last.date).getTime()<30*3600000?last:null)||next||last||null,team,tm,summary,standingsRecords(standingsResult.status==='fulfilled'?standingsResult.value:null,teamAliases)),isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',updatedAt:Date.now(),source:'ESPN public scores (unofficial)'};
   putCache(nflCache,'team:'+team,result);res.json(result);
  }catch(e){
   console.error('NFL feed for '+team+' failed:',e.message);
@@ -1161,7 +1201,7 @@ function parseMlbEvent(event,code){
   const state=event.status?.type?.state||competition.status?.type?.state||'pre';
   const raw=c.score,score=raw==null?null:Number(typeof raw==='object'?raw.value??raw.displayValue:raw);
   return {abbr,name:String(c.team?.displayName||abbr),home:c.homeAway==='home',
-   score:state==='pre'||!Number.isFinite(score)?null:score,...brandMetadata(c.team)};
+   score:state==='pre'||!Number.isFinite(score)?null:score,...brandMetadata(c.team),record:competitorRecord(c)};
  });
  if(teams.length!==2||!teams.some(c=>c.abbr===code))return null;
  const status=event.status||competition.status||{};
@@ -1303,7 +1343,7 @@ app.get('/public/mlb',async(req,res)=>{
   const result={team:code,teamName:String(profile.displayName||boardEntry?.team?.displayName||
    mlbFallback.find(t=>t.code===code)?.name||code),
    logo:profile.logos?.[0]?.href||boardEntry?.team?.logo||'',
-   record:String(record),division,divisionRank,game:fillGameBrand(live||recentFinal||next||null,code,profile),isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',
+   record:String(record),division,divisionRank,game:fillGameBrand(live||recentFinal||next||null,code,profile,record,standingsRecords(standingsResult.status==='fulfilled'?standingsResult.value:null,mlbAliases)),isLive:Boolean(live),seasonKnown:scheduleResult.status==='fulfilled',
    offseason:!live&&!recentFinal&&!next,updatedAt:Date.now(),source:'ESPN MLB public scores (unofficial)'};
   putCache(nflCache,key,result);res.json(result);
  }catch(e){
@@ -1329,7 +1369,7 @@ app.post('/public/sports/relay',(req,res)=>{
   ['live','final','scheduled'].includes(String(game.status?.state||''))&&
   Array.isArray(game.teams)&&game.teams.length===2&&game.teams.some(t=>relayCode(t.abbr)===team);
  const cleanTeam=t=>({abbr:relayCode(t.abbr),name:String(t.name||'').slice(0,75),
-  ...brandMetadata(t),home:t.home===true,score:t.score!=null&&Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
+  ...brandMetadata(t),home:t.home===true,record:seasonRecord(t.record),score:t.score!=null&&Number.isInteger(Number(t.score))&&Number(t.score)>=0&&Number(t.score)<1000?Number(t.score):null});
  const safeGame=validGame?{
   id:String(game.id),date:String(game.date||'').slice(0,40),
   teams:game.teams.map(cleanTeam),
@@ -1340,7 +1380,7 @@ app.post('/public/sports/relay',(req,res)=>{
  const feed={
   team,teamName:String(input.teamName||team).slice(0,100),
   logo:/^https:\/\//.test(input.logo||'')?String(input.logo).slice(0,400):'',
-  record:String(input.record||'').slice(0,30),game:safeGame,
+  record:seasonRecord(input.record),game:safeGame,
   isLive:safeGame?.status?.state==='live',source:'Digitaloxide paired web display'
  };
  let detail=null;
