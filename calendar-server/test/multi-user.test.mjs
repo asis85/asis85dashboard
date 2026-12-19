@@ -38,6 +38,29 @@ async function launch(dir,env={}){
   if(String(url).startsWith('https://query1.finance.yahoo.com/v8/finance/chart/')){
    return Response.json({chart:{result:[{meta:{regularMarketPrice:103,chartPreviousClose:90,currency:'USD',exchangeTimezoneName:'America/New_York',marketState:'CLOSED',regularMarketTime:1765918800},timestamp:[1765809000,1765812600,1765895400,1765899000],indicators:{quote:[{open:[95,99,101,102],close:[99,100,102,103],high:[100,101,103,104],low:[94,98,100,101]}]}}]}});
   }
+  if(String(url).includes('/football/nfl/summary?event=')||String(url).includes('/leagues/nfl/events/')){
+   const address=new URL(url);
+   const id=address.searchParams.get('event')||address.pathname.split('/').at(-2);
+   const competitors=[{homeAway:'away',team:{id:'26',abbreviation:'SEA'}},{homeAway:'home',team:{id:'21',abbreviation:'PHI'}}];
+   const core={
+    '5001':{downDistanceText:'1st & 10 at SEA 39',possession:26},
+    '5002':{downDistanceText:'1st & 10 at SEA 39',possession:{$ref:'https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/teams/21?lang=en'}},
+    '5003':{downDistanceText:'2nd &amp; 5 at PHI 32',possession:{abbreviation:'SEA'}},
+    '5004':{downDistanceText:'2nd & 5 at SEA 38'},
+    '5005':{downDistanceText:'1st & 10 at SEA 39'},
+    '5006':{downDistanceText:'3rd & Goal at PHI 4',possession:{team:{id:'26'}}},
+    '5007':{downDistanceText:'1st & 10 at SEA 39',possession:'999'},
+    '5008':{downDistanceText:'2nd & 10 at PHI 5',possession:'SEA'},
+    '5009':{downDistanceText:'2nd & 0 at SEA 45',possession:'SEA'},
+    '5010':{downDistanceText:'1st & 10 at midfield'},
+    '5011':{downDistanceText:'2nd & 5 at SEA 38',possessionTeamId:'21'}
+   }[id];
+   if(!core)throw Error('Unknown NFL fixture '+id);
+   if(address.hostname==='sports.core.api.espn.com')return Response.json(core);
+   const drive=id==='5004'?{team:{id:'26'},plays:[]}:id==='5005'?{team:{id:'26'},result:'PUNT',isComplete:true}:id==='5007'?{team:{id:'26'}}:id==='5002'?{team:{id:'26'}}:{};
+   const situation=id==='5010'?{...core,possession:'21'}:{};
+   return Response.json({header:{competitions:[{competitors,situation,status:{type:{state:'in'},period:2,displayClock:'4:45'}}]},drives:{current:drive}});
+  }
   throw Error('Unexpected external request: '+url);
  };`);
  const child=spawn(process.execPath,['--import',mock,new URL('../server.js',import.meta.url).pathname],{env:{...process.env,PORT:String(port),PUBLIC_URL:origin,CALENDAR_DATA_FILE:join(dir,'store.enc'),CALENDAR_ENCRYPTION_KEY:encryptionKey.toString('hex'),CALENDAR_ADMIN_PASSWORD:'',CALENDAR_ADMIN_USERNAME:'asis85',...env},stdio:['ignore','pipe','pipe']});
@@ -232,4 +255,33 @@ test('fresh setup creates first administrator and disables setup permanently',as
   assert.equal(result.data.user.role,'system-admin');
   await req('/setup',{method:'POST',body:{username:'second',password,setupCode:code},status:409});
  }finally{if(server)await server.close();await rm(dir,{recursive:true,force:true})}
+});
+
+
+test('NFL live endpoint returns the first-down line in the reported offensive direction',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dx-nfl-firstdown-'));
+ let server;
+ try{
+  server=await launch(dir);
+  const cases=[
+   ['5001',39,49,'SEA','event situation'], // away moving right
+   ['5002',39,29,'PHI','event situation'], // home moving left, overrides old drive
+   ['5003',68,73,'SEA','event situation'], // escaped ampersand, opponent territory
+   ['5004',38,43,'SEA','current drive'], // no explicit possession
+   ['5005',39,null,'','unavailable'], // completed drive must not imply possession
+   ['5006',96,null,'SEA','event situation'], // goal-to-go
+   ['5007',39,null,'','unavailable'], // unknown ID cannot inherit stale drive
+   ['5008',95,null,'SEA','event situation'], // beyond goal line
+   ['5009',45,null,'SEA','event situation'], // zero distance
+   ['5010',50,40,'PHI','event situation'], // summary possession
+   ['5011',38,33,'PHI','event situation'] // explicit possessionTeamId
+  ];
+  for(const [id,yards,firstDownYards,possession,source] of cases){
+   const {data}=await server.req('/public/nfl/live?eventId='+id);
+   assert.equal(data.live,true,id);
+   assert.equal(data.possession,possession,id);
+   assert.equal(data.possessionSource,source,id);
+   assert.deepEqual(data.field,{away:'SEA',home:'PHI',yards,spot:data.fieldPosition.toUpperCase(),possession,firstDownYards,source:'current situation'},id);
+  }
+ }finally{if(server)await server.close();await rm(dir,{recursive:true,force:true});}
 });

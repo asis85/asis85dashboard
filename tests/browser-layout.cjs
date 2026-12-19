@@ -553,6 +553,15 @@ function landscape(bounds){
   const bounds=await dismiss.boundingBox();assert.ok(bounds.width<250&&bounds.height<65&&bounds.y<160,JSON.stringify(bounds));
   assert.equal(await overlay.locator('.nfl-field-away strong').textContent(),'SEA');
   assert.notEqual(await overlay.locator('.nfl-field-away').evaluate(el=>getComputedStyle(el).backgroundColor),await overlay.locator('.nfl-field-home').evaluate(el=>getComputedStyle(el).backgroundColor));
+  const firstDown=overlay.locator('.nfl-field-firstdown');
+  assert.equal(await firstDown.isVisible(),true);
+  assert.equal(await firstDown.evaluate(el=>el.style.left),'43%');
+  assert.equal(await firstDown.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 212, 71)');
+  await gamePage.evaluate(()=>{nflLiveDetail.field.firstDownYards=33;nflLiveDetail.field.possession='PHI';refreshGameTakeover('nfl:123')});
+  assert.equal(await firstDown.evaluate(el=>el.style.left),'33%');
+  await gamePage.evaluate(()=>{nflLiveDetail.field.firstDownYards=null;refreshGameTakeover('nfl:123')});
+  assert.equal(await firstDown.count(),0);
+  await gamePage.evaluate(()=>{nflLiveDetail.field.firstDownYards=43;nflLiveDetail.field.possession='SEA';refreshGameTakeover('nfl:123')});
   await dismiss.focus();
   await gamePage.evaluate(()=>{nflData.game.teams[0].score=24;refreshGameTakeover('nfl:123')});
   assert.equal(await dismiss.evaluate(el=>document.activeElement===el),true);
@@ -562,8 +571,10 @@ function landscape(bounds){
   await gamePage.evaluate(()=>{s.sportsBranding='neutral';refreshGameTakeover('nfl:123')});
   assert.equal(await overlay.locator('.game-team-logo').count(),0);
   assert.equal(await overlay.evaluate(el=>el.style.background),'');
+  assert.equal(await firstDown.isVisible(),true);
+  assert.equal(await firstDown.evaluate(el=>el.style.left),'43%');
   await gamePage.keyboard.press('Escape');assert.equal(await overlay.isVisible(),false);
   assert.deepEqual(gameErrors,[]);await gamePage.close();
-  console.log('Game Day: team theme, logo permission and failure fallback, compact control, focus across score updates, neutral mode and Escape passed.');
+  console.log('Game Day: team theme, logo permission and failure fallback, compact control, first-down line in both directions, focus across score updates, neutral mode and Escape passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -882,10 +882,46 @@ function nflSituation(summary,competition,currentDrive,lastPlay,coreSituation){
  }
  return {downDistance:'',fieldPosition:'',situationSource:'unavailable'};
 }
+// Resolve the offense from the event's two competitors. ESPN can return an
+// abbreviation, a numeric team ID, or a core API team reference. A labeled
+// yardline (e.g. SEA 39) names field territory, not necessarily possession.
+function nflPossession(competition,currentDrive,coreSituation,summary){
+ const competitors=competition.competitors||[];
+ const resolve=raw=>{
+  if(raw==null)return '';
+  const values=typeof raw==='object'?[raw.abbreviation,raw.id,raw.team?.abbreviation,raw.team?.id,raw.$ref,raw.team?.$ref]:[raw];
+  for(const value of values){
+   if(typeof value!=='string'&&typeof value!=='number')continue;
+   const text=String(value).trim(),ref=text.match(/\/teams\/(\d+)(?:[/?#]|$)/i);
+   const key=(ref?ref[1]:text).toUpperCase();
+   if(!key)continue;
+   const match=competitors.find(c=>String(c.team?.abbreviation||'').toUpperCase()===key||
+    String(c.team?.id||c.id||'')===key);
+   if(match)return String(match.team?.abbreviation||'').toUpperCase();
+  }
+  return '';
+ };
+ const sources=[coreSituation,competition.situation,summary?.situation,summary?.header?.situation,
+  summary?.boxscore?.situation,summary?.gameInfo?.situation];
+ const declared=sources.flatMap(x=>[x?.possession,x?.possessionTeam,x?.possessionTeamId]).filter(x=>x!=null&&x!=='');
+ for(const raw of declared){
+  const team=resolve(raw);
+  if(team)return {team,source:'event situation'};
+ }
+ // A current, unfinished drive is a useful fallback only when the event
+ // has not explicitly supplied possession. Never borrow a previous drive
+ // or infer possession from the side of the field.
+ if(!declared.length&&currentDrive?.isComplete!==true&&
+  (!currentDrive?.result||/^in progress$/i.test(String(currentDrive.result)))){
+  const team=resolve(currentDrive?.team);
+  if(team)return {team,source:'current drive'};
+ }
+ return {team:'',source:'unavailable'};
+}
 // Renderable field coordinates are absolute from the AWAY team's own goal
 // line (0) toward the HOME goal line (100). Only labeled team yardlines or
 // midfield are accepted. Never use an unlabeled numeric yardline.
-function nflFieldPosition(situation,competition,currentDrive,coreSituation){
+function nflFieldPosition(situation,competition,possession){
  const teams=(competition.competitors||[]).map(c=>({
   code:String(c.team?.abbreviation||'').toUpperCase(),
   home:c.homeAway==='home'
@@ -905,9 +941,7 @@ function nflFieldPosition(situation,competition,currentDrive,coreSituation){
   else if(m[1]===home)yards=100-n;
   else return null;
  }
- const driveTeam=String(currentDrive?.team?.abbreviation||'').toUpperCase();
- const rawPossession=String(coreSituation?.possession?.abbreviation||competition.situation?.possession?.abbreviation||'').toUpperCase();
- const possession=[rawPossession,driveTeam].find(v=>v===away||v===home)||'';
+ possession=possession===away||possession===home?possession:'';
  const down=String(situation.downDistance||'');
  const dist=down.match(/\b(?:1st|2nd|3rd|4th)\s*&\s*(\d{1,2})\b/i);
  // First-down line is only directional when the offense is identified.
@@ -945,15 +979,10 @@ app.get('/public/nfl/live',async(req,res)=>{
   // must not place the CURRENT ball on the field.
   const hasCurrentDrive=Array.isArray(currentDrive.plays)&&currentDrive.plays.length>0;
   const situation=nflSituation(summary,competition,currentDrive,hasCurrentDrive?lastPlay:null,coreSituation);
-  const field=nflFieldPosition(situation,competition,currentDrive,coreSituation);
-  // ESPN identifies possession by TEAM ID in several scoreboard/summary
-  // responses. Resolve against the two teams in THIS event; never use global
-  // hard-coded IDs or an old drive during a turnover/quarter transition.
+  const offense=nflPossession(competition,currentDrive,coreSituation,summary);
+  const possession=offense.team;
+  const field=nflFieldPosition(situation,competition,possession);
   const competitors=competition.competitors||[];
-  const possessionRaw=coreSituation?.possession??competition.situation?.possession??summary?.situation?.possession;
-  const possessionID=String((typeof possessionRaw==='object'&&possessionRaw)?(possessionRaw.id||possessionRaw.team?.id||''):possessionRaw??'');
-  const possessionMatch=competitors.find(c=>String(c.team?.id||c.id)===possessionID);
-  const possession=possessionMatch?String(possessionMatch.team?.abbreviation||'').toUpperCase():'';
   const lastScoring=lastPlay&&Number(lastPlay.scoreValue)>0?lastPlay:null;
   const scoringDescription=String(lastScoring?.type?.text||lastScoring?.text||'').toLowerCase();
   const scoreType=!lastScoring?'':/touchdown/.test(scoringDescription)?'touchdown':
@@ -962,17 +991,6 @@ app.get('/public/nfl/live',async(req,res)=>{
    /two.point|2.point/.test(scoringDescription)?'two_point':'';
   const playTeamID=String(lastScoring?.team?.id||'');
   const scoreTeam=competitors.find(c=>String(c.team?.id||c.id)===playTeamID)?.team?.abbreviation||'';
-  if(field){
-   field.possession=possession;
-   field.firstDownYards=null;
-   if(possession){
-   const distanceMatch=String(situation.downDistance||'').match(/\\b(?:1st|2nd|3rd|4th)\\s*&\\s*(\\d{1,2})\\b/i);
-   const distance=distanceMatch?Number(distanceMatch[1]):null;
-   const coordinate=Number(field.yards);
-   const target=distance!==null?(coordinate+(possession===field.away?distance:-distance)):null;
-   field.firstDownYards=target!==null&&target>0&&target<100?target:null;
-   }
-  }
   const driveTeamID=String(currentDrive?.team?.id||'');
   const driveTeam=competitors.find(c=>String(c.team?.id||c.id)===driveTeamID)?.team?.abbreviation||'';
   const drivePlays=Array.isArray(currentDrive?.plays)?currentDrive.plays:[];
@@ -1005,7 +1023,7 @@ app.get('/public/nfl/live',async(req,res)=>{
    situationSource:live?situation.situationSource:'',
    field:live?field:null,
    possession:live?possession:'',
-   possessionSource:live?(possession?'event situation':'unavailable'):'',
+   possessionSource:live?offense.source:'',
    playClock:live?playClock:null,
    drive:live?drive:null,
    statusLabel,
