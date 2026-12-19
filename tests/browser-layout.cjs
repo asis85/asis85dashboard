@@ -8,10 +8,10 @@ const layout=require('../dashboard-layout');
 const base='http://dashboard.test';
 const compatibilityDir=process.env.DX_COMPAT_TEST_DIR;
 const profileId='a'.repeat(24);
-const user={id:'admin',username:'asis85',role:'system-admin'};
+const user={id:'admin',username:'test-admin',role:'system-admin'};
 const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
-const config={zip:'98503',place:{name:'Lacey, Washington',lat:47.03,lon:-122.82},dashboardTitle:'Smouse Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Andrew',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
+const config={zip:'10001',place:{name:'New York, New York',lat:40.75,lon:-73.99},dashboardTitle:'Example Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Example User',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
 let savedSettings,previewSettings,plexPlayback=null,pairedNight=false;
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
@@ -73,10 +73,10 @@ function landscape(bounds){
  try{
   const page=await browser.newPage({viewport:{width:1920,height:1080}});
   const errors=await fixtures(page);await page.goto(base);
-  await page.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Andrew'));
+  await page.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Example User'));
   await page.locator('.ticker-card').first().waitFor();await page.waitForFunction(()=>bottomFacts.length>0);
   landscape(await layoutBounds(page));
-  assert.equal(await page.locator('#dashboardBrandTitle').textContent(),'Smouse Home');
+  assert.equal(await page.locator('#dashboardBrandTitle').textContent(),'Example Home');
   assert.equal(await page.locator('#dashboardBrandSubtitle').textContent(),'Living room');
   assert.deepEqual(await page.locator('.browser-four-card').evaluateAll(cards=>cards.map(c=>c.dataset.widget)),['Clock','Weather','Calendar','Photos']);
   assert.ok(await page.locator('.ticker-card').count()>=2);
@@ -312,7 +312,7 @@ function landscape(bounds){
   const previousDirty=await admin.locator('#profileDirty').innerText();
   await groupCard('appearance','branding').click();
   assert.equal(await admin.locator('[data-settings-panel]:visible').count(),1);
-  assert.equal(await admin.locator('#profileBrandTitle').inputValue(),'Smouse Home');
+  assert.equal(await admin.locator('#profileBrandTitle').inputValue(),'Example Home');
   await backToGroup('appearance');
   assert.equal(await groupCard('appearance','branding').evaluate(el=>el===document.activeElement),true);
   assert.equal(await admin.locator('#profileDirty').innerText(),previousDirty);
@@ -381,7 +381,7 @@ function landscape(bounds){
   assert.equal(await frame.locator('[data-widget="Clock"] h2').isVisible(),false);
   assert.equal(await frame.locator('#browserBottomStrip>strong').innerText(),'▤');
   assert.equal(await frame.locator('.browser-four-card').count(),4);
-  assert.equal(await frame.locator('#dashboardBrandTitle').textContent(),'Smouse Home');
+  assert.equal(await frame.locator('#dashboardBrandTitle').textContent(),'Example Home');
   assert.equal(await admin.locator('#profileLiveFrame').evaluate(f=>f.style.width),'1920px');
   assert.equal(await frame.locator('body').evaluate(()=>innerWidth),1920);
   await frame.locator('#clockInfo').getByText('Calendar test event',{exact:true}).waitFor();
@@ -395,8 +395,8 @@ function landscape(bounds){
   await admin.locator('#profileNewsLocalOnly').click();
   assert.deepEqual(await admin.locator('#profileNewsCategories input:checked').evaluateAll(inputs=>inputs.map(i=>i.dataset.newsCategory)),['local']);
   assert.equal(await admin.locator('#profileNewsLocation').inputValue(),'');
-  assert.match(await admin.locator('#profileNewsWeatherLocation').innerText(),/Lacey, Washington · ZIP 98503/);
-  await admin.locator('#profileNewsLocation').fill('Seattle, WA');
+  assert.match(await admin.locator('#profileNewsWeatherLocation').innerText(),/New York, New York · ZIP 10001/);
+  await admin.locator('#profileNewsLocation').fill('Boston, MA');
   await admin.locator('#profileNewsLocation').blur();
   assert.match(await admin.locator('#profileNewsWeatherLocation').innerText(),/override/);
   await admin.locator('#profileNewsLocalOnly').click();
@@ -407,7 +407,7 @@ function landscape(bounds){
   // The widget manager stays scoped to the active profile and contains all settings.
   await admin.locator('#profileWidgetsBack').click();
   await admin.locator('[data-widget-choice="weather"]').click();
-  assert.equal(await admin.locator('#profileWeatherZip').inputValue(),'98503');
+  assert.equal(await admin.locator('#profileWeatherZip').inputValue(),'10001');
   assert.equal(await admin.locator('#profileNewsSettings').isVisible(),false);
   assert.equal(await admin.locator('[data-widget-panel]:visible').count(),1);
   await admin.locator('#profileWidgetsBack').click();
@@ -510,11 +510,11 @@ function landscape(bounds){
   await family.evaluate(()=>{browserTVLast[0]=1;rotateBrowserTV()});
   assert.equal(await face.getAttribute('data-widget'),'Calendar');
   familyFixture={messages:[
-   {title:'Feed Bandit <example>',description:'One cup of food',date:new Date(+testTime-60000).toISOString(),end:new Date(+testTime+60000).toISOString()},
+   {title:'Feed pet <example>',description:'One cup of food',date:new Date(+testTime-60000).toISOString(),end:new Date(+testTime+60000).toISOString()},
    {title:'Later',description:'Not yet',date:new Date(+testTime+120000).toISOString(),end:new Date(+testTime+180000).toISOString()}
   ],trackingCandidates:[{trackingNumber:'1Z999AA10123456784',carrierHint:'UPS'}],stale:false,errors:{}};
   await family.evaluate(async()=>{familyLastFetch=0;await refreshFamily();browserTVSlide[0]=1;render()});
-  await face.getByText('Feed Bandit <example>',{exact:true}).waitFor();
+  await face.getByText('Feed pet <example>',{exact:true}).waitFor();
   assert.equal(await face.locator('example').count(),0);
   assert.doesNotMatch(await face.innerText(),/Not yet/);
   await family.evaluate(()=>{browserTVSlide[0]=3;render()});
@@ -538,16 +538,18 @@ function landscape(bounds){
   savedSettings={...config,sportsNFL:true,experienceGameDay:true,sportsBranding:'full',sportsBrandLogos:false};
   const gamePage=await browser.newPage({viewport:{width:1920,height:1080}});
   const gameErrors=await fixtures(gamePage);await gamePage.goto(base);
-  await gamePage.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Andrew'));
+  await gamePage.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Example User'));
   await gamePage.evaluate(()=>{
    s.sportsNFL=true;s.experienceGameDay=true;s.sportsBranding='full';s.sportsBrandLogos=false;
-   const game={id:'123',teams:[{abbr:'SEA',name:'Seattle Seahawks',home:false,score:17,logo:'https://a.espncdn.com/i/teamlogos/nfl/500/sea.png'},{abbr:'PHI',name:'Philadelphia Eagles',home:true,score:10}],status:{state:'live',detail:'Q3'}};
+   const game={id:'123',teams:[{abbr:'SEA',name:'Seattle Seahawks',home:false,score:17,record:'8-5',logo:'https://a.espncdn.com/i/teamlogos/nfl/500/sea.png'},{abbr:'PHI',name:'Philadelphia Eagles',home:true,score:10,record:'4-9'}],status:{state:'live',detail:'Q3'}};
    nflData={team:'SEA',teamName:'Seattle Seahawks',game};favoriteFeeds.nfl=[nflData];nflLiveDetail={live:true,updatedAt:Date.now(),period:3,clock:'7:43',downDistance:'2nd & 5',fieldPosition:'SEA 38',field:{away:'SEA',home:'PHI',yards:38,firstDownYards:43,spot:'SEA 38'},lastPlay:'Example live play'};refreshGameTakeover('nfl:123');
   });
   const overlay=gamePage.locator('#gameTakeover');
   assert.equal(await overlay.isVisible(),true);
   assert.equal(await overlay.locator('.game-team-logo').count(),0);
   assert.equal(await overlay.locator('.game-team-code').first().textContent(),'SEA');
+  assert.deepEqual(await overlay.locator('.game-team-record').allTextContents(),['8-5','4-9']);
+  assert.ok((await overlay.locator('.experience-scoreboard').boundingBox()).width>1800);
   assert.match(await overlay.getAttribute('style'),/linear-gradient/);
   const dismiss=overlay.locator('#gameDismiss');
   const bounds=await dismiss.boundingBox();assert.ok(bounds.width<250&&bounds.height<65&&bounds.y<160,JSON.stringify(bounds));
@@ -568,6 +570,16 @@ function landscape(bounds){
   await gamePage.evaluate(()=>{s.sportsBrandLogos=true;refreshGameTakeover('nfl:123')});
   // Fixture rejects all external HTTP requests, including artwork.
   await overlay.locator('.game-team-code').first().waitFor({state:'visible'});
+  // A successfully decoded provider image must replace the abbreviation.
+  await gamePage.route('https://a.espncdn.com/i/teamlogos/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64')}));
+  await gamePage.evaluate(()=>{nflData.game.teams[0].logo='https://a.espncdn.com/i/teamlogos/nfl/500/sea.png?fixture=1';nflData.game.teams[1].logo='https://a.espncdn.com/i/teamlogos/nfl/500/phi.png';refreshGameTakeover('nfl:123')});
+  await gamePage.waitForFunction(()=>[...document.querySelectorAll('#gameTakeover .game-team-logo')].length===2&&[...document.querySelectorAll('#gameTakeover .game-team-logo')].every(img=>img.complete&&img.naturalWidth>0&&!img.hidden));
+  // Missing record is omitted, with only the matching favorite's own feed record used.
+  await gamePage.evaluate(()=>{nflData.record='8-5';delete nflData.game.teams[0].record;nflData.game.teams[1].record='<invalid>';refreshGameTakeover('nfl:123')});
+  assert.deepEqual(await overlay.locator('.game-team-record').allTextContents(),['8-5']);
+  await gamePage.setViewportSize({width:390,height:844});
+  assert.equal(await overlay.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await gamePage.setViewportSize({width:1920,height:1080});
   await gamePage.evaluate(()=>{s.sportsBranding='neutral';refreshGameTakeover('nfl:123')});
   assert.equal(await overlay.locator('.game-team-logo').count(),0);
   assert.equal(await overlay.evaluate(el=>el.style.background),'');
@@ -575,6 +587,6 @@ function landscape(bounds){
   assert.equal(await firstDown.evaluate(el=>el.style.left),'43%');
   await gamePage.keyboard.press('Escape');assert.equal(await overlay.isVisible(),false);
   assert.deepEqual(gameErrors,[]);await gamePage.close();
-  console.log('Game Day: team theme, logo permission and failure fallback, compact control, first-down line in both directions, focus across score updates, neutral mode and Escape passed.');
+  console.log('Game Day: team theme, season records, logo load/permission and failure fallback, compact control, first-down line in both directions, focus across score updates, neutral mode and Escape passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -502,7 +502,7 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 /* Full-screen NFL Game Day: span the available viewport with generous side margins.
    Compact Sports tiles retain their original sizing. */
 #gameTakeover{padding:clamp(12px,2vw,32px);align-items:start}
-#gameTakeover .experience-scoreboard{width:min(1700px,100%);max-width:100%;min-width:0;box-sizing:border-box;gap:clamp(5px,1.5vh,18px);animation:none}
+#gameTakeover .experience-scoreboard{width:100%;max-width:100%;min-width:0;box-sizing:border-box;gap:clamp(5px,1.5vh,18px);animation:none}
 #gameTakeover .game-day-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left}
 #gameTakeover .experience-eyebrow{color:var(--game-accent,#9bd9ff)}
 #gameDismiss{font:inherit;font-size:clamp(12px,1.1vw,18px);font-weight:650;flex-shrink:0;border:1px solid #ffffff40;border-radius:8px;background:#07111f99;color:#eef6ff;padding:8px 12px}
@@ -511,8 +511,9 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 #gameTakeover .experience-score-line{margin:0;gap:clamp(5px,1vw,15px)}
 #gameTakeover .experience-score-line>div{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:center;justify-items:center;gap:6px 12px;text-align:left;background:var(--team-panel);border-color:var(--team-accent);padding:clamp(8px,1.6vh,22px)}
 #gameTakeover .experience-score-line small{color:#fff;text-align:center;overflow-wrap:anywhere}
-#gameTakeover .experience-score-line strong{font-size:clamp(38px,11vh,132px);grid-column:2}
-#gameTakeover .game-team-logo,#gameTakeover .game-team-code{grid-row:1 / 3;grid-column:1;width:clamp(40px,10vh,112px);height:clamp(40px,10vh,112px);object-fit:contain}
+#gameTakeover .game-team-record{display:block;color:var(--team-accent);font-size:clamp(13px,2vh,23px);font-weight:650;font-variant-numeric:tabular-nums;margin-top:4px}
+#gameTakeover .experience-score-line strong{font-size:clamp(38px,13vh,155px);grid-column:2}
+#gameTakeover .game-team-logo,#gameTakeover .game-team-code{grid-row:1 / 3;grid-column:1;width:clamp(40px,min(17vh,18vw),184px);height:clamp(40px,min(17vh,18vw),184px);object-fit:contain}
 #gameTakeover .game-team-code{display:grid;place-items:center;color:var(--team-accent);font-weight:900;font-size:clamp(14px,3vw,38px)}
 #gameTakeover .game-team-code[hidden],#gameTakeover .game-team-logo[hidden]{display:none}
 #gameTakeover .game-field-watermark{position:absolute;inset:12% 40%;height:76%;width:20%;object-fit:contain;opacity:.23;pointer-events:none}
@@ -521,7 +522,7 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 @media(max-width:600px){#gameTakeover .experience-score-line>div{grid-template-columns:1fr;grid-template-rows:auto auto auto;text-align:center}#gameTakeover .game-team-logo,#gameTakeover .game-team-code,#gameTakeover .experience-score-line strong{grid-column:1;grid-row:auto}#gameTakeover .game-day-header .experience-eyebrow{font-size:10px;letter-spacing:1px}}
 #gameTakeover .experience-scoreboard .nfl-live-details{width:100%;max-width:none;align-self:stretch;box-sizing:border-box;margin:15px 0}
 #gameTakeover .experience-scoreboard .nfl-field-widget{width:100%;max-width:none;margin:16px 0}
-#gameTakeover .experience-scoreboard .nfl-field-layout{height:clamp(100px,12vh,190px)}
+#gameTakeover .experience-scoreboard .nfl-field-layout{height:clamp(100px,23vh,275px)}
 @media(max-width:650px){#gameTakeover .experience-scoreboard .nfl-field-layout{height:85px}}
 @media(max-width:650px){.nfl-field-layout{height:72px;grid-template-columns:40px minmax(0,1fr) 40px}.nfl-field-yards{font-size:9px;top:6px}.nfl-field-ball{font-size:22px}}
 
@@ -845,7 +846,7 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
 .family-empty{align-items:center;justify-content:center;text-align:center;font-size:clamp(14px,1.5vw,24px);opacity:.8}
 @media(max-width:760px){.family-content{height:auto;min-height:92px}.family-title{font-size:22px}.family-description{font-size:16px}}
 </style></head><body><main><header><div><h1 id="dashboardBrandTitle">DIGITAL<span>OXIDE</span></h1><small id="dashboardBrandSubtitle">HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="displayProfileButton" type="button" hidden>▣ Profile</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v4.7 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="displayProfileDialog"><div class="row"><h2>Switch dashboard profile</h2><button id="displayProfileClose" type="button">Close</button></div><label for="displayProfileChoices">Available profiles</label><select id="displayProfileChoices"></select><p id="displayProfileStatus" role="status"></p><button id="displayProfileApply" type="button">Apply profile</button></dialog><dialog id="dlg"><div class="row"><h2>Settings Center</h2><button id="close">Done</button></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div>
-<div id="sportsNotice" role="status" aria-live="polite" hidden></div><div id="plexOverlay" hidden><div class="plex-header"><span>PLEX · NOW PLAYING</span><button id="plexDismiss" type="button">Dashboard</button></div><div class="plex-content"></div></div><script src="dashboard-layout.js?v=5"></script>
+<div id="sportsNotice" role="status" aria-live="polite" hidden></div><div id="plexOverlay" hidden><div class="plex-header"><span>PLEX · NOW PLAYING</span><button id="plexDismiss" type="button">Dashboard</button></div><div class="plex-content"></div></div><script src="dashboard-layout.js?v=6"></script>
 <script src="display-heartbeat.js"></script>
 <script>
 (function(){

@@ -130,6 +130,19 @@
   team=team||{};
   return {color:brandColor(team.color),alternateColor:brandColor(team.alternateColor),logo:brandLogo(team.logo||team.logos&&team.logos[0]&&team.logos[0].href)};
  }
+ function seasonRecord(value){
+  return typeof value==='string'&&/^[0-9]{1,3}-[0-9]{1,3}(?:-[0-9]{1,3})?$/.test(value.trim())?value.trim():null;
+ }
+ function competitorRecord(competitor){
+  var records=Array.isArray(competitor&&competitor.records)?competitor.records:[];
+  for(var i=0;i<records.length;i++){
+   var record=records[i]||{};
+   if(['total','overall'].indexOf(String(record.type||'').toLowerCase())!==-1||String(record.name||'').toLowerCase()==='overall'){
+    var summary=seasonRecord(record.summary);if(summary)return summary;
+   }
+  }
+  return null;
+ }
  function blendBrand(color,base,amount){
   var a=brandColor(color)||'#304760',b=brandColor(base)||'#08121F',out='#';
   for(var i=1;i<7;i+=2){var n=Math.round(parseInt(a.substr(i,2),16)*amount+parseInt(b.substr(i,2),16)*(1-amount));out+=('0'+n.toString(16)).slice(-2);}
@@ -145,7 +158,7 @@
   return {panel:blendBrand(primary,'#08121F',0.65),background:blendBrand(primary,'#08121F',0.55),
    accent:blendBrand(accent,'#FFFFFF',0.65),logo:!neutral&&logos===true?(data.logo||brandLogo(fallbackLogo)):'',code:String(team.abbr||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)||'TEAM'};
  }
- var api={brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
+ var api={seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);
