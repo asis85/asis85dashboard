@@ -15,7 +15,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -90,7 +90,7 @@ const sharedFields=[
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
- 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services','events',
+ 'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
@@ -824,7 +824,7 @@ function updateSportsVisibility(){
 // Digitaloxide Smart Experience. The overlays are independent of dashboard tiles.
 let morningEndsAt=0,morningDuration=0,reminderEndsAt=0,reminderDuration=0,reminderTimer=0;
 let reminderMemory=new Map();
-let morningTimer=0,gameTakeoverClosed='',activeGameKey='',experienceMinute=-1;const dismissedGames=new Set();
+let morningTimer=0,gameTakeoverClosed='',activeGameKey='',gameTakeoverMarkup='',experienceMinute=-1;const dismissedGames=new Set();
 const experienceStartedAt=Date.now();
 function applyLivingBackground(){
  const h=new Date().getHours(),code=Number(weather?.current?.weather_code);
@@ -990,12 +990,19 @@ function refreshGameTakeover(choice=coordinateTakeover()){
  if(league==='nfl'){if(nflData?.game?.id!==game.id)nflLiveDetail=null;nflData=data}else{if(mlbData?.game?.id!==game.id)mlbLiveDetail=null;mlbData=data}
  const away=game.teams?.find(t=>!t.home),home=game.teams?.find(t=>t.home);
  const detail=game.status?.detail|| (league==='nfl'?'Quarter '+(game.status?.period||'?'):'Inning '+(game.status?.period||'?'));
- const markup='<div class="experience-dialog experience-scoreboard"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div>'+
- '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+
- '<div><small>'+esc(away?.name||'Away')+'</small><strong>'+esc(away?.score??'—')+'</strong></div><span>–</span>'+
- '<div><small>'+esc(home?.name||'Home')+'</small><strong>'+esc(home?.score??'—')+'</strong></div></div>'+
- '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML():mlbLiveHTML())+'<button class="experience-close" id="gameDismiss">Return to dashboard</button></div>';
- if(overlay.innerHTML!==markup)overlay.innerHTML=markup;
+ const mode=['full','subtle','neutral'].includes(s.sportsBranding)?s.sportsBranding:'full';
+ const favorite=game.teams?.find(t=>t.abbr===data.team)||{abbr:data.team};
+ const theme=t=>DashboardLayout.sportsTheme(league,t,mode,s.sportsBrandLogos,t?.abbr===data.team?data.logo:'');
+ const fav=theme(favorite),awayTheme=theme(away),homeTheme=theme(home);
+ const logo=t=>t.logo?'<img class="game-team-logo" src="'+esc(t.logo)+'" alt=""><span class="game-team-code" hidden>'+esc(t.code)+'</span>':'<span class="game-team-code">'+esc(t.code)+'</span>';
+ const panel=(team,t)=>'<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+'</small><strong>'+esc(team?.score??'—')+'</strong></div>';
+ const markup='<div class="experience-dialog experience-scoreboard" style="--game-accent:'+fav.accent+'"><div class="game-day-header"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div><button type="button" id="gameDismiss" aria-label="Return to dashboard" title="Return to dashboard">↩ Dashboard</button></div>'+
+ '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+panel(away,awayTheme)+'<span>–</span>'+panel(home,homeTheme)+'</div>'+
+ '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML(mode==='full'?fav.logo:''):mlbLiveHTML())+'</div>';
+ overlay.style.background=mode==='full'?'linear-gradient(150deg,'+fav.background+', #08121f 85%)':'';
+ overlay.style.setProperty('--away-zone',awayTheme.panel);
+ overlay.style.setProperty('--home-zone',homeTheme.panel);
+ if(gameTakeoverMarkup!==markup){gameTakeoverMarkup=markup;const focused=document.activeElement?.id==='gameDismiss';overlay.innerHTML=markup;overlay.querySelectorAll('.game-field-watermark').forEach(img=>{const fail=()=>{img.hidden=true};img.addEventListener('error',fail,{once:true});if(img.complete&&!img.naturalWidth)fail()});overlay.querySelectorAll('.game-team-logo').forEach(img=>{const fail=()=>{img.hidden=true;img.nextElementSibling.hidden=false};img.addEventListener('error',fail,{once:true});if(img.complete&&!img.naturalWidth)fail()});if(focused)$('gameDismiss').focus({preventScroll:true})}
  $('plexOverlay').hidden=true;overlay.hidden=false;activeGameKey=key;
 }
 function refreshSmartExperience(){
@@ -1625,7 +1632,7 @@ async function nflBrowserFallback(chosen=String(s.nflTeam||'SEA').toUpperCase())
    const abbr=aliases[c.team?.abbreviation]||c.team?.abbreviation;
    const rawScore=c.score;
    const number=rawScore==null?null:Number(typeof rawScore==='object'?rawScore.value??rawScore.displayValue:rawScore);
-   return {abbr:abbr||'',name:c.team?.displayName||'',score:Number.isFinite(number)?number:null,home:c.homeAway==='home'};
+   return {abbr:abbr||'',name:c.team?.displayName||'',score:Number.isFinite(number)?number:null,home:c.homeAway==='home',...DashboardLayout.brandMetadata(c.team)};
   })||[];
   if(!sides.some(x=>x.abbr===team))return null;
   const rawState=event.status?.type?.state||event.competitions?.[0]?.status?.type?.state||'pre';
@@ -1715,7 +1722,7 @@ async function refreshNFLLiveDetail(){
 }
 // Field orientation is always away end zone (left) to home (right).
 // Only draw a ball or first-down marker when server-supplied positions validate.
-function nflFieldHTML(){
+function nflFieldHTML(watermark){
  const d=nflLiveDetail,f=d?.field;
  const comp=nflData?.game?.teams||[];
  const away=f?.away||comp.find(t=>!t.home)?.abbr||'AWAY';
@@ -1734,14 +1741,14 @@ function nflFieldHTML(){
  return '<div class="nfl-field-widget" role="img" aria-label="'+esc('Football field: '+cleanTeam(away)+' left end zone, '+cleanTeam(home)+' right end zone. '+spot+(first!==null?', first down line marked':'') )+'">'+
   '<div class="nfl-field-layout">'+
   '<div class="nfl-field-endzone nfl-field-away"><strong>'+esc(cleanTeam(away))+'</strong></div>'+
-  '<div class="nfl-field-play">'+
+  '<div class="nfl-field-play">'+(watermark?'<img class="game-field-watermark" src="'+esc(watermark)+'" alt="">':'')+
   '<div class="nfl-field-yards" aria-hidden="true"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div>'+
   line+(yards!==null?'<span class="nfl-field-scrimmage" style="left:'+yards+'%" aria-hidden="true"></span>':'')+ball+
   '</div><div class="nfl-field-endzone nfl-field-home"><strong>'+esc(cleanTeam(home))+'</strong></div>'+
   '</div><div class="nfl-field-caption"><span>'+esc(spot)+'</span>'+
   (first!==null?'<span>Yellow line: first down</span>':'<span>Updated with ESPN live plays</span>')+'</div></div>';
 }
-function nflLiveHTML(){
+function nflLiveHTML(watermark){
  const d=nflLiveDetail;if(!d?.live)return '';
  const heading=(d.period?'Q'+Number(d.period):'In progress')+(d.clock?' · '+d.clock:'');
  const stale=d.stale||Date.now()-Number(d.updatedAt||0)>45000;
@@ -1749,7 +1756,7 @@ function nflLiveHTML(){
  (d.downDistance?'<p class="nfl-down-distance">'+esc(d.downDistance)+'</p>':'')+
  (d.fieldPosition&&!String(d.downDistance||'').includes(d.fieldPosition)?'<p class="nfl-field-position">Ball at '+esc(d.fieldPosition)+'</p>':'')+
  (!d.downDistance&&!d.fieldPosition?'<p class="status">Down and ball position not available from the live feed</p>':'')+
- nflFieldHTML()+
+ nflFieldHTML(watermark)+
  (d.lastPlay?'<p class="nfl-last-play">'+esc(d.lastPlay)+'</p>':'')+'</div>';
 }
 // ESPN scoreboard live situation for MLB. Never label an unknown base as empty.
@@ -1978,7 +1985,7 @@ async function mlbBrowserFallback(team){
   const state=e.status?.type?.state||comp.status?.type?.state||'pre';
   const teams=(comp.competitors||[]).map(t=>{
    const raw=t.score,score=raw==null?null:Number(typeof raw==='object'?raw.value??raw.displayValue:raw);
-   return {abbr:aliases[t.team?.abbreviation]||t.team?.abbreviation||'',name:t.team?.displayName||'',home:t.homeAway==='home',score:state==='pre'||!Number.isFinite(score)?null:score};
+   return {abbr:aliases[t.team?.abbreviation]||t.team?.abbreviation||'',name:t.team?.displayName||'',home:t.homeAway==='home',score:state==='pre'||!Number.isFinite(score)?null:score,...DashboardLayout.brandMetadata(t.team)};
   });
   if(teams.length!==2||!teams.some(t=>t.abbr===team))return null;
   const st=e.status||comp.status||{};
@@ -2484,6 +2491,7 @@ setInterval(()=>{
 },1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 $('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss'){hideMorningBriefing();refreshGameTakeover()}});
 $('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;dismissedGames.add(activeGameKey);$('gameTakeover').hidden=true}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('gameTakeover').hidden){$('gameDismiss')?.click();e.preventDefault()}});
 $('eventReminderOverlay').addEventListener('click',e=>{if(e.target.id==='reminderDismiss')hideEventReminder()});
 setInterval(maybeShowEventReminder,1000);
 setInterval(refreshPlex,5000);setInterval(()=>{updateTakeovers();updatePlexTiming();refreshSportsNotice()},1000);
