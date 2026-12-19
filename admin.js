@@ -527,6 +527,7 @@ function setProfileSelect(id,value){
  select.value=v;
 }
 function updateProfileLayoutControls(){
+ $('profileMorningControls').hidden=!profileDraft.settings.experienceMorning;
  $('profileReminderControls').hidden=!profileDraft.settings.eventReminderEnabled;
  $('profileReminderRepeat').disabled=Number(profileDraft.settings.eventReminderLead)<=5;
  $('profileLayoutMode').value=profileDraft.settings.bottomStripEnabled?'five':'four';
@@ -534,6 +535,7 @@ function updateProfileLayoutControls(){
  $('profileAppearanceSlot').options[4].disabled=!profileDraft.settings.bottomStripEnabled;
  updateTakeoverControls();
  updateWidgetGrid();
+ updateSettingsNavigation();
  $('profileNewsShortcut').hidden=!DashboardLayout.bottomWidgets(profileDraft.settings).includes('news');
  updateNewsControls();
  $('profileTickerDetails').hidden=profileDraft.settings.stockTickerStyle==='compact';
@@ -548,6 +550,8 @@ function updateTakeoverControls(){
  $('profilePlexSlotControls').hidden=mode!=='takeover';
  $('profilePlexArtworkSection').hidden=mode==='off';
  $('profilePlexInfoSection').hidden=mode==='off';
+ $('profilePlexArtworkSectionDisabled').hidden=mode!=='off';
+ $('profilePlexInfoSectionDisabled').hidden=mode!=='off';
  $('profileCinemaControls').hidden=mode!=='full';
  $('profilePlexDimmingControls').hidden=s.plexBackdrop===false;
 }
@@ -628,9 +632,64 @@ function updateWidgetGrid(){
  }
  for(const panel of document.querySelectorAll('[data-widget-panel]')){
   panel.hidden=panel.dataset.widgetPanel!==activeWidget;
-  if(!panel.hidden)panel.open=true;
  }
 }
+// All profile setting groups use the same single-detail navigation as Widgets.
+const settingsGroups={
+ appearance:[
+  ['personalization','◉','Personalization',s=>s.name?'Greeting configured':'Default greeting'],
+  ['branding','◈','Branding & theme',s=>({system:'Viewer preference',digitaloxide:'Digitaloxide',midnight:'Midnight',ocean:'Ocean',aurora:'Aurora',sunset:'Sunset',forest:'Forest',custom:'Custom palette'})[$('profileTheme').value]||'Dashboard palette'],
+  ['headers','▤','Card headers',s=>({full:'All titles visible',hidden:'All headers hidden',icon:'Icons only',custom:'Customized individually'})[s.cardHeaderMode]||'All titles visible'],
+  ['cards','▣','Card appearance',s=>{const count=Object.values(s.cardAppearance||{}).filter(v=>v&&Object.keys(v).length).length;return count?count+' customized '+(count===1?'card':'cards'):'Dashboard defaults'}],
+  ['displays','▭','Display preferences',()=> 'Per-display controls']
+ ],
+ smart:[
+  ['priority','⇄','Full-screen priority',s=>({plex:'Prioritize Plex',sports:'Prioritize live sports',first:'First active experience',rotate:'Timed rotation',notify:'Plex + sports notifications'})[s.takeoverPriority]||'Prioritize Plex'],
+  ['sports','🏈','Live sports',s=>s.experienceGameDay&&s.sportsNotify?'Takeover + notifications':s.experienceGameDay?'Takeover enabled':s.sportsNotify?'Notifications enabled':'Disabled'],
+  ['plex','♫','Plex playback',s=>({card:'Dedicated card',takeover:'Replace a card',full:'Full-screen cinema'})[s.plexMode]||'Off'],
+  ['artwork','▧','Cinema & artwork',s=>!s.plexMode||s.plexMode==='off'?'Plex off':({plex:'Plex only',tmdb:'TMDB only'})[s.plexArtworkSource]||'Automatic artwork'],
+  ['playback','◷','Playback information',s=>!s.plexMode||s.plexMode==='off'?'Plex off':s.plexProgress!==false&&s.plexFinish!==false?'Progress + finish time':s.plexProgress!==false?'Progress only':s.plexFinish!==false?'Finish time only':'Hidden']
+ ],
+ experience:[
+  ['background','◈','Living backgrounds',s=>s.experienceBackground?'Enabled':'Disabled'],
+  ['briefing','☀','Morning briefing',s=>s.experienceMorning?'Enabled · '+(s.experienceMorningSeconds||45)+' seconds':'Disabled'],
+  ['reminders','▤','Calendar reminders',s=>s.eventReminderEnabled?(s.eventReminderLead||10)+' min before event':'Disabled'],
+  ['motion','✧','Motion & animations',s=>s.experienceReducedMotion?'Reduced motion':'Standard motion']
+ ]
+};
+const activeSettingsSection={appearance:'',smart:'',experience:''};
+function updateSettingsNavigation(){
+ if(!profileDraft)return;
+ for(const [group,sections] of Object.entries(settingsGroups)){
+  const grid=document.querySelector('[data-settings-grid="'+group+'"]'),editor=document.querySelector('[data-settings-editor="'+group+'"]'),active=activeSettingsSection[group];
+  if(!grid.children.length)grid.innerHTML=sections.map(([id,icon,title])=>'<button type="button" class="widget-choice" data-settings-choice="'+id+'" aria-pressed="false"><span aria-hidden="true">'+icon+'</span><span><strong>'+esc(title)+'</strong><small></small></span></button>').join('');
+  grid.hidden=Boolean(active);editor.hidden=!active;
+  for(const [id,,,status] of sections){
+   const button=grid.querySelector('[data-settings-choice="'+id+'"]'),label=button.querySelector('small');
+   const summary=status(profileDraft.settings);
+   label.textContent=summary;
+   label.classList.toggle('widget-used',group!=='appearance'&&(summary.includes('enabled')||summary.startsWith('Enabled')||summary.startsWith('Takeover')||summary.includes('min before event')));
+   button.setAttribute('aria-pressed',String(id===active));
+  }
+  editor.querySelectorAll('[data-settings-panel]').forEach(panel=>panel.hidden=panel.dataset.settingsPanel!==active);
+ }
+}
+function openSettingsSection(group,id='',focus=false){
+ if(!settingsGroups[group])return;
+ const valid=settingsGroups[group].some(section=>section[0]===id);
+ const previous=activeSettingsSection[group];
+ activeSettingsSection[group]=valid?id:'';
+ showProfileTab(group);updateSettingsNavigation();
+ if(focus){
+  if(valid)document.querySelector('[data-settings-back="'+group+'"]').focus();
+  else document.querySelector('[data-settings-grid="'+group+'"] [data-settings-choice="'+previous+'"]')?.focus();
+ }
+}
+document.querySelectorAll('[data-settings-grid]').forEach(grid=>grid.onclick=e=>{
+ const button=e.target.closest('[data-settings-choice]');if(button)openSettingsSection(grid.dataset.settingsGrid,button.dataset.settingsChoice,true);
+});
+document.querySelectorAll('[data-settings-back]').forEach(button=>button.onclick=()=>openSettingsSection(button.dataset.settingsBack,'',true));
+document.querySelectorAll('[data-settings-link]').forEach(button=>button.onclick=()=>openSettingsSection(...button.dataset.settingsLink.split('/'),true));
 function selectWidget(id,focus=false){
  if(!widgetDefinitions.some(item=>item[0]===id))return;
  activeWidget=id;updateWidgetGrid();
@@ -641,7 +700,7 @@ $('profileWidgetsBack').onclick=()=>{const previous=activeWidget;activeWidget=''
 $('profileWidgetEditor').onclick=e=>{
  const service=e.target.closest('[data-open-service]'),tab=e.target.closest('[data-open-profile-tab]');
  if(service)navigate('services',service.dataset.openService);
- if(tab)showProfileTab(tab.dataset.openProfileTab);
+ if(tab){if(tab.dataset.openProfileSection)openSettingsSection(tab.dataset.openProfileTab,tab.dataset.openProfileSection,true);else showProfileTab(tab.dataset.openProfileTab)}
  if(e.target.closest('[data-edit-fifth]')){if(profileDraft.settings.bottomStripEnabled)selectProfileSlot(4,true);else {showProfileTab('layout');$('profileLayoutMode').focus()}}
 };
 $('profileWeatherZip').oninput=()=>{$('profileGeoResults').textContent='Select Find location to apply a new city or ZIP.'};
@@ -1104,7 +1163,7 @@ function showProfileTab(tab){
  document.querySelectorAll('[data-profile-panel]').forEach(el=>el.hidden=el.dataset.profilePanel!==tab);
  document.querySelectorAll('[data-profile-tab]').forEach(el=>{el.classList.toggle('active',el.dataset.profileTab===tab);el.setAttribute('aria-pressed',String(el.dataset.profileTab===tab))});
 }
-$('profileTabs').onclick=e=>{const b=e.target.closest('[data-profile-tab]');if(b)showProfileTab(b.dataset.profileTab)};
+$('profileTabs').onclick=e=>{const b=e.target.closest('[data-profile-tab]');if(!b)return;const tab=b.dataset.profileTab;if(settingsGroups[tab])openSettingsSection(tab);else if(tab==='widgets'){showProfileTab(tab);activeWidget='';updateWidgetGrid()}else showProfileTab(tab)};
 $('profileManageDisplays').onclick=()=>navigate('displays');
 $('profileAppearanceDisplays').onclick=()=>navigate('displays');
 const takeoverFields=[["profileTakeoverPriority","takeoverPriority","plex"],["profileTakeoverPlexSeconds","takeoverPlexSeconds","60"],["profileTakeoverSportsSeconds","takeoverSportsSeconds","30"],["profileSportsNotify","sportsNotify",false],["profileSportsNotifySeconds","sportsNotifySeconds","10"],["profileSportsNotifyPosition","sportsNotifyPosition","bottom"],["profileSportsNotifySound","sportsNotifySound",false],["profileSportsNotifyTouchdown","sportsNotifyTouchdown",true],["profileSportsNotifyFieldGoal","sportsNotifyFieldGoal",true],["profileSportsNotifySafety","sportsNotifySafety",true],["profileSportsNotifyNFLStart","sportsNotifyNFLStart",true],["profileSportsNotifyHomeRun","sportsNotifyHomeRun",true],["profileSportsNotifyRuns","sportsNotifyRuns",true],["profileSportsNotifyMLBStart","sportsNotifyMLBStart",true],["profileSportsNotifyFinal","sportsNotifyFinal",false]];
@@ -1138,7 +1197,7 @@ $('plexSaveSource').onclick=e=>savePlexSource({origin:$('plexServerOrigin').valu
 $('plexClearSource').onclick=e=>savePlexSource({clearPlex:true},e.currentTarget);
 $('plexSaveTMDB').onclick=e=>{if(!$('plexTMDBToken').value.trim())return message('Enter your TMDB read access token');savePlexSource({tmdbToken:$('plexTMDBToken').value.trim()},e.currentTarget)};
 $('plexClearTMDB').onclick=e=>savePlexSource({clearTMDB:true},e.currentTarget);
-$('plexRefresh').onclick=loadPlexAdmin;$('plexOpenProfiles').onclick=()=>navigate('profiles','smart');
+$('plexRefresh').onclick=loadPlexAdmin;$('plexOpenProfiles').onclick=()=>navigate('profiles','smart/plex');
 let activeService='',serviceStatusSequence=0;
 const serviceNames=['plex','calendars','voyage'];
 async function loadServiceStatuses(){
@@ -1190,7 +1249,7 @@ function navigate(page,setting=null,writeHash=true){
   if(setting){
    const [tab,widget]=setting.split('/');
    if(['layout','appearance','widgets','smart','experience','displays'].includes(tab)){
-    showProfileTab(tab);if(tab==='widgets'){if(widget)selectWidget(widget);else{activeWidget='';updateWidgetGrid()}}
+    showProfileTab(tab);if(settingsGroups[tab])openSettingsSection(tab,widget);if(tab==='widgets'){if(widget)selectWidget(widget);else{activeWidget='';updateWidgetGrid()}}
    }
    if((legacyDestination&&activeProfileId!==defaultProfileId)||(!activeProfileId&&!profileChanged))selectProfile(defaultProfileId);
   }
