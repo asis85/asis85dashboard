@@ -67,7 +67,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(doc.querySelector('[data-profile-panel="layout"]').hidden,true);
   assert.equal(doc.querySelector('[data-profile-panel="widgets"]').hidden,false);
   $('profileTabs').querySelector('[data-profile-tab="smart"]').click();
-  assert.deepEqual([...doc.querySelectorAll('[data-profile-panel="smart"] > details > summary')].map(e=>e.textContent),['Full-screen priority','Live sports','Plex playback','Cinema & artwork','Playback information']);
+  assert.deepEqual([...doc.querySelectorAll('[data-settings-grid="smart"] .widget-choice strong')].map(e=>e.textContent),['Full-screen priority','Live sports','Plex playback','Cinema & artwork','Playback information']);
   assert.equal($('profileTakeoverRotationControls').hidden,true);assert.equal($('profileSportsNotifyControls').hidden,true);assert.equal($('profilePlexArtworkSection').hidden,true);
   change($('profileTakeoverPriority'),'rotate');assert.equal($('profileTakeoverRotationControls').hidden,false);change($('profileTakeoverPlexSeconds'),'120');change($('profileTakeoverSportsSeconds'),'15');$('profileSportsNotify').click();change($('profileSportsNotifyPosition'),'top');
   change($('profilePlexMode'),'takeover');assert.equal($('profilePlexSlotControls').hidden,false);assert.equal($('profileCinemaControls').hidden,true);change($('profilePlexSlot'),'2');change($('profilePlexPlayer'),'Living room');
@@ -108,7 +108,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   change($('profileBottomStripMode'),'all');
   assert.match($('profileScreenGrid').lastElementChild.textContent,/Stocks \+ news \+ facts/);
   $('profileNewsShortcut').click();
-  assert.equal($('profileNewsSettings').open,true);
+  assert.equal($('profileNewsSettings').hidden,false);
   $('profileNewsCategories').querySelector('[data-news-category="technology"]').click();
   $('profileNewsCategories').querySelector('[data-news-category="travel"]').click();
   $('profileNewsCategories').querySelector('[data-news-category="local"]').click();

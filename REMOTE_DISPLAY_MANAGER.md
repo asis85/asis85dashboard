@@ -210,3 +210,9 @@ Choose a destination under **Dashboard Profiles → Appearance → Card headers*
 **Use recommended minimal headers** hides Clock, Today’s Weather, Photos and Now Playing headings, keeps Market Watch and Did You Know as text, and leaves other widget headings visible. Review the layout map or open the live preview, then save the selected destination. Default Dashboard, named profiles and individual display overrides remain independent.
 
 The two optional settings are validated by Calendar Connect and delivered through the existing dashboard settings API. All previous profiles default to visible headers without a migration. The web dashboard and paired browser displays support these options, including the existing Samsung compatibility bundle; native Apple TV and iPad apps retain their existing header appearance until a separate native update. Redeploy both the dashboard and calendar services together, keeping the existing persistent data volume.
+
+## v4.5.2 — Unified profile settings navigation
+
+Appearance, Smart Experience and Smart Takeover now use the same selectable settings cards as Widgets and Connected Services. Each card shows a summary of the selected dashboard's settings; select a card to edit it, then return to the group overview. Only the selected settings editor is shown. Plex artwork and playback options remain conditional on its display mode; rotation durations, sports notifications and calendar reminder options remain conditional on their respective switches. Changes stay in the same profile draft until saved.
+
+The desktop preview and Save button remain available while editing longer settings, and smaller windows use a single-column layout. Import existing settings is now a direct, confirmed action. No changes to the persisted settings schema, account integrations, device assignments, dashboard rendering or native apps are required. Redeploy the dashboard service after merging.
