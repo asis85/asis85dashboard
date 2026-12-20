@@ -31,7 +31,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    let body={};
    if(p==='/status')body={authenticated:role==='admin',configured:true,user,connected:[]};
    else if(p==='/account/time-zone')body={timeZone:'local',timeZones:['America/Los_Angeles','America/New_York'],serverTime:+testTime};
-   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:false,showFullscreenButton:false,showNightButton:false}}:{})};
+   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:false}}:{})};
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{})};
@@ -612,8 +612,12 @@ function landscape(bounds){
   const osPage=await browser.newPage({viewport:{width:1280,height:720},timezoneId:'UTC'});
   const osErrors=await fixtures(osPage,'display',false,timeFixture);
   await osPage.clock.install({time:new Date('2026-12-21T14:00:00Z')});
-  await osPage.addInitScript(()=>localStorage.setItem('dx-device-token','test'));
-  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');
+  await osPage.addInitScript(()=>{
+   localStorage.setItem('dx-device-token','test');
+   window.dxNativeOps=[];
+   Object.defineProperty(window.chrome|| (window.chrome={}), 'runtime', {configurable:true,value:{sendMessage:(id,message,reply)=>{window.dxNativeOps.push(message.op);reply({ok:true});}}});
+  });
+  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');timeFixture.showSettingsButton=true;
   await osPage.goto(base+'/?dxos=1&dxos_tz=America%2FNew_York&dxos_clock=24');
   await osPage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('22:56'));
   assert.equal(await osPage.locator('#homeOSSettings').evaluate(el=>el.hidden),false);
@@ -624,9 +628,11 @@ function landscape(bounds){
   await osPage.evaluate(()=>refreshSharedSync());
   assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
   assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Chicago');
-  await osPage.evaluate(()=>document.getElementById('dlg').showModal());
+  await osPage.locator('#settings').click();
   assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
+  await osPage.locator('#homeOSSettings').click();
+  await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
-  console.log('Home OS: opt-in settings entry, device-only clock format/time zone, profile inheritance cache and no web changes passed.');
+  console.log('Home OS: top Settings opens native device settings, device-only clock format/time zone, profile inheritance cache and ordinary web behavior passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
