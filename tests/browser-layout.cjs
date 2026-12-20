@@ -13,7 +13,7 @@ const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
 const config={zip:'10001',place:{name:'New York, New York',lat:40.75,lon:-73.99},dashboardTitle:'Example Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Example User',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
-let savedSettings,previewSettings,plexPlayback=null,pairedNight=false;
+let savedSettings,previewSettings,pairedRequest,plexPlayback=null,pairedNight=false;
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
 async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
@@ -44,6 +44,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
    else if(p==='/display/devices')body={devices:[]};
+   else if(p==='/display/pair/approve'){pairedRequest=route.request().postDataJSON();body={device:{name:pairedRequest.name,profileId:pairedRequest.profileId,profileName:profile.name}};}
    else if(p==='/public/stocks')body={quotes};
    else if(p==='/public/facts')body={facts:[{text:'Filtered fact',source:'FactFacts'},{text:'Example fact',source:'Useless Facts'}]};
    return route.fulfill({json:body});
@@ -374,10 +375,14 @@ function landscape(bounds){
   await admin.locator('#profileBottomStripMode').selectOption('news');
   await admin.locator('#profileNewsShortcut').click();
   await admin.locator('#profileNewsCategories [data-news-category="technology"]').check();
+  await admin.locator('#profileNewsCategories [data-news-category="rss"]').check();
+  await admin.locator('#profileNewsRSSFeeds').fill('https://news.example.com/rss.xml');
+  await admin.locator('#profileNewsRSSFeeds').blur();
+
   await admin.locator('#profilePreviewFull').click();
   const frame=admin.frameLocator('#profileLiveFrame');
   await frame.locator('#browserBottomStrip.has-news').getByText('Technology headline <example>',{exact:true}).waitFor();
-  assert.deepEqual(previewSettings.bottomStripWidgets,['news']);assert.ok(previewSettings.newsCategories.includes('technology'));
+  assert.deepEqual(previewSettings.bottomStripWidgets,['news']);assert.ok(previewSettings.newsCategories.includes('technology'));assert.deepEqual(previewSettings.newsRSSFeeds,['https://news.example.com/rss.xml']);
   assert.equal(previewSettings.cardHeaderMode,'custom');assert.equal(previewSettings.widgetHeaders.Clock,'hidden');
   assert.equal(await frame.locator('[data-widget="Clock"] h2').isVisible(),false);
   assert.equal(await frame.locator('#browserBottomStrip>strong').innerText(),'▤');
@@ -439,6 +444,15 @@ function landscape(bounds){
   assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),true);
   await admin.locator('#profileAssignmentClose').click();
   assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),false);
+  await admin.locator('#adminSidebar [data-page="pair"]').click();
+  await admin.locator('#pairProfile option[value="'+profileId+'"]').waitFor({state:'attached'});
+  assert.equal(await admin.locator('#pairProfile').inputValue(),'master');
+  await admin.locator('#pairProfile').selectOption(profileId);
+  await admin.locator('#pairCode').fill('123456');
+  await admin.locator('#pairName').fill('Kitchen Pi');
+  await admin.locator('#pairApprove').click();
+  await admin.locator('#message').getByText('Approved Kitchen Pi · Living room. The display will connect automatically.').waitFor();
+  assert.deepEqual(pairedRequest,{code:'123456',name:'Kitchen Pi',profileId});
   assert.deepEqual(adminErrors,[]);console.log('Admin: master save, layout map, 1080p/4K preview, widget manager, Connected Services and assignment dialog passed.');
   await admin.close();
   savedSettings={...config,cardHeaderMode:'custom',widgetHeaders:{Clock:'hidden',Photos:'icon'}};
@@ -491,6 +505,8 @@ function landscape(bounds){
   assert.ok((await layoutBounds(news)).page[0]<=390);
   await news.evaluate(()=>{s.bottomStripWidgets=['news'];s.newsStyle='ticker';bottomStripFace=0;render()});
   assert.equal(await news.locator('#browserBottomStrip .news-ticker').count(),1);
+  assert.equal(await newsCard.locator('.news-ticker').count(),0);
+  assert.equal(await newsCard.locator('.news-headline').evaluate(el=>getComputedStyle(el).whiteSpace),'normal');
   await news.emulateMedia({reducedMotion:'reduce'});await news.evaluate(()=>render());
   assert.equal(await news.locator('#browserBottomStrip .news-ticker').count(),0);
   assert.deepEqual(newsErrors,[]);await news.close();

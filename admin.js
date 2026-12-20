@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics'};
+const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
 const bottomChoices={stocks:['stocks'],facts:['facts'],both:['stocks','facts'],news:['news'],'stocks-news':['stocks','news'],'facts-news':['facts','news'],all:['stocks','news','facts']};
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
@@ -256,12 +256,19 @@ $('devices').addEventListener('click',e=>{
  card.querySelector('.tv-color-preview').style.color='#edf6ff';
  message('Default colors selected. Click Save device to apply.');
 });
+function renderPairProfiles(){
+ const select=$('pairProfile'),previous=select.value||'master';
+ select.innerHTML=profileOptions(dashboardProfiles.some(p=>p.id===previous)?previous:'master');
+ select.disabled=false;$('pairApprove').disabled=false;
+}
 $('pairForm').onsubmit=async e=>{
- e.preventDefault();
+ e.preventDefault();if($('pairApprove').disabled)return;
+ $('pairApprove').disabled=true;
  try{
-  const data=await api('/display/pair/approve',{method:'POST',body:{code:$('pairCode').value.replace(/\D/g,''),name:$('pairName').value}});
-  $('pairCode').value='';message('Approved '+data.device.name+'. The TV will connect automatically.');await loadDevices();
+  const data=await api('/display/pair/approve',{method:'POST',body:{code:$('pairCode').value.replace(/\D/g,''),name:$('pairName').value,profileId:$('pairProfile').value}});
+  $('pairCode').value='';message('Approved '+data.device.name+' · '+(data.device.profileName||'Default Dashboard')+'. The display will connect automatically.');await loadDevices();
  }catch(error){message('Pairing failed: '+error.message)}
+ finally{$('pairApprove').disabled=!profilesLoaded}
 };
 async function loadSettings(){
  try{
@@ -544,7 +551,7 @@ async function loadProfiles(render=true){
  try{
   const data=await api('/dashboard-profiles');
   dashboardProfiles=Array.isArray(data.profiles)?data.profiles:[];
-  profilesLoaded=true;
+  profilesLoaded=true;renderPairProfiles();
   if(!$('devices').querySelector('dialog[open]'))renderDevices();
   if(activeProfileId&&activeProfileId!==defaultProfileId&&!deviceProfileId(activeProfileId)&&!dashboardProfiles.some(p=>p.id===activeProfileId)){
    activeProfileId='';profileDraft=emptyProfileDraft();profileChanged=false;
@@ -831,7 +838,7 @@ $('profileGeoLookup').onclick=lookupProfileWeather;
 const newsFields=[['profileNewsLocation','newsLocation',''],['profileNewsKeywords','newsKeywords',''],['profileNewsStyle','newsStyle','headline'],['profileNewsRotate','newsRotateSeconds',15],['profileNewsRefresh','newsRefreshMinutes',15],['profileNewsAge','newsMaxAgeHours',24],['profileNewsOrder','newsCategoryOrder','mixed'],['profileNewsSource','newsShowSource',true],['profileNewsTime','newsShowTime',true]];
 function updateNewsControls(){
  const settings=profileDraft.settings,chosen=settings.newsCategories||['top'];
- $('profileNewsLocal').hidden=!chosen.includes('local');$('profileNewsCustom').hidden=!chosen.includes('custom');
+ $('profileNewsLocal').hidden=!chosen.includes('local');$('profileNewsCustom').hidden=!chosen.includes('custom');$('profileNewsRSS').hidden=!chosen.includes('rss');
  const zip=String(settings.zip||'').trim(),place=String(settings.place?.name||'').trim();
  const location=place&&/^\d{5}$/.test(zip)?place+' · ZIP '+zip:place||zip;
  $('profileNewsWeatherLocation').textContent=settings.newsLocation?.trim()?'Using your news-location override. Clear it to follow weather.':location?'Automatically following weather: '+location:'Set a city or ZIP for weather, or enter a news-location override.';
@@ -840,6 +847,7 @@ function renderNewsSettings(){
  const chosen=profileDraft.settings.newsCategories||['top'];
  $('profileNewsCategories').innerHTML=Object.entries(newsCategories).map(([key,label])=>'<label><input type="checkbox" data-news-category="'+key+'" '+(chosen.includes(key)?'checked':'')+'>'+esc(label)+'</label>').join('');
  for(const [id,key,def] of newsFields){const el=$(id);if(typeof def==='boolean')el.checked=profileDraft.settings[key]??def;else el.value=profileDraft.settings[key]??def;}
+ $('profileNewsRSSFeeds').value=(profileDraft.settings.newsRSSFeeds||[]).join('\n');
  updateNewsControls();
 }
 $('profileNewsCategories').onchange=e=>{
@@ -850,6 +858,11 @@ $('profileNewsCategories').onchange=e=>{
 };
 for(const [id,key,def] of newsFields)$(id).onchange=e=>{
  if(!profileDraft)return;profileDraft.settings[key]=typeof def==='boolean'?e.target.checked:typeof def==='number'?Number(e.target.value):e.target.value.trim();updateNewsControls();markProfileChanged();
+};
+$('profileNewsRSSFeeds').onchange=e=>{
+ if(!profileDraft)return;
+ profileDraft.settings.newsRSSFeeds=[...new Set(e.target.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+ markProfileChanged();
 };
 $('profileNewsLocalOnly').onclick=()=>{
  if(!profileDraft)return;
@@ -1334,6 +1347,7 @@ function navigate(page,setting=null,writeHash=true){
  }
  if(!['overview','displays','pair','profiles','account','users','services'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  if(page==='users')loadUsers();
+ if(page==='pair')loadProfiles(false);
  if(page!=='services'||setting!=='plex'){$('plexSecret').value='';$('plexSecretBox').hidden=true;$('plexServerToken').value='';$('plexTMDBToken').value=''}
  if(page!=='services'||setting!=='calendars')$('editor').querySelectorAll('input[type="password"]').forEach(input=>input.value='');
  if(page!=='profiles'){closeTVFullscreen();closeAssignment()}

@@ -806,7 +806,9 @@ body.browser-apple-tv .browser-bottom-strip .ticker-heading>b,body.browser-apple
 /* Profile-specific news, sized for TV and portrait browsers. */
 .news-story,.news-list{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0;max-width:100%;height:100%;overflow:hidden}
 .news-title-wrap{min-width:0;overflow:hidden}
-.news-headline{display:block;color:inherit;font-weight:700;line-height:1.18;font-size:clamp(16px,2.15vw,43px);overflow-wrap:anywhere;text-decoration:none;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.news-story:not(.news-ticker) .news-title-wrap{flex-shrink:1;min-height:0}
+.news-story:not(.news-ticker) .news-meta,.news-status{flex-shrink:0}
+.news-headline{display:block;color:inherit;font-weight:700;line-height:1.18;font-size:clamp(18px,min(2.6vw,5.2vh),54px);overflow-wrap:anywhere;white-space:normal;text-decoration:none;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 a.news-headline:hover,a.news-headline:focus{text-decoration:underline}
 .news-meta,.news-list article small,.news-status{font-size:clamp(10px,1vw,18px);line-height:1.2;color:var(--slot-accent,var(--accent));overflow-wrap:anywhere}
 .news-status{color:inherit;opacity:.72}

@@ -1439,7 +1439,7 @@ app.put('/account/time-zone',guard,(req,res)=>{
 const dashboardConfigKeys=new Set([
  'timeZone',
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
- 'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
+ 'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
@@ -1826,9 +1826,12 @@ app.post('/display/pair/approve',guard,(req,res)=>{
  if(!/^[0-9]{6}$/.test(code))return res.status(400).json({error:'Enter the six-digit pairing code'});
  const pair=[...pairingRequests.values()].find(p=>p.code===code&&!p.approved);
  if(!pair)return res.status(404).json({error:'Code not found or expired'});
+ const profileId=req.body?.profileId===undefined?'master':req.body.profileId;
+ if(typeof profileId!=='string'||(profileId!=='master'&&!/^[a-f0-9]{24}$/.test(profileId)))return res.status(400).json({error:'Invalid dashboard profile'});
+ if(profileId!=='master'&&!Object.hasOwn(state.dashboardProfiles,profileId))return res.status(404).json({error:'Dashboard profile not found'});
  const name=String(req.body?.name||'Wall Display').trim().slice(0,60)||'Wall Display';
  const token=crypto.randomBytes(32).toString('hex'),id=crypto.randomBytes(12).toString('hex');
- state.displayDevices[id]={id,name,tokenHash:crypto.createHash('sha256').update(token).digest('hex'),
+ state.displayDevices[id]={id,name,...(profileId==='master'?{}:{profileId}),tokenHash:crypto.createHash('sha256').update(token).digest('hex'),
   createdAt:Date.now(),controls:{fitScreen:true,displayMode:true,nightClock:false,
    layoutMode:/living\s*room\s*tv/i.test(name)?'tv':'standard',compactSpacing:/living\s*room\s*tv/i.test(name),autoExpand:/living\s*room\s*tv/i.test(name),keepAwake:false,
    showNightButton:true,showFullscreenButton:true,showSettingsButton:true,
