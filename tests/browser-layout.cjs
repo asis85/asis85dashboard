@@ -605,7 +605,28 @@ function landscape(bounds){
   await timePage.evaluate(()=>refreshSharedSync());
   await timePage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('10:56'));
   assert.match(await timePage.locator('#date').innerText(),/December 19/);
+  assert.equal(await timePage.locator('#homeOSSettings').evaluate(el=>el.hidden),true);
   assert.deepEqual(timeErrors,[]);await timePage.close();
   console.log('Shared time: wrong device clock, Pacific civil day, continuous ticking and live profile/account zone refresh passed.');
+  // The native launcher opt-in must not alter profile/account time zone or ordinary web controls.
+  const osPage=await browser.newPage({viewport:{width:1280,height:720},timezoneId:'UTC'});
+  const osErrors=await fixtures(osPage,'display',false,timeFixture);
+  await osPage.clock.install({time:new Date('2026-12-21T14:00:00Z')});
+  await osPage.addInitScript(()=>localStorage.setItem('dx-device-token','test'));
+  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');
+  await osPage.goto(base+'/?dxos=1&dxos_tz=America%2FNew_York&dxos_clock=24');
+  await osPage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('22:56'));
+  assert.equal(await osPage.locator('#homeOSSettings').evaluate(el=>el.hidden),false);
+  assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
+  assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Los_Angeles');
+  assert.notEqual(await osPage.evaluate(()=>s.format),'24');
+  timeFixture.zone='America/Chicago';
+  await osPage.evaluate(()=>refreshSharedSync());
+  assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
+  assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Chicago');
+  await osPage.evaluate(()=>document.getElementById('dlg').showModal());
+  assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
+  assert.deepEqual(osErrors,[]);await osPage.close();
+  console.log('Home OS: opt-in settings entry, device-only clock format/time zone, profile inheritance cache and no web changes passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

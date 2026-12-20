@@ -44,7 +44,7 @@
   try{xhr.send(JSON.stringify({
    width:window.screen&&screen.width||0,
    height:window.screen&&screen.height||0,
-   client:'wall-display-bridge',
+   client:/(?:^|[?&])dxos=1(?:&|$)/.test(window.location.search)?'home-os':'wall-display-bridge',
    dashboardError:Date.now()-lastErrorAt<30*60*1000?errorText:''
   }));}catch(e){done()}
  }

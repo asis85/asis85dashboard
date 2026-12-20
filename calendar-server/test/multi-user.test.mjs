@@ -113,6 +113,28 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const {data:invite}=await req('/invites',{method:'POST',cookie:admin,body:{role:'user'},status:201});
   const {cookie:user,data:registered}=await req('/register',{method:'POST',body:{username:'guest',password,invite:invite.code}});
   await req('/register',{method:'POST',body:{username:'other',password,invite:invite.code},status:401});
+  // Only a compatible paired Home OS display can use its own revisioned schedule.
+  const schedule={enabled:true,wake:'06:00',sleep:'21:00',zone:'America/Los_Angeles'};
+  const scheduleRoute='/display/devices/'+deviceId+'/screen-schedule';
+  await req(scheduleRoute,{method:'PUT',cookie:admin,body:{revision:0,schedule},status:409});
+  const linked=(await req('/display/heartbeat',{method:'POST',headers:tvHeaders,body:{client:'home-os',supportsScreenSchedule:true}})).data.screenSchedule;
+  assert.equal(linked.revision,0);assert.equal(linked.schedule.enabled,false);
+  const adminSchedule=(await req(scheduleRoute,{method:'PUT',cookie:admin,body:{revision:0,schedule}})).data.screenSchedule;
+  assert.equal(adminSchedule.revision,1);assert.deepEqual(adminSchedule.schedule,schedule);
+  await req(scheduleRoute,{method:'PUT',cookie:user,body:{revision:1,schedule},status:404});
+  await req('/display/screen-schedule',{method:'PUT',cookie:user,body:{revision:1,schedule},status:401});
+  await req('/display/screen-schedule',{method:'PUT',headers:tvHeaders,withOrigin:false,body:{revision:1,schedule},status:403});
+  await req('/display/screen-schedule',{method:'PUT',headers:tvHeaders,body:{revision:0,schedule},status:409});
+  await req('/display/screen-schedule',{method:'PUT',headers:tvHeaders,body:{revision:1,schedule:{...schedule,sleep:'06:00'}},status:400});
+  const localSchedule={...schedule,sleep:'22:00'};
+  const local=(await req('/display/screen-schedule',{method:'PUT',cookie:user,headers:tvHeaders,body:{revision:1,schedule:localSchedule}})).data.screenSchedule;
+  assert.equal(local.revision,2);assert.deepEqual(local.schedule,localSchedule);
+  const adminDevices=(await req('/display/devices',{cookie:admin})).data.devices;
+  assert.deepEqual(adminDevices.find(d=>d.id===deviceId).screenSchedule.schedule,localSchedule);
+  assert.equal((await req('/display/devices',{cookie:user})).data.devices.length,0);
+  const heartbeatSchedule=(await req('/display/heartbeat',{method:'POST',headers:tvHeaders,body:{client:'home-os'}})).data.screenSchedule;
+  assert.equal(heartbeatSchedule.revision,2);assert.deepEqual(heartbeatSchedule.schedule,localSchedule);
+
   assert.equal(registered.user.role,'user');
   // Shared time zone is tenant-scoped and independent of dashboard revisions.
   const initialZone=(await req('/account/time-zone',{cookie:admin})).data;

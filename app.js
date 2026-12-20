@@ -40,15 +40,17 @@ function migrateSportsLayout(config){
 }
 migrateSportsLayout(s);
 const displayClock=DashboardTime.create();
-displayClock.setZone(dedicatedDisplay?s.cachedEffectiveTimeZone:'local');
+const homeOSPrefs=DashboardTime.devicePreferences(location.search,previewRequested);
+displayClock.setZone(homeOSPrefs.zone||(dedicatedDisplay?s.cachedEffectiveTimeZone:'local'));
 const dashboardNow=()=>new Date(displayClock.now());
 const dashboardEpoch=()=>displayClock.now();
 const displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
 function updateDisplayTime(data,started){
  const before=dashboardEpoch();
  if(data.serverTime!=null)displayClock.sync(data.serverTime,started);
- const changed=typeof data.effectiveTimeZone==='string'&&displayClock.setZone(data.effectiveTimeZone);
- if(dedicatedDisplay&&data.effectiveTimeZone&&data.role!=='none'&&s.cachedEffectiveTimeZone!==displayClock.getZone()){s.cachedEffectiveTimeZone=displayClock.getZone();cacheDashboardLocally()}
+ const inheritedZone=typeof data.effectiveTimeZone==='string'?(DashboardTime.validZone(data.effectiveTimeZone)||'local'):null;
+ const changed=inheritedZone!==null&&displayClock.setZone(homeOSPrefs.zone||inheritedZone);
+ if(dedicatedDisplay&&inheritedZone!==null&&data.role!=='none'&&s.cachedEffectiveTimeZone!==inheritedZone){s.cachedEffectiveTimeZone=inheritedZone;cacheDashboardLocally()}
  if(dedicatedDisplay&&data.role==='none'&&s.cachedEffectiveTimeZone){delete s.cachedEffectiveTimeZone;cacheDashboardLocally()}
  return changed||Math.abs(dashboardEpoch()-before)>1500;
 }
@@ -682,7 +684,7 @@ function applyTVLayout(){
  document.body.classList.toggle('tv-compact',tvCompact);
 }
 async function syncTVWakeLock(){
- if(!tvKeepAwake||document.hidden){
+ if(homeOSPrefs.enabled||!tvKeepAwake||document.hidden){
   if(wakeLockSentinel){try{await wakeLockSentinel.release()}catch(e){}wakeLockSentinel=null}
   return;
  }
@@ -719,18 +721,42 @@ function applyRemoteControls(controls){
  refreshGameTakeover();
  tick();
 }
+const screenScheduleExtension='ojgghoeeeghdelepigfjcmlogkgmhole';
+let scheduleHeartbeatBusy=false;
+function scheduleBridge(message){
+ if(!homeOSPrefs.enabled||isProfilePreview||!window.chrome?.runtime?.sendMessage)return Promise.resolve(null);
+ return new Promise(resolve=>{
+  let done=false;const finish=value=>{if(!done){done=true;clearTimeout(timer);resolve(value)}};
+  const timer=setTimeout(()=>finish(null),2000);
+  try{chrome.runtime.sendMessage(screenScheduleExtension,message,result=>{
+   if(chrome.runtime.lastError||!result?.ok)finish(null);else finish(result)
+  })}catch{finish(null)}
+ });
+}
+async function syncScreenSchedule(remote){
+ if(!remote||!homeOSPrefs.enabled||!pairedDeviceToken)return;
+ const result=await scheduleBridge({op:'sync',remote});
+ if(!result?.pending||!Number.isSafeInteger(result.revision))return;
+ const response=await fetch('/api/calendar/display/screen-schedule',{method:'PUT',credentials:'same-origin',cache:'no-store',
+  headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
+  body:JSON.stringify({revision:result.revision,schedule:result.pending})});
+ if(response.ok){const data=await response.json();if(data.screenSchedule)await scheduleBridge({op:'sync',remote:data.screenSchedule})}
+}
 async function heartbeatDisplay(){
- if(isProfilePreview||!pairedDeviceToken)return;
+ if(isProfilePreview||!pairedDeviceToken||scheduleHeartbeatBusy)return;
+ scheduleHeartbeatBusy=true;
  try{
+  const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height})});
+   body:JSON.stringify({width:screen.width,height:screen.height,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule}:{})})});
   if(response.status===401){localStorage.removeItem('dx-device-token');localStorage.removeItem('dxhome');pairedDeviceToken='';location.reload();return}
   if(!response.ok)return;
   const data=await response.json();
   deviceName=data.name||deviceName;
   applyRemoteControls(data.controls);
- }catch{}
+  if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
+ }catch{}finally{scheduleHeartbeatBusy=false}
 }
 const profilePicker=$('displayProfileDialog');
 $('displayProfileButton').onclick=async()=>{
@@ -2130,7 +2156,7 @@ async function refreshPhotos(){
 }
 
 let lastDisplayDay="";
-function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=dashboardNow(),p=displayClock.parts(d),h=p.hour,day=localDayKey(d);if(lastDisplayDay&&day!==lastDisplayDay){lastDisplayDay=day;replaceWidgetOnly('Calendar');replaceWidgetOnly('Birthdays & Holidays');updateClockInfo()}lastDisplayDay=day;if(p.minute!==experienceMinute){experienceMinute=p.minute;applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=displayFormat(d,{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'},'en-US');const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=displayFormat(d,{hour:'numeric',minute:'2-digit',hour12:s.format==='12'});if($('remoteClockDate'))$('remoteClockDate').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=dashboardNow(),p=displayClock.parts(d),h=p.hour,day=localDayKey(d);if(lastDisplayDay&&day!==lastDisplayDay){lastDisplayDay=day;replaceWidgetOnly('Calendar');replaceWidgetOnly('Birthdays & Holidays');updateClockInfo()}lastDisplayDay=day;if(p.minute!==experienceMinute){experienceMinute=p.minute;applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=displayFormat(d,{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:(homeOSPrefs.clockFormat||s.format)==='12'},'en-US');const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=displayFormat(d,{hour:'numeric',minute:'2-digit',hour12:(homeOSPrefs.clockFormat||s.format)==='12'});if($('remoteClockDate'))$('remoteClockDate').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-dashboardEpoch();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){
@@ -2484,6 +2510,11 @@ async function refreshCalendars(force=false){
 }
 
 window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDeviceToken&&!syncKey)location.reload()});
+const homeOSSettingsButton=$('homeOSSettings');
+if(homeOSSettingsButton){
+ homeOSSettingsButton.hidden=!homeOSPrefs.enabled;
+ homeOSSettingsButton.addEventListener('click',()=>{if(homeOSPrefs.enabled)location.href='digitaloxide-settings://open';});
+}
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};

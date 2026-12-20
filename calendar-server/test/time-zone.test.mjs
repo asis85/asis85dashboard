@@ -37,3 +37,17 @@ test('household notes use the selected civil day, not the Pi day',async()=>{
  const notes=[{title:'Tonight',allDay:true,day:'2026-12-19',endDay:'2026-12-20'},{title:'Tomorrow',allDay:true,day:'2026-12-20',endDay:'2026-12-21'}];
  assert.deepEqual(layout.activeFamilyMessages(notes,now,clock.dayKey(now)).map(n=>n.title),['Tonight']);
 });
+
+test('Home OS launch choices are opt-in, validated, and ignored by profile previews',()=>{
+ const opted=DashboardTime.devicePreferences('?pair=1&dxos=1&dxos_tz=America%2FNew_York&dxos_clock=24',false);
+ assert.deepEqual(opted,{enabled:true,zone:'America/New_York',clockFormat:'24'});
+ assert.deepEqual(DashboardTime.devicePreferences('?dxos_tz=Asia%2FTokyo&dxos_clock=24',false),
+  {enabled:false,zone:null,clockFormat:null});
+ assert.deepEqual(DashboardTime.devicePreferences('?dxos=1&dxos_tz=../../etc/passwd&dxos_clock=0',false),
+  {enabled:true,zone:null,clockFormat:null});
+ assert.deepEqual(DashboardTime.devicePreferences('?dxos=1&dxos_tz=Asia%2FTokyo&dxos_clock=24',true),
+  {enabled:false,zone:null,clockFormat:null});
+ const clock=DashboardTime.create();
+ clock.setZone(opted.zone);
+ assert.equal(clock.parts(Date.parse('2026-12-20T03:00:00Z')).hour,22);
+});

@@ -4,6 +4,21 @@
  else root.DashboardTime=factory();
 }(typeof self!=='undefined'?self:this,function(){
  'use strict';
+ function validZone(value){
+  if(typeof value!=='string'||value.length>100||value==='inherit'||value==='local')return null;
+  try{new Intl.DateTimeFormat('en-US',{timeZone:value});return value;}catch(e){return null;}
+ }
+ // Home OS launch preferences are presentation-only and never written to a profile.
+ function devicePreferences(search,preview){
+  var none={enabled:false,zone:null,clockFormat:null};
+  if(preview)return none;
+  try{
+   var params=new URLSearchParams(search);
+   if(params.get('dxos')!=='1')return none;
+   var clock=params.get('dxos_clock');
+   return {enabled:true,zone:validZone(params.get('dxos_tz')),clockFormat:clock==='12'||clock==='24'?clock:null};
+  }catch(e){return none;}
+ }
  function create(options){
   options=options||{};
   var wall=options.wall||function(){return Date.now();};
@@ -61,5 +76,5 @@
   function weatherTime(value,opts){return value?format(String(value).replace(/Z$/,'')+'Z',opts,undefined,'UTC'):'—';}
   return {setZone:setZone,getZone:function(){return zone;},sync:sync,mono:mono,now:now,parts:parts,dayKey:dayKey,shiftDay:shiftDay,civilEpoch:civilEpoch,format:format,weatherTime:weatherTime};
  }
- return {create:create};
+ return {create:create,validZone:validZone,devicePreferences:devicePreferences};
 }));
