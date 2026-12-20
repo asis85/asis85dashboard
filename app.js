@@ -2525,6 +2525,7 @@ async function refreshCalendars(force=false){
 }
 
 window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDeviceToken&&!syncKey)location.reload()});
+$('dlg').classList.toggle('home-os-settings',homeOSPrefs.enabled);
 const homeOSSettingsButton=$('homeOSSettings');
 if(homeOSSettingsButton){
  homeOSSettingsButton.hidden=!homeOSPrefs.enabled;

@@ -606,6 +606,9 @@ function landscape(bounds){
   await timePage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('10:56'));
   assert.match(await timePage.locator('#date').innerText(),/December 19/);
   assert.equal(await timePage.locator('#homeOSSettings').evaluate(el=>el.hidden),true);
+  await timePage.evaluate(()=>{panel();$('dlg').showModal()});
+  assert.ok((await timePage.locator('#dlg').boundingBox()).width<1920);
+  await timePage.locator('#close').click();
   assert.deepEqual(timeErrors,[]);await timePage.close();
   console.log('Shared time: wrong device clock, Pacific civil day, continuous ticking and live profile/account zone refresh passed.');
   // The native launcher opt-in must not alter profile/account time zone or ordinary web controls.
@@ -630,6 +633,15 @@ function landscape(bounds){
   assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Chicago');
   await osPage.locator('#settings').click();
   assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
+  for(const [width,height] of [[1280,720],[1920,1080],[1024,600],[390,844]]){
+   await osPage.setViewportSize({width,height});
+   const d=await osPage.locator('#dlg').boundingBox();
+   assert.ok(d.x===0&&d.y===0&&Math.abs(d.width-width)<1&&Math.abs(d.height-height)<1,JSON.stringify(d));
+   const done=await osPage.locator('#close').boundingBox();
+   assert.ok(done.x+done.width<=width&&done.y+done.height<=height);
+   assert.equal(await osPage.locator('#panel').evaluate(el=>getComputedStyle(el).overflowY),'auto');
+  }
+  await osPage.setViewportSize({width:1280,height:720});
   await osPage.locator('#homeOSSettings').click();
   await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
