@@ -634,5 +634,41 @@ function landscape(bounds){
   await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
   console.log('Home OS: top Settings opens native device settings, device-only clock format/time zone, profile inheritance cache and ordinary web behavior passed.');
+  // Home OS pairing is mandatory even if the first request fails. Normal browsers
+  // still offer Cancel, and approved pairing keeps the same persistent token flow.
+  for(const required of [true,false]){
+   const pairPage=await browser.newPage({viewport:{width:1280,height:720}});
+   const pairErrors=await fixtures(pairPage,'display');
+   let starts=0,approved=false;
+   await pairPage.route('**/api/calendar/display/pair/start',async route=>{
+    starts++;
+    if(required&&starts===1)return route.fulfill({status:503,json:{error:'Temporary outage'}});
+    return route.fulfill({json:{pairId:'pair-'+starts,pairSecret:'test-secret',code:'123456',expiresAt:Date.now()+60000}});
+   });
+   await pairPage.route('**/api/calendar/display/pair/status/*',async route=>route.fulfill({json:approved?{status:'approved',deviceToken:'paired-test-token'}:{status:'pending'}}));
+   await pairPage.goto(base+'/?pair=1'+(required?'&dxos=1':''));
+   await pairPage.locator('#tvPairOverlay').waitFor();
+   assert.equal(await pairPage.locator('#tvPairCancel').isVisible(),!required);
+   if(required){
+    await pairPage.waitForFunction(()=>document.getElementById('tvPairMessage').textContent.includes('retry'));
+    await pairPage.locator('#tvPairNew').click();
+    await pairPage.waitForFunction(()=>document.getElementById('tvPairCode').textContent==='123 456');
+    await pairPage.evaluate(()=>document.getElementById('tvPairCancel').click());
+    assert.equal(await pairPage.locator('#tvPairOverlay').isVisible(),true);
+    await pairPage.evaluate(()=>{pairData.expiresAt=0;return checkTvPairing()});
+    assert.match(await pairPage.locator('#tvPairMessage').innerText(),/Code expired/);
+    await pairPage.locator('#tvPairNew').click();
+    await pairPage.waitForFunction(()=>document.getElementById('tvPairCode').textContent==='123 456');
+    approved=true;
+    await pairPage.evaluate(()=>checkTvPairing());
+    assert.equal(await pairPage.locator('#tvPairOverlay').isVisible(),false);
+    assert.equal(await pairPage.evaluate(()=>localStorage.getItem('dx-device-token')),'paired-test-token');
+   }else{
+    await pairPage.locator('#tvPairCancel').click();
+    assert.equal(await pairPage.locator('#tvPairOverlay').isVisible(),false);
+   }
+   assert.deepEqual(pairErrors,[]);await pairPage.close();
+  }
+  console.log('Pairing: mandatory Home OS pairing, failed/expired code retry, approval and ordinary browser cancellation passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
