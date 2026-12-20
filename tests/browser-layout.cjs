@@ -31,7 +31,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    let body={};
    if(p==='/status')body={authenticated:role==='admin',configured:true,user,connected:[]};
    else if(p==='/account/time-zone')body={timeZone:'local',timeZones:['America/Los_Angeles','America/New_York'],serverTime:+testTime};
-   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:false,showFullscreenButton:false,showNightButton:false}}:{})};
+   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:false}}:{})};
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{})};
@@ -617,7 +617,7 @@ function landscape(bounds){
    window.dxNativeOps=[];
    Object.defineProperty(window.chrome|| (window.chrome={}), 'runtime', {configurable:true,value:{sendMessage:(id,message,reply)=>{window.dxNativeOps.push(message.op);reply({ok:true});}}});
   });
-  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');
+  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');timeFixture.showSettingsButton=true;
   await osPage.goto(base+'/?dxos=1&dxos_tz=America%2FNew_York&dxos_clock=24');
   await osPage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('22:56'));
   assert.equal(await osPage.locator('#homeOSSettings').evaluate(el=>el.hidden),false);
