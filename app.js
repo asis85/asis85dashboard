@@ -132,7 +132,7 @@ function resetNewsScope(){
 function validNewsLink(value){try{const u=new URL(value);return u.origin==='https://news.google.com'&&!u.username&&!u.password&&/^\/(rss\/)?articles\//.test(u.pathname)?u.href:''}catch{return ''}}
 function currentNewsArticles(){
  const maxAge=([6,12,24,48].includes(s.newsMaxAgeHours)?s.newsMaxAgeHours:24)*3600000;
- return newsArticles.filter(a=>a.publishedAt>=Date.now()-maxAge);
+ return newsArticles.filter(a=>a.publishedAt>=dashboardEpoch()-maxAge);
 }
 function newsMeta(article){
  const parts=[newsCategories[article.category]||'News'];
