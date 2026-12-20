@@ -8,6 +8,7 @@ const layout=require('../dashboard-layout');
 const base='http://dashboard.test';
 const compatibilityDir=process.env.DX_COMPAT_TEST_DIR;
 const profileId='a'.repeat(24);
+const publisherLogo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aYhsAAAAASUVORK5CYII=';
 const user={id:'admin',username:'test-admin',role:'system-admin'};
 const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
@@ -35,7 +36,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{})};
-   }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000}],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
+   }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',logoIndex:0,url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000},{title:'Western Washington forecast',source:'KING 5',category:'rss',categoryLabel:'Local News',logoIndex:0,url:'https://www.king5.com/article',publishedAt:testTime.getTime()-180000}],publisherLogos:[publisherLogo],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
    else if(p.endsWith('/family-calendar'))body=familyFixture;
@@ -378,11 +379,14 @@ function landscape(bounds){
   await admin.locator('#profileNewsCategories [data-news-category="rss"]').check();
   await admin.locator('#profileNewsRSSFeeds').fill('https://news.example.com/rss.xml');
   await admin.locator('#profileNewsRSSFeeds').blur();
+  await admin.locator('#rss-name-0').fill('KING 5');await admin.locator('#rss-name-0').blur();
+  await admin.locator('#rss-category-0').fill('Local News');await admin.locator('#rss-category-0').blur();
+  await admin.locator('#rss-logo-0').fill('https://news.example.com/logo.png');await admin.locator('#rss-logo-0').blur();
 
   await admin.locator('#profilePreviewFull').click();
   const frame=admin.frameLocator('#profileLiveFrame');
   await frame.locator('#browserBottomStrip.has-news').getByText('Technology headline <example>',{exact:true}).waitFor();
-  assert.deepEqual(previewSettings.bottomStripWidgets,['news']);assert.ok(previewSettings.newsCategories.includes('technology'));assert.deepEqual(previewSettings.newsRSSFeeds,['https://news.example.com/rss.xml']);
+  assert.deepEqual(previewSettings.bottomStripWidgets,['news']);assert.ok(previewSettings.newsCategories.includes('technology'));assert.deepEqual(previewSettings.newsRSSFeeds,['https://news.example.com/rss.xml']);assert.deepEqual(previewSettings.newsRSSBranding,[{url:'https://news.example.com/rss.xml',name:'KING 5',categoryLabel:'Local News',logoURL:'https://news.example.com/logo.png',showLogo:true}]);
   assert.equal(previewSettings.cardHeaderMode,'custom');assert.equal(previewSettings.widgetHeaders.Clock,'hidden');
   assert.equal(await frame.locator('[data-widget="Clock"] h2').isVisible(),false);
   assert.equal(await frame.locator('#browserBottomStrip>strong').innerText(),'▤');
@@ -489,6 +493,8 @@ function landscape(bounds){
   const newsCard=news.locator('.browser-four-card[data-widget="News"]');
   await newsCard.getByText('Technology headline <example>',{exact:true}).waitFor();
   assert.match(await newsCard.innerText(),/Example publisher/);
+  assert.equal(await newsCard.locator('.news-publisher-logo').getAttribute('src'),publisherLogo);
+  await news.waitForFunction(()=>{const img=document.querySelector('[data-widget="News"] .news-publisher-logo');return img?.complete&&img.naturalWidth>0});
   assert.equal(await newsCard.locator('.news-headline a, a.news-headline').count(),1);
   assert.equal(await newsCard.locator('example').count(),0);
   landscape(await layoutBounds(news));
@@ -496,9 +502,19 @@ function landscape(bounds){
   await news.locator('#browserBottomStrip.has-news').getByText('Technology headline <example>',{exact:true}).waitFor();
   await news.evaluate(()=>{newsLastRotate=0;rotateNews()});
   await news.locator('#browserBottomStrip').getByText('Cruise headline',{exact:true}).waitFor();
+  await news.evaluate(()=>{newsLastRotate=0;rotateNews()});
+  await newsCard.getByText('Western Washington forecast',{exact:true}).waitFor();
+  assert.equal(await newsCard.locator('.news-publisher').innerText(),'KING 5');
+  assert.equal(await newsCard.locator('.news-category').innerText(),'Local News');
+  assert.doesNotMatch(await newsCard.innerText(),/Custom RSS feeds/);
+  assert.equal(await news.locator('#browserBottomStrip .news-publisher').innerText(),'KING 5');
+  assert.equal(await news.locator('#browserBottomStrip .news-publisher-logo').getAttribute('src'),publisherLogo);
+  await news.evaluate(()=>{s.newsStyle='list';render()});
+  assert.equal(await newsCard.locator('.news-list .news-publisher').first().innerText(),'KING 5');
+  await news.evaluate(()=>{s.newsStyle='headline';render()});
   await news.evaluate(()=>{s.newsShowSource=false;s.newsShowTime=false;s.displayMode=true;render()});
   assert.equal(await newsCard.locator('a.news-headline').count(),0);
-  assert.doesNotMatch(await newsCard.innerText(),/Travel publisher/);
+  assert.doesNotMatch(await newsCard.innerText(),/KING 5/);assert.equal(await newsCard.locator('.news-publisher-logo').count(),0);
   await news.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});
   await news.locator('#browserBottomStrip').getByText('Example fact',{exact:true}).waitFor();
   await news.setViewportSize({width:390,height:844});
