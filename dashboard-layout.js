@@ -66,8 +66,8 @@
  function localDay(date){
   return date.getFullYear()+'-'+('0'+(date.getMonth()+1)).slice(-2)+'-'+('0'+date.getDate()).slice(-2);
  }
- function activeFamilyMessages(messages,now){
-  var day=localDay(now),stamp=now.getTime();
+ function activeFamilyMessages(messages,now,displayDay){
+  var day=displayDay||localDay(now),stamp=now.getTime();
   return (Array.isArray(messages)?messages:[]).filter(function(e){
    if(!e||(!e.title&&!e.description))return false;
    if(e.allDay){

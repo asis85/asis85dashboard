@@ -34,3 +34,12 @@ Basic ICS import skips recurring events and treats non-UTC dates as local; no li
 ## Multi-user accounts
 
 See [Account migration and invitation setup](MULTI_USER_SETUP.md) before upgrading an existing installation.
+
+
+### Shared dashboard time (v4.8)
+
+In Admin, open **My account → Date & time** and save your time zone (for example, Pacific Time / America/Los_Angeles). Existing accounts default to device-local time until configured. The Default Dashboard and existing profiles inherit the account setting. In **Dashboard Profiles → Appearance → Date & time**, a saved profile or individual custom display can explicitly select another zone or return to inheritance.
+
+Browser displays, including Raspberry Pi Home OS kiosks, sample the server clock during the existing 15-second settings polling and advance it using a monotonic clock between network responses. Time zone rules handle daylight saving automatically. A paired display caches its last effective zone for offline restarts; after a restart without a server connection, the device clock is used until synchronization resumes. Weather sunrise and sunset stay in the forecast location's time zone. Keep the Pi system clock synchronized separately for HTTPS and OS tasks. Existing native tvOS/iPadOS clients remain compatible with the extended API but need a native update to consume the new fields.
+
+Redeploy both the dashboard web service and calendar backend. No Pi image change is needed for the centralized browser clock.

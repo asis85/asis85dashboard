@@ -2,17 +2,20 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
+const timeScript=await readFile(new URL('../../dashboard-time.js',import.meta.url),'utf8');
 const app=await readFile(new URL('../../app.js',import.meta.url),'utf8');
 const compact=app.slice(app.indexOf('function pagedCalendarHTML()'),app.indexOf('function widget(n)'));
 test('fixed weather views, chronological calendar pages, independent voyage rotation and measured capacity',()=>{
  const dom=new JSDOM('<body><div id="grid"><section class="browser-four-card" data-widget="Calendar"><div class="widget-content"></div></section><section data-widget="MyVoyageBoard"></section></div></body>',{runScripts:'outside-only',pretendToBeVisual:true});
  const {window}=dom,doc=window.document;
  try{
+  window.eval(timeScript);
   window.eval(`const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   let s={weatherRotateInterval:'20',unit:'F',place:{name:'Olympia'},voyageName:'Manual',voyageDate:'2027-01-01'},weatherSlide=0;
   let calendarPage=0,calendarPageSize=3,calendarPages=1,calendarPageLast=0,calendarListSignature='',calendarStale=false,calendarEvents=[],calendarStatus={authenticated:true},syncRole='display',calendarError='';
   let voyageSlide=0,voyageLast=0,remote={voyages:[{name:'Caribbean',ship:'Viva',startDate:'2027-01-01'},{name:'Alaska',ship:'Bliss',startDate:'2027-06-01'}]};
-  const today=new Date(), localDayKey=d=>d.toLocaleDateString('en-CA');
+  const displayClock=DashboardTime.create(),dashboardNow=()=>new Date(displayClock.now()),dashboardEpoch=()=>displayClock.now(),displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
+  const today=dashboardNow(), localDayKey=d=>displayClock.dayKey(d);
   const eventDayKey=e=>e.date,shortDayLabel=d=>d,isDisplayAllDay=()=>true;
   const events=Array.from({length:9},(_,i)=>({date:localDayKey(today),title:'Event '+(i+1)}));
   const upcomingCalendarEvents=()=>events;

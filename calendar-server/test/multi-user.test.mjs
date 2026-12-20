@@ -114,6 +114,32 @@ test('legacy migration, invite registration, scoped APIs, existing TV credential
   const {cookie:user,data:registered}=await req('/register',{method:'POST',body:{username:'guest',password,invite:invite.code}});
   await req('/register',{method:'POST',body:{username:'other',password,invite:invite.code},status:401});
   assert.equal(registered.user.role,'user');
+  // Shared time zone is tenant-scoped and independent of dashboard revisions.
+  const initialZone=(await req('/account/time-zone',{cookie:admin})).data;
+  assert.equal(initialZone.timeZone,'local');assert.ok(initialZone.timeZones.includes('America/Los_Angeles'));
+  assert.equal((await req('/dashboard-sync/status',{headers:tvHeaders})).data.effectiveTimeZone,'local');
+  await req('/account/time-zone',{method:'PUT',cookie:admin,body:{timeZone:'Mars/Olympus'},status:400});
+  await req('/account/time-zone',{method:'PUT',cookie:admin,body:{timeZone:'America/Los_Angeles'},withOrigin:false,status:403});
+  await req('/account/time-zone',{method:'PUT',headers:tvHeaders,body:{timeZone:'UTC'},status:401});
+  const prevTimeStatus=(await req('/dashboard-sync/status',{headers:tvHeaders})).data;
+  await req('/account/time-zone',{method:'PUT',cookie:admin,body:{timeZone:'America/Los_Angeles'}});
+  await req('/account/time-zone',{method:'PUT',cookie:user,body:{timeZone:'America/New_York'}});
+  const pacific=(await req('/dashboard-sync/status',{headers:tvHeaders,cookie:user})).data;
+  assert.equal(pacific.effectiveTimeZone,'America/Los_Angeles');assert.equal(pacific.syncTag,prevTimeStatus.syncTag);
+  assert.ok(Math.abs(pacific.serverTime-Date.now())<5000);
+  assert.equal((await req('/dashboard-sync/settings',{cookie:user})).data.effectiveTimeZone,'America/New_York');
+  assert.equal((await req('/dashboard-sync/status')).data.effectiveTimeZone,'local');
+  const temp=(await req('/dashboard-profiles',{method:'POST',cookie:admin,body:{name:'Eastern display',settings:{timeZone:'America/New_York'}},status:201})).data.profile;
+  assert.equal(temp.effectiveTimeZone,'America/New_York');
+  await req('/dashboard-profiles/'+temp.id+'/assign',{method:'POST',cookie:admin,body:{deviceIds:[deviceId]}});
+  assert.equal((await req('/dashboard-sync/status',{headers:tvHeaders})).data.effectiveTimeZone,'America/New_York');
+  await req('/dashboard-profiles/'+profileId+'/assign',{method:'POST',cookie:admin,body:{deviceIds:[deviceId]}});
+  await req('/dashboard-profiles/'+temp.id,{method:'DELETE',cookie:admin});
+  assert.equal((await req('/dashboard-sync/status',{headers:tvHeaders})).data.effectiveTimeZone,'America/Los_Angeles');
+  await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{timeZone:'Mars/Olympus'}},status:400});
+  const timeDraft=(await req('/dashboard-profiles/draft-preview',{method:'POST',cookie:admin,body:{settings:{timeZone:'UTC'}},status:201})).data;
+  assert.equal((await req('/dashboard-profiles/draft-preview/'+timeDraft.previewId,{cookie:admin})).data.effectiveTimeZone,'UTC');
+
   assert.deepEqual((await req('/dashboard-sync/profile-selection',{headers:tvHeaders})).data,{enabled:false,current:profileId,profiles:[]});
   await req('/dashboard-sync/profile-selection',{method:'POST',headers:tvHeaders,body:{profileId:'master'},status:403});
   await req('/dashboard-sync/profile-selection',{cookie:admin,status:401});

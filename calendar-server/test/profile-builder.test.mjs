@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const html=await readFile(new URL('../../admin.html',import.meta.url),'utf8');
+const timeScript=await readFile(new URL('../../dashboard-time.js',import.meta.url),'utf8');
 const layoutScript=await readFile(new URL('../../dashboard-layout.js',import.meta.url),'utf8');
 const script=await readFile(new URL('../../admin.js',import.meta.url),'utf8');
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
@@ -22,6 +23,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   const route=url.replace('/api/calendar','');
   let data;
   if(route==='/status')data={authenticated:true,user:{id:'admin',username:'asis85',role:'system-admin'}};
+  else if(route==='/account/time-zone')data={timeZone:'America/Los_Angeles',timeZones:['America/Los_Angeles','America/New_York'],serverTime:Date.now()};
   else if(route==='/display/devices')data={devices:[{id:'ipad',name:'iPad test',client:'apple-ipados-native',online:true,profileId:'existing',width:2360,height:1626,controls:{}},{id:'tv',name:'Living Room',client:'apple-tvos-native',online:false,controls:{}}]};
   else if(route==='/dashboard-sync/settings?deviceId=tv'&&options.method==='PUT'){deviceSaved.push(JSON.parse(options.body));data={revision:8,source:'device',settings:deviceSaved.at(-1).settings}}
   else if(route==='/dashboard-sync/settings?deviceId=tv')data={initialized:true,revision:7,source:'device',settings:{...structuredClone(settings),name:'Living Room',theme:'light',format:'24',plexMode:'full',plexBackdrop:true,plexDimming:42,plexPlayer:'TV',takeoverPriority:'rotate',sportsNotify:true}};
@@ -38,7 +40,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}))};
  const input=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))};
  try{
-  window.eval(layoutScript);window.eval(script);
+  window.eval(timeScript);window.eval(layoutScript);window.eval(script);
   await eventually(()=>$('page-profiles').hidden===false&&$('profileScreenGrid').children.length===5);
   assert.equal($('profileLayoutMode').value,'five');
   assert.deepEqual([...$('displayCounts').querySelectorAll('strong')].map(x=>x.textContent),['2','1','1']);
@@ -243,6 +245,7 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   if(method!=='GET')writes.push({route,method,body});
   let data;
   if(route==='/status')data={authenticated:true,user:{id:'tenant-a',username:'andrew',role:'user'},connected,available:{google:true,microsoft:true,icloud:true}};
+  else if(route==='/account/time-zone')data={timeZone:'America/Los_Angeles',timeZones:['America/Los_Angeles','America/New_York'],serverTime:Date.now()};
   else if(route==='/display/devices')data={devices};
   else if(route==='/dashboard-sync/settings')data={initialized:true,revision:5,settings:master};
   else if(route==='/dashboard-sync/settings?deviceId=ipad')data={initialized:true,revision:4,source:'device',settings:{...master,photoInterval:'60'}};
@@ -264,7 +267,7 @@ test('unified Admin: widget scope, legacy routes, service connections and option
  const input=(id,value)=>{const el=$(id);el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))};
  const widget=id=>$('profileWidgetGrid').querySelector('[data-widget-choice="'+id+'"]');
  try{
-  window.eval(layoutScript);window.eval(script);
+  window.eval(timeScript);window.eval(layoutScript);window.eval(script);
   await eventually(()=>$('profileSelect').value==='__default__'&&!$('page-profiles').hidden);
   assert.equal(doc.querySelector('#adminSidebar [data-page="settings"]'),null);
   assert.equal(doc.querySelectorAll('#adminSidebar [data-page="services"]').length,1);
@@ -357,5 +360,43 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   assert.ok(requests.filter(r=>r.route!=='/status').every(r=>r.headers['X-Digitaloxide-Account']==='tenant-a'));
   assert.ok(!writes.some(w=>w.route.startsWith('/dashboard-sync/settings')));
   assert.deepEqual(errors,[]);
+ }finally{window.close()}
+});
+test('Admin time zone settings save shared preference and expose profile override',async()=>{
+ const dom=new JSDOM(html,{url:'https://dashboard.test/admin#account',runScripts:'outside-only'});
+ const {window}=dom,doc=window.document,$=id=>doc.getElementById(id);
+ let zone='local',save;
+ window.fetch=async(url,options={})=>{
+  const route=url.replace('/api/calendar','');let data={};
+  if(route==='/status')data={authenticated:true,user:{id:'admin',username:'test',role:'system-admin'}};
+  else if(route==='/account/time-zone'){if(options.method==='PUT')zone=JSON.parse(options.body).timeZone;data={timeZone:zone,timeZones:['America/Los_Angeles','America/New_York'],serverTime:Date.parse('2026-12-20T03:56:00Z')}}
+  else if(route==='/display/devices')data={devices:[]};
+  else if(route==='/dashboard-sync/settings')data={initialized:true,revision:1,settings};
+  else if(route==='/dashboard-profiles'&&options.method==='POST'){save=JSON.parse(options.body);data={profile:{...save,id:'time-profile',revision:1}}}
+  else if(route==='/dashboard-profiles')data={profiles:[]};
+  return {ok:true,json:async()=>structuredClone(data)};
+ };
+ window.confirm=()=>true;
+ try{
+  window.eval(timeScript);window.eval(layoutScript);window.eval(script);
+  await eventually(()=>!$('page-account').hidden&&!$('accountTimeZoneSave').disabled);
+  $('accountTimeZone').value='America/Los_Angeles';$('accountTimeZoneForm').dispatchEvent(new window.Event('submit',{cancelable:true}));
+  await eventually(()=>$('accountTimeZoneStatus').textContent.includes('Saved'));
+  assert.equal(zone,'America/Los_Angeles');
+  doc.querySelector('[data-page="profiles"]').click();
+  await eventually(()=>!$('page-profiles').hidden);
+  $('profileSelect').value='__default__'; $('profileSelect').dispatchEvent(new window.Event('change',{bubbles:true}));
+  await eventually(()=>$('profileTimeZoneField').hidden);
+  assert.equal($('profileTimeZoneField').hidden,true);
+  $('profileNew').click();
+  await eventually(()=>$('profileSelect').value==='');
+  assert.equal($('profileTimeZone').value,'inherit');
+  assert.match($('profileTimeZoneHint').textContent,/Pacific Time/);
+  $('profileName').value='East coast';$('profileName').dispatchEvent(new window.Event('input',{bubbles:true}));
+  $('profileTimeZone').value='America/New_York';$('profileTimeZone').dispatchEvent(new window.Event('change',{bubbles:true}));
+  assert.match($('profileTimeZoneHint').textContent,/Eastern Time/);
+  $('profileSave').click();
+  await eventually(()=>save&&!$('profileSave').disabled);
+  assert.equal(save.settings.timeZone,'America/New_York');
  }finally{window.close()}
 });

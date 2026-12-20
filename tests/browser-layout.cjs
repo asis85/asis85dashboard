@@ -16,7 +16,7 @@ const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'U
 let savedSettings,previewSettings,plexPlayback=null,pairedNight=false;
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
-async function fixtures(page,role='admin',withWeather=false){
+async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
  const errors=[];page.on('pageerror',err=>errors.push(String(err)));
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -30,10 +30,11 @@ async function fixtures(page,role='admin',withWeather=false){
    const p=url.pathname.slice('/api/calendar'.length),method=route.request().method();
    let body={};
    if(p==='/status')body={authenticated:role==='admin',configured:true,user,connected:[]};
-   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:false,showFullscreenButton:false,showNightButton:false}}:{})};
+   else if(p==='/account/time-zone')body={timeZone:'local',timeZones:['America/Los_Angeles','America/New_York'],serverTime:+testTime};
+   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:false,showFullscreenButton:false,showNightButton:false}}:{})};
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
-    body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config};
+    body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{})};
    }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000}],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
@@ -307,7 +308,7 @@ function landscape(bounds){
   const groupCard=(group,id)=>admin.locator('[data-settings-grid="'+group+'"] [data-settings-choice="'+id+'"]');
   const backToGroup=group=>admin.locator('[data-settings-back="'+group+'"]').click();
   const openGroup=group=>admin.locator('[data-profile-tab="'+group+'"]').click();
-  assert.equal(await admin.locator('[data-settings-grid="appearance"] .widget-choice').count(),5);
+  assert.equal(await admin.locator('[data-settings-grid="appearance"] .widget-choice').count(),6);
   assert.equal(await admin.locator('[data-settings-panel]:visible').count(),0);
   const previousDirty=await admin.locator('#profileDirty').innerText();
   await groupCard('appearance','branding').click();
@@ -588,5 +589,23 @@ function landscape(bounds){
   await gamePage.keyboard.press('Escape');assert.equal(await overlay.isVisible(),false);
   assert.deepEqual(gameErrors,[]);await gamePage.close();
   console.log('Game Day: team theme, season records, logo load/permission and failure fallback, compact control, first-down line in both directions, focus across score updates, neutral mode and Escape passed.');
+  savedSettings=null;
+  const timeFixture={zone:'America/Los_Angeles',epoch:Date.parse('2026-12-20T03:56:00Z')};
+  const timePage=await browser.newPage({viewport:{width:1920,height:1080},timezoneId:'UTC'});
+  const timeErrors=await fixtures(timePage,'display',false,timeFixture);
+  await timePage.clock.install({time:new Date('2026-12-21T14:00:00Z')});
+  await timePage.addInitScript(()=>localStorage.setItem('dx-device-token','test'));
+  await timePage.goto(base);
+  await timePage.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Good evening')&&document.getElementById('time')?.textContent.includes('7:56'));
+  assert.match(await timePage.locator('#date').innerText(),/December 19/);
+  const before=await timePage.evaluate(()=>dashboardEpoch());
+  await timePage.clock.runFor(3000);
+  assert.ok(await timePage.evaluate(()=>dashboardEpoch())>=before+2900);
+  timeFixture.zone='America/New_York';timeFixture.epoch+=3000;
+  await timePage.evaluate(()=>refreshSharedSync());
+  await timePage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('10:56'));
+  assert.match(await timePage.locator('#date').innerText(),/December 19/);
+  assert.deepEqual(timeErrors,[]);await timePage.close();
+  console.log('Shared time: wrong device clock, Pacific civil day, continuous ticking and live profile/account zone refresh passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

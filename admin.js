@@ -6,6 +6,32 @@ const bottomChoices={stocks:['stocks'],facts:['facts'],both:['stocks','facts'],n
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 let account=null,authMode='login';
+let accountTimeZone='local',availableZones=[],timeZoneReady=false;
+const adminClock=DashboardTime.create();
+const commonZones={'local':'Device local time (existing behavior)','America/Los_Angeles':'Pacific Time (Los Angeles)','America/Denver':'Mountain Time (Denver)','America/Chicago':'Central Time (Chicago)','America/New_York':'Eastern Time (New York)','America/Phoenix':'Arizona (Phoenix)','America/Anchorage':'Alaska','Pacific/Honolulu':'Hawaii','UTC':'Coordinated Universal Time (UTC)'};
+function zoneLabel(zone){return commonZones[zone]||String(zone).replace(/_/g,' ')}
+function zoneOptions(selected,inherit=false){
+ const zones=[...new Set([...Object.keys(commonZones),...availableZones,...(selected&&selected!=='inherit'?[selected]:[])])];
+ return (inherit?'<option value="inherit">Use account time zone · '+esc(zoneLabel(accountTimeZone))+'</option>':'')+zones.map(z=>'<option value="'+esc(z)+'">'+esc(zoneLabel(z))+'</option>').join('');
+}
+function profileEffectiveZone(){const selected=profileDraft?.settings?.timeZone;return activeProfileId===defaultProfileId||!selected||selected==='inherit'?accountTimeZone:selected}
+function renderTimeZoneSettings(){
+ const select=$('profileTimeZone'),selected=profileDraft?.settings?.timeZone||'inherit';
+ select.innerHTML=zoneOptions(selected,true);select.value=selected;select.disabled=!timeZoneReady;
+ $('profileTimeZoneField').hidden=activeProfileId===defaultProfileId;
+ $('profileTimeZoneHint').textContent=activeProfileId===defaultProfileId?'Default Dashboard uses the shared account time zone: '+zoneLabel(accountTimeZone):'Effective time zone: '+zoneLabel(profileEffectiveZone());
+}
+async function loadAccountTimeZone(){
+ try{
+  const start=adminClock.mono(),data=await api('/account/time-zone');
+  if(typeof data.timeZone!=='string'||!Array.isArray(data.timeZones))throw Error('Time zone settings are not available yet');
+  accountTimeZone=data.timeZone;availableZones=data.timeZones;adminClock.sync(data.serverTime,start);timeZoneReady=true;
+  $('accountTimeZone').innerHTML=zoneOptions(accountTimeZone);$('accountTimeZone').value=accountTimeZone;
+  $('accountTimeZone').disabled=false;$('accountTimeZoneSave').disabled=false;
+  if(profileDraft){renderTimeZoneSettings();renderProfilePreview()}
+ }catch(e){$('accountTimeZoneStatus').textContent=e.message}
+}
+
 let config=null,initialized=false,devices=[];
 let activePage='overview';
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
@@ -47,7 +73,7 @@ async function boot(){
   const status=await api('/status');
   if(!status.authenticated){account=null;loginView(true);setAuthMode(status.needsSetup?'setup':'login');message('Sign in to manage your dashboards.');return}
   showAccount(status.user);
-  loginView(false);await Promise.all([loadDevices(),loadSettings()]);await loadProfiles();
+  loginView(false);await Promise.all([loadDevices(),loadSettings(),loadAccountTimeZone()]);await loadProfiles();
   const calendarReturn=new URLSearchParams(location.search).get('calendar');
   if(['connected','cancelled','failed'].includes(calendarReturn)){
    navigate('services','calendars',false);
@@ -76,6 +102,15 @@ $('accountForm').onsubmit=async e=>{
  catch(e){message('Unable to update username: '+e.message)}
  finally{$('accountPassword').value=''}
 };
+$('accountTimeZoneForm').onsubmit=async e=>{
+ e.preventDefault();if(!timeZoneReady)return;
+ $('accountTimeZoneSave').disabled=true;
+ try{const start=adminClock.mono(),result=await api('/account/time-zone',{method:'PUT',body:{timeZone:$('accountTimeZone').value}});accountTimeZone=result.timeZone;adminClock.sync(result.serverTime,start);renderTimeZoneSettings();if(profileDraft){updateSettingsNavigation();renderProfilePreview()}$('accountTimeZoneStatus').textContent='Saved. Inheriting displays update automatically.'}
+ catch(e){$('accountTimeZoneStatus').textContent='Unable to save: '+e.message}
+ finally{$('accountTimeZoneSave').disabled=false}
+};
+$('profileTimeZone').onchange=e=>{if(!profileDraft||activeProfileId===defaultProfileId)return;profileDraft.settings.timeZone=e.target.value;renderTimeZoneSettings();markProfileChanged()};
+$('profileAccountTimeLink').onclick=()=>navigate('account');
 async function loadUsers(){
  try{const data=await api('/users');$('userList').innerHTML=data.users.map(u=>'<div class="row"><strong>'+esc(u.username)+'</strong><span class="pill">'+(u.role==='system-admin'?'System administrator':'Standard user')+'</span></div>').join('')}
  catch(e){message('Unable to load users: '+e.message)}
@@ -452,6 +487,7 @@ function defaultTVSlots(){
 }
 function emptyProfileDraft(){
  const base=cloneProfileConfig(config);
+ base.timeZone="inherit";
  base.widgets=['Clock','Weather','Calendar','Photos',...names.filter(n=>!['Clock','Weather','Calendar','Photos'].includes(n))];
  base.hidden=base.widgets.filter(n=>!['Clock','Weather','Calendar','Photos'].includes(n));
  base.tileSizes={...base.tileSizes,Clock:'medium',Weather:'medium',Calendar:'large',Photos:'large'};
@@ -509,6 +545,7 @@ function renderProfileStudio(){
  $('profileName').value=profileDraft.name||'';
  const scoped=activeProfileId===defaultProfileId||deviceProfileId(activeProfileId);
  $('profileName').disabled=scoped;$('profileDesc').disabled=scoped;
+ renderTimeZoneSettings();
  $('profileGreetingName').value=profileDraft.settings.name||'';
  $('profileColorScheme').value=profileDraft.settings.theme||'dark';
  $('profileClockFormat').value=String(profileDraft.settings.format||'12');
@@ -677,6 +714,7 @@ function updateWidgetGrid(){
 const settingsGroups={
  appearance:[
   ['personalization','◉','Personalization',s=>s.name?'Greeting configured':'Default greeting'],
+  ['time','◷','Date & time',()=>zoneLabel(profileEffectiveZone())],
   ['branding','◈','Branding & theme',s=>({system:'Viewer preference',digitaloxide:'Digitaloxide',midnight:'Midnight',ocean:'Ocean',aurora:'Aurora',sunset:'Sunset',forest:'Forest',custom:'Custom palette'})[$('profileTheme').value]||'Dashboard palette'],
   ['headers','▤','Card headers',s=>({full:'All titles visible',hidden:'All headers hidden',icon:'Icons only',custom:'Customized individually'})[s.cardHeaderMode]||'All titles visible'],
   ['cards','▣','Card appearance',s=>{const count=Object.values(s.cardAppearance||{}).filter(v=>v&&Object.keys(v).length).length;return count?count+' customized '+(count===1?'card':'cards'):'Dashboard defaults'}],
@@ -930,16 +968,16 @@ function renderProfileScreen(screen,grid,interactive=false){
  const theme=appearanceThemes[settings.appearanceTheme];
  screen.style.background=theme&&profileDraft.appearance.backgroundColor.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
- const now=new Date(),hour=now.getHours();
+ adminClock.setZone(profileEffectiveZone());const now=new Date(adminClock.now()),hour=adminClock.parts(now).hour;
  screen.querySelector('.profile-preview-greeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+(settings.name?', '+settings.name:'');
- screen.querySelector('.profile-preview-date').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+ screen.querySelector('.profile-preview-date').textContent=adminClock.format(now,{weekday:'long',month:'long',day:'numeric'});
  const strip=settings.bottomStripEnabled!==false;
  grid.classList.toggle('has-bottom-strip',strip);
  const slots=activeProfileSlots(settings),selected=DashboardLayout.choose(settings,[0,0,0,0]),bottomHeader=profileBottomHeader(settings);
  grid.innerHTML=slots.map((slot,i)=>{
    const widget=selected[i],sample=profileSample(widget||'Empty card');
    if(widget==='News')sample[2]=(settings.newsCategories||['top']).map(c=>newsCategories[c]).filter(Boolean).join(' · ');
-   if(widget==='Clock')sample[1]=now.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:String(settings.format||'12')!=='24'});
+   if(widget==='Clock')sample[1]=adminClock.format(now,{hour:'numeric',minute:'2-digit',hour12:String(settings.format||'12')!=='24'});
    const tag=interactive?'button':'div';
    const detail=slot.widgets.length>1?'Rotates: '+slot.widgets.join(' · '):widget?sample[2]:'Choose a widget';
    return '<'+tag+' class="profile-tv-slot'+(interactive&&i===profileSelectedSlot?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="'+i+'" aria-label="Edit '+profilePositions[i]+'"':'')+'>'+
