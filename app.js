@@ -2513,7 +2513,18 @@ window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDev
 const homeOSSettingsButton=$('homeOSSettings');
 if(homeOSSettingsButton){
  homeOSSettingsButton.hidden=!homeOSPrefs.enabled;
- homeOSSettingsButton.addEventListener('click',()=>{if(homeOSPrefs.enabled)location.href='digitaloxide-settings://open';});
+ homeOSSettingsButton.addEventListener('click',async()=>{
+  if(!homeOSPrefs.enabled||homeOSSettingsButton.disabled)return;
+  homeOSSettingsButton.disabled=true;
+  try{
+   if(window.chrome?.runtime?.sendMessage&&await scheduleBridge({op:'open-settings'})){
+    $('dlg').close();
+    return;
+   }
+   // Older Home OS builds still use the installed URL handler.
+   location.href='digitaloxide-settings://open';
+  }finally{homeOSSettingsButton.disabled=false;}
+ });
 }
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
