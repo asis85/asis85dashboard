@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics'};
+const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
@@ -101,7 +101,7 @@ document.addEventListener('error',event=>{
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
- 'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
+ 'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
@@ -126,12 +126,15 @@ let tickerEpoch=Date.now(),tickerSignature='',tickerPageSize=1,tickerPageStart=0
 // stored in localStorage, and an in-flight response cannot cross profile/account scopes.
 let newsArticles=[],newsCursor=0,newsLastRotate=0,newsLastFetch=0,newsScope='',newsRequestId=0,newsBusy=false,newsError='',newsStale=false,newsUnavailable=[];
 function wantsNews(){return (!isProfilePreview||profilePreviewReady)&&(browserTVSlots().some(slot=>slot.widgets.includes('News'))||bottomStripPresent()&&DashboardLayout.bottomWidgets(s).includes('news'))}
-function newsScopeKey(){return JSON.stringify([isProfilePreview?draftPreviewId||profilePreviewId:syncAccountId,syncRole,syncConfigTag,pairedDeviceToken,syncKey,wantsNews(),s.newsCategories,s.newsLocation,s.newsKeywords,s.newsMaxAgeHours,s.newsCategoryOrder,s.place?.name,s.zip])}
+function newsScopeKey(){return JSON.stringify([isProfilePreview?draftPreviewId||profilePreviewId:syncAccountId,syncRole,syncConfigTag,pairedDeviceToken,syncKey,wantsNews(),s.newsCategories,s.newsLocation,s.newsKeywords,s.newsRSSFeeds,s.newsMaxAgeHours,s.newsCategoryOrder,s.place?.name,s.zip])}
 function resetNewsScope(){
  const scope=newsScopeKey();if(scope===newsScope)return false;
  newsScope=scope;newsRequestId++;newsArticles=[];newsCursor=0;newsLastRotate=Date.now();newsLastFetch=0;newsBusy=false;newsError='';newsStale=false;newsUnavailable=[];return true;
 }
-function validNewsLink(value){try{const u=new URL(value);return u.origin==='https://news.google.com'&&!u.username&&!u.password&&/^\/(rss\/)?articles\//.test(u.pathname)?u.href:''}catch{return ''}}
+function validNewsLink(value,category){try{const u=new URL(value);
+ if(category==='rss')return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(u.hostname)&&/[a-z]/i.test(u.hostname.split('.').pop())?u.href:'';
+ return u.origin==='https://news.google.com'&&!u.username&&!u.password&&/^\/(rss\/)?articles\//.test(u.pathname)?u.href:''
+ }catch{return ''}}
 function currentNewsArticles(){
  const maxAge=([6,12,24,48].includes(s.newsMaxAgeHours)?s.newsMaxAgeHours:24)*3600000;
  return newsArticles.filter(a=>a.publishedAt>=dashboardEpoch()-maxAge);
@@ -143,7 +146,7 @@ function newsMeta(article){
  return esc(parts.join(' · '));
 }
 function newsTitle(article){
- const url=validNewsLink(article.url),title=esc(article.title);
+ const url=validNewsLink(article.url,article.category),title=esc(article.title);
  return url&&!s.displayMode?'<a class="news-headline" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+'</a>':'<span class="news-headline">'+title+'</span>';
 }
 function newsHTML(bottom=false){
@@ -156,7 +159,7 @@ function newsHTML(bottom=false){
   const count=Math.min(3,items.length);
   return '<div class="news-list">'+Array.from({length:count},(_,i)=>items[(index+i)%items.length]).map(a=>'<article><small>'+newsMeta(a)+'</small>'+newsTitle(a)+'</article>').join('')+foot+'</div>';
  }
- const ticker=style==='ticker'&&!tickerReducedMotion();
+ const ticker=bottom&&style==='ticker'&&!tickerReducedMotion();
  return '<div class="news-story'+(ticker?' news-ticker':'')+'" style="--news-duration:'+([10,15,30,60].includes(s.newsRotateSeconds)?s.newsRotateSeconds:15)+'s"><div class="news-meta">'+newsMeta(article)+'</div><div class="news-title-wrap">'+newsTitle(article)+'</div>'+foot+'</div>';
 }
 function redrawNews(){
@@ -179,7 +182,7 @@ async function refreshNews(){
    if(!response.ok)throw Error('News unavailable');data=await response.json();
   }else data=await syncRequest('news');
   if(scope!==newsScopeKey()||requestId!==newsRequestId)return;
-  const articles=Array.isArray(data.articles)?data.articles.filter(a=>a&&typeof a.title==='string'&&a.title.length<=300&&typeof a.source==='string'&&a.source.length<=100&&Number.isFinite(a.publishedAt)&&newsCategories[a.category]&&validNewsLink(a.url)).slice(0,60):[];
+  const articles=Array.isArray(data.articles)?data.articles.filter(a=>a&&typeof a.title==='string'&&a.title.length<=300&&typeof a.source==='string'&&a.source.length<=100&&Number.isFinite(a.publishedAt)&&newsCategories[a.category]&&validNewsLink(a.url,a.category)).slice(0,60):[];
   // Keep a currently visible headline when refreshing rather than jumping on every fetch.
   const old=currentNewsArticles(),oldLink=old.length?old[newsCursor%old.length].url:'';
   newsArticles=articles;
