@@ -835,7 +835,7 @@ async function lookupProfileWeather(){
 }
 let weatherSearchSequence=0;
 $('profileGeoLookup').onclick=lookupProfileWeather;
-const newsFields=[['profileNewsLocation','newsLocation',''],['profileNewsKeywords','newsKeywords',''],['profileNewsStyle','newsStyle','headline'],['profileNewsRotate','newsRotateSeconds',15],['profileNewsRefresh','newsRefreshMinutes',15],['profileNewsAge','newsMaxAgeHours',24],['profileNewsOrder','newsCategoryOrder','mixed'],['profileNewsSource','newsShowSource',true],['profileNewsTime','newsShowTime',true]];
+const newsFields=[['profileNewsLocation','newsLocation',''],['profileNewsKeywords','newsKeywords',''],['profileNewsStyle','newsStyle','headline'],['profileNewsRotate','newsRotateSeconds',15],['profileNewsRefresh','newsRefreshMinutes',15],['profileNewsAge','newsMaxAgeHours',24],['profileNewsOrder','newsCategoryOrder','mixed'],['profileNewsSource','newsShowSource',true],['profileNewsLogo','newsShowLogo',true],['profileNewsTime','newsShowTime',true]];
 function updateNewsControls(){
  const settings=profileDraft.settings,chosen=settings.newsCategories||['top'];
  $('profileNewsLocal').hidden=!chosen.includes('local');$('profileNewsCustom').hidden=!chosen.includes('custom');$('profileNewsRSS').hidden=!chosen.includes('rss');
@@ -843,11 +843,36 @@ function updateNewsControls(){
  const location=place&&/^\d{5}$/.test(zip)?place+' · ZIP '+zip:place||zip;
  $('profileNewsWeatherLocation').textContent=settings.newsLocation?.trim()?'Using your news-location override. Clear it to follow weather.':location?'Automatically following weather: '+location:'Set a city or ZIP for weather, or enter a news-location override.';
 }
+function rssBrandingFor(url){
+ const branding=Array.isArray(profileDraft.settings.newsRSSBranding)?profileDraft.settings.newsRSSBranding:[];
+ return branding.find(b=>b?.url===url)||{url,name:'',categoryLabel:'',logoURL:'',showLogo:true};
+}
+function renderRSSBranding(){
+ const urls=Array.isArray(profileDraft.settings.newsRSSFeeds)?profileDraft.settings.newsRSSFeeds:[];
+ $('profileRSSBranding').innerHTML=urls.map((url,i)=>{
+  const b=rssBrandingFor(url);let host=url;
+  try{host=new URL(url).hostname}catch{}
+  return '<section class="rss-feed-editor" data-rss-index="'+i+'"><h4>'+esc(b.name||host)+'</h4><span class="rss-url">'+esc(url)+'</span>'+
+   '<div class="profile-bottom-options"><div><label for="rss-name-'+i+'">Publisher name</label><input id="rss-name-'+i+'" data-rss-field="name" maxlength="100" value="'+esc(b.name||'')+'" placeholder="Automatic"></div>'+
+   '<div><label for="rss-category-'+i+'">Category label</label><input id="rss-category-'+i+'" data-rss-field="categoryLabel" maxlength="40" value="'+esc(b.categoryLabel||'')+'" placeholder="e.g. Local News"></div></div>'+
+   '<label for="rss-logo-'+i+'">Logo URL (optional)</label><input id="rss-logo-'+i+'" data-rss-field="logoURL" maxlength="2048" inputmode="url" value="'+esc(b.logoURL||'')+'" placeholder="Automatic RSS logo or website icon">'+
+   '<label class="check"><input type="checkbox" data-rss-field="showLogo" '+(b.showLogo!==false?'checked':'')+'> Show this publisher’s logo</label></section>';
+ }).join('');
+}
+$('profileRSSBranding').onchange=e=>{
+ const field=e.target.dataset.rssField,card=e.target.closest('[data-rss-index]');if(!profileDraft||!field||!card)return;
+ const urls=profileDraft.settings.newsRSSFeeds||[],url=urls[Number(card.dataset.rssIndex)];if(!url)return;
+ const branding=urls.map(rssBrandingFor),entry=branding.find(b=>b.url===url);
+ entry[field]=field==='showLogo'?e.target.checked:e.target.value.trim();
+ profileDraft.settings.newsRSSBranding=branding;
+ if(field==='name'){let display=entry.name;try{if(!display)display=new URL(url).hostname}catch{}card.querySelector('h4').textContent=display||url}
+ markProfileChanged();
+};
 function renderNewsSettings(){
  const chosen=profileDraft.settings.newsCategories||['top'];
  $('profileNewsCategories').innerHTML=Object.entries(newsCategories).map(([key,label])=>'<label><input type="checkbox" data-news-category="'+key+'" '+(chosen.includes(key)?'checked':'')+'>'+esc(label)+'</label>').join('');
  for(const [id,key,def] of newsFields){const el=$(id);if(typeof def==='boolean')el.checked=profileDraft.settings[key]??def;else el.value=profileDraft.settings[key]??def;}
- $('profileNewsRSSFeeds').value=(profileDraft.settings.newsRSSFeeds||[]).join('\n');
+ $('profileNewsRSSFeeds').value=(profileDraft.settings.newsRSSFeeds||[]).join('\n');renderRSSBranding();
  updateNewsControls();
 }
 $('profileNewsCategories').onchange=e=>{
@@ -861,8 +886,10 @@ for(const [id,key,def] of newsFields)$(id).onchange=e=>{
 };
 $('profileNewsRSSFeeds').onchange=e=>{
  if(!profileDraft)return;
- profileDraft.settings.newsRSSFeeds=[...new Set(e.target.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
- markProfileChanged();
+ const urls=[...new Set(e.target.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+ profileDraft.settings.newsRSSBranding=urls.map(rssBrandingFor);
+ profileDraft.settings.newsRSSFeeds=urls;
+ renderRSSBranding();markProfileChanged();
 };
 $('profileNewsLocalOnly').onclick=()=>{
  if(!profileDraft)return;

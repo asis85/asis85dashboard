@@ -39,7 +39,8 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   const {cookie:user}=await req('/register',{method:'POST',body:{username:'guest',password,invite:invite.code}});
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest default'}}});
   const feeds=['https://news.example.com/rss.xml'];
-  const profile=(await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Guest wall',settings:{name:'Guest wall',newsCategories:['rss'],newsRSSFeeds:feeds}},status:201})).data.profile;
+  const branding=[{url:feeds[0],name:'Local publisher',categoryLabel:'Local News',logoURL:'https://news.example.com/logo.png',showLogo:true}];
+  const profile=(await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Guest wall',settings:{name:'Guest wall',newsCategories:['rss'],newsRSSFeeds:feeds,newsRSSBranding:branding,newsShowLogo:true}},status:201})).data.profile;
   await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Bad feed',settings:{newsRSSFeeds:['https://127.0.0.1/rss']}},status:400});
   async function pair(profileId){
    const pair=(await req('/display/pair/start',{method:'POST',body:{},status:201})).data;
@@ -60,7 +61,7 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   const chosen=await pair(profile.id);
   assert.equal(chosen.device.profileId,profile.id);assert.equal(chosen.device.profileName,'Guest wall');
   const wall=(await req('/dashboard-sync/settings',{headers:chosen.headers})).data.settings;
-  assert.equal(wall.name,'Guest wall');assert.deepEqual(wall.newsRSSFeeds,feeds);
+  assert.equal(wall.name,'Guest wall');assert.deepEqual(wall.newsRSSFeeds,feeds);assert.deepEqual(wall.newsRSSBranding,branding);assert.equal(wall.newsShowLogo,true);
   const saved=(await req('/dashboard-profiles',{cookie:user})).data.profiles;
   assert.deepEqual(saved.find(p=>p.id===profile.id).assignedDevices,[{id:chosen.device.id,name:'Guest wall TV'}]);
   assert.deepEqual((await req('/display/devices',{cookie:admin})).data.devices,[]);

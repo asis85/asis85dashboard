@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createNewsService,parseHeadlines,validateNewsSetting,newsFeedURL,newsEnabled,parseCustomHeadlines,publicFeedURL,publicIPv4,resolvePublicFeed} from '../news.mjs';
+import {createNewsService,parseHeadlines,validateNewsSetting,newsFeedURL,newsEnabled,parseCustomHeadlines,publicFeedURL,publicIPv4,resolvePublicFeed,safePublisherLogo} from '../news.mjs';
 import layout from '../../dashboard-layout.js';
 const now=Date.parse('2026-12-18T12:00:00Z');
 const item=(title,id='1',date=now-60000,source='Example News',link='https://news.google.com/rss/articles/'+id)=>'<item><title>'+title+' - '+source+'</title><link>'+link+'</link><pubDate>'+new Date(date).toUTCString()+'</pubDate><source url="https://example.com">'+source+'</source><description>Do not expose full article or HTML</description></item>';
@@ -33,7 +33,7 @@ test('local news follows weather ZIP and locality; explicit overrides and city-o
  assert.equal(query({place:{name:'Olympia, Washington'}}),'Olympia, Washington local news');
  assert.equal(newsFeedURL('local',{}),null);
  const calls=[];
- const service=createNewsService({now:()=>now,fetcher:async url=>{
+ const service=createNewsService({logoFetcher:async()=>null,now:()=>now,fetcher:async url=>{
   calls.push(new URL(url).searchParams.get('q'));return new Response(feed(item('Local headline')));
  }});
  const tenant={},settings={...weather,bottomStripWidgets:['news'],newsCategories:['local']};
@@ -45,13 +45,13 @@ test('local news follows weather ZIP and locality; explicit overrides and city-o
 });
 test('headline parsing is bounded and drops unsafe, malformed and future entries',()=>{
  const articles=parseHeadlines(feed(item('News &amp; updates'),item('Unsafe','2',now-1000,'News','javascript:alert(1)'),item('Future','3',now+3600000),item('Bad host','4',now-1000,'News','https://news.google.com.evil.test/rss/articles/4')),'top',now);
- assert.equal(articles.length,1);assert.deepEqual(articles[0],{title:'News & updates',source:'Example News',url:'https://news.google.com/rss/articles/1',publishedAt:now-60000,category:'top'});
+ assert.equal(articles.length,1);assert.deepEqual(articles[0],{title:'News & updates',source:'Example News',url:'https://news.google.com/rss/articles/1',publishedAt:now-60000,category:'top',logoCandidates:['https://example.com/favicon.ico']});
  assert.throws(()=>parseHeadlines('<!DOCTYPE rss [<!ENTITY x "x">]><rss/>','top',now));
  assert.throws(()=>parseHeadlines('x'.repeat(800000),'top',now));
 });
 test('tenant-scoped feed cache, mixed categories, deduplication, freshness and stale recovery',async()=>{
  let time=now,calls=0,fail=false;
- const service=createNewsService({now:()=>time,fetcher:async(url,options)=>{
+ const service=createNewsService({logoFetcher:async()=>null,now:()=>time,fetcher:async(url,options)=>{
   calls++;assert.equal(new URL(url).origin,'https://news.google.com');assert.equal(options.redirect,'error');
   if(fail)throw Error('upstream unavailable');
   const keyword=new URL(url).searchParams.get('q');
@@ -79,16 +79,61 @@ test('custom feeds accept public HTTPS RSS/Atom, refuse local addresses and unsa
  assert.doesNotThrow(()=>validateNewsSetting('newsRSSFeeds',[url]));
  const date=new Date(now-60000).toISOString();
  const rss='<rss><channel><title>Custom publisher</title><item><title>RSS headline</title><link>https://news.example.com/article</link><pubDate>'+date+'</pubDate></item><item><title>Unsafe</title><link>javascript:alert(1)</link><pubDate>'+date+'</pubDate></item></channel></rss>';
- assert.deepEqual(parseCustomHeadlines(rss,url,now),[{title:'RSS headline',source:'Custom publisher',url:'https://news.example.com/article',publishedAt:now-60000,category:'rss'}]);
+ assert.deepEqual(parseCustomHeadlines(rss,url,now),[{title:'RSS headline',source:'Custom publisher',url:'https://news.example.com/article',publishedAt:now-60000,category:'rss',categoryLabel:'News',logoCandidates:['https://news.example.com/favicon.ico']}]);
  const atom='<feed xmlns="http://www.w3.org/2005/Atom"><title>Atom publisher</title><entry><title>Atom headline</title><link rel="alternate" href="https://news.example.com/article2"/><updated>'+date+'</updated></entry></feed>';
  assert.equal(parseCustomHeadlines(atom,url,now)[0].title,'Atom headline');
  assert.throws(()=>parseCustomHeadlines('<!DOCTYPE rss><rss/>',url,now));
  let requests=0;
- const service=createNewsService({now:()=>now,customFetcher:async requested=>{assert.equal(requested,url);requests++;return rss}});
+ const service=createNewsService({logoFetcher:async()=>null,now:()=>now,customFetcher:async requested=>{assert.equal(requested,url);requests++;return rss}});
  const settings={bottomStripWidgets:['news'],newsCategories:['rss'],newsRSSFeeds:[url]};
  const tenant={};
  assert.equal((await service(tenant,settings)).articles[0].title,'RSS headline');
  await service(tenant,settings);assert.equal(requests,1);
  await service({},settings);assert.equal(requests,2);
  assert.deepEqual((await service(tenant,{...settings,newsRSSFeeds:['https://127.0.0.1/']})).unavailableCategories,['rss']);
+});
+
+
+test('publisher branding uses RSS image, custom override, favicon, and name-only fallback without leaking URLs or cached profile overrides',async()=>{
+ const url='https://rssfeeds.king5.com/weather.xml',home='https://www.king5.com/',logoURL=home+'logo.png',favicon=home+'favicon.ico',override='https://images.example.com/custom.png';
+ const date=new Date(now-60000).toISOString();
+ const xml='<rss><channel><title>KING RSS Feed: weather</title><link>'+home+'</link><image><url>'+logoURL+'</url></image><item><title>Western Washington forecast</title><link>'+home+'article</link><pubDate>'+date+'</pubDate></item></channel></rss>';
+ const parsed=parseCustomHeadlines(xml,url,now)[0];
+ assert.equal(parsed.source,'KING 5');assert.equal(parsed.categoryLabel,'Local News');assert.deepEqual(parsed.logoCandidates,[logoURL,favicon]);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aYhsAAAAASUVORK5CYII=','base64');
+ const validAsset={contentType:'image/png',bytes:png};
+ assert.match(safePublisherLogo(validAsset),/^data:image\/png;base64,/);
+ assert.equal(safePublisherLogo({contentType:'image/svg+xml',bytes:Buffer.from('<svg/>')}),'');
+ assert.equal(safePublisherLogo({contentType:'image/png',bytes:Buffer.alloc(70*1024)}),'');
+ assert.equal(safePublisherLogo({contentType:'text/html',bytes:png}),'');
+ const tooBig=Buffer.from(png);tooBig.writeUInt32BE(100000,16);
+ assert.equal(safePublisherLogo({contentType:'image/png',bytes:tooBig}),'');
+ const requests=[];
+ const service=createNewsService({customFetcher:async()=>xml,logoFetcher:async link=>{
+  requests.push(link);return link===favicon||link===override?validAsset:null;
+ },now:()=>now});
+ const settings={bottomStripWidgets:['news'],newsCategories:['rss'],newsRSSFeeds:[url]};
+ const user={};
+ const first=await service(user,settings);
+ assert.deepEqual(requests,[logoURL,favicon]);
+ assert.equal(first.articles[0].source,'KING 5');assert.equal(first.articles[0].categoryLabel,'Local News');
+ assert.equal(first.articles[0].logoIndex,0);assert.equal(first.publisherLogos.length,1);
+ assert.equal(first.articles[0].logoCandidates,undefined);
+ const custom=[{url,name:'KING 5 Weather',categoryLabel:'Weather',logoURL:override,showLogo:true}];
+ assert.doesNotThrow(()=>validateNewsSetting('newsRSSBranding',custom));
+ const second=await service(user,{...settings,newsRSSBranding:custom});
+ assert.deepEqual(requests,[logoURL,favicon,override]);assert.equal(second.articles[0].source,'KING 5 Weather');assert.equal(second.articles[0].categoryLabel,'Weather');
+ assert.equal((await service(user,settings)).articles[0].source,'KING 5');assert.equal(requests.length,3);
+ const hidden=await service(user,{...settings,newsRSSBranding:[{...custom[0],showLogo:false}]});
+ assert.equal(hidden.articles[0].logoIndex,undefined);assert.deepEqual(hidden.publisherLogos,[]);
+ assert.deepEqual((await service(user,{...settings,newsShowLogo:false})).publisherLogos,[]);
+ const missing=await createNewsService({customFetcher:async()=>xml,logoFetcher:async()=>null,now:()=>now})({},settings);
+ assert.equal(missing.articles[0].source,'KING 5');assert.deepEqual(missing.publisherLogos,[]);
+ await service({},settings);assert.equal(requests.length,5);
+ for(const bad of [[{url,logoURL:'https://127.0.0.1/logo.png'}],[{url,logoURL:'javascript:alert(1)'}],[{url,categoryLabel:'x'.repeat(41)}],[{url,showLogo:'true'}],[{url},{url}]])assert.throws(()=>validateNewsSetting('newsRSSBranding',bad));
+ const malicious=xml.replace(logoURL,'https://127.0.0.1/logo.png');
+ assert.deepEqual(parseCustomHeadlines(malicious,url,now)[0].logoCandidates,[favicon]);
+ const google=createNewsService({now:()=>now,fetcher:async()=>new Response(feed(item('Headline'))),logoFetcher:async()=>validAsset});
+ const regular=await google({},{bottomStripWidgets:['news'],newsCategories:['top']});
+ assert.equal(regular.articles[0].logoIndex,0);assert.equal(regular.articles[0].source,'Example News');
 });
