@@ -8,7 +8,7 @@ RUN node -e "const fs=require('fs');const babel=require('@babel/core');const inp
 
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY index.html dashboard-layout.js app.js admin.html admin.js pair.html display-heartbeat.js clock.html weather.html manifest.webmanifest sw.js icon.svg /usr/share/nginx/html/
+COPY index.html dashboard-time.js dashboard-layout.js app.js admin.html admin.js pair.html display-heartbeat.js clock.html weather.html manifest.webmanifest sw.js icon.svg /usr/share/nginx/html/
 COPY --from=compatibility /build/app.compat.js /usr/share/nginx/html/app.compat.js
 COPY --from=compatibility /build/node_modules/core-js-bundle/minified.js /usr/share/nginx/html/compat-polyfills.js
 COPY --from=compatibility /build/node_modules/whatwg-fetch/dist/fetch.umd.js /usr/share/nginx/html/compat-fetch.js

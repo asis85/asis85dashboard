@@ -1421,7 +1421,23 @@ app.get('/public/sports/relay',(req,res)=>{
 // Shared Dashboard Sync v2.5. Stored with existing AES-256-GCM encrypted
 // settings in the calendar_data volume; none of the calendar/OAuth secrets are
 // returned to dashboard display clients.
+// Time zone belongs to the signed-in account. Profile/custom overrides are optional.
+const timeZones=['UTC',...Intl.supportedValuesOf('timeZone')];
+function validTimeZone(value,allowInherit=false){
+ if(value==='local'||(allowInherit&&value==='inherit'))return true;
+ if(typeof value!=='string'||value.length>80||!(/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+.-]+)+)$/.test(value)))return false;
+ try{new Intl.DateTimeFormat('en-US',{timeZone:value});return true}catch{return false}
+}
+function accountTimeZone(){return validTimeZone(state.timeZone)?state.timeZone:'local'}
+function effectiveTimeZone(settings){const zone=settings?.timeZone;return validTimeZone(zone,true)&&zone!=='inherit'?zone:accountTimeZone()}
+app.get('/account/time-zone',guard,(_req,res)=>res.json({timeZone:accountTimeZone(),timeZones,serverTime:Date.now()}));
+app.put('/account/time-zone',guard,(req,res)=>{
+ const value=req.body?.timeZone;
+ if(!validTimeZone(value))return res.status(400).json({error:'Choose a valid IANA time zone or Device local time'});
+ state.timeZone=value;persist();res.json({timeZone:value,serverTime:Date.now()});
+});
 const dashboardConfigKeys=new Set([
+ 'timeZone',
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
@@ -1475,6 +1491,7 @@ function sanitizeDashboardConfig(input){
  for(const [key,value] of Object.entries(input)){
   if(!dashboardConfigKeys.has(key))continue;
   validateNewsSetting(key,value);
+  if(key==='timeZone'&&!validTimeZone(value,true))throw Error('Invalid dashboard time zone');
   if(key==='sportsBranding'&&!['full','subtle','neutral'].includes(value))throw Error('Invalid sports branding mode');
   if(key==='sportsBrandLogos'&&typeof value!=='boolean')throw Error('Invalid sports logo preference');
   if(['familyMessagesSkipEmpty','packageTrackingSkipEmpty'].includes(key)&&typeof value!=='boolean')throw Error('Invalid family widget skip setting');
@@ -1579,7 +1596,7 @@ function deviceEffectiveControls(device){
 function publicDashboardProfile(profile){
  const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
  return {id:profile.id,name:profile.name,description:profile.description||'',
-  settings:profile.settings,appearance:profile.appearance,
+  settings:profile.settings,effectiveTimeZone:effectiveTimeZone(profile.settings),appearance:profile.appearance,
   revision:profile.revision,updatedAt:profile.updatedAt,
   assignedDevices:usedBy.map(d=>({id:d.id,name:d.name}))};
 }
@@ -1610,11 +1627,11 @@ app.get('/dashboard-profiles/draft-preview/:id',guard,(req,res)=>{
   dashboardDraftPreviews.delete(id);
   return res.status(404).json({error:'Preview expired. Open a new live preview from Admin.'});
  }
- res.json({name:draft.name,settings:draft.settings,appearance:draft.appearance,expiresAt:draft.expiresAt});
+ res.json({name:draft.name,settings:draft.settings,appearance:draft.appearance,expiresAt:draft.expiresAt,effectiveTimeZone:effectiveTimeZone(draft.settings),serverTime:Date.now()});
 });
 app.get('/dashboard-profiles',guard,(_req,res)=>{
  res.json({profiles:Object.values(state.dashboardProfiles).map(publicDashboardProfile)
-  .sort((a,b)=>a.name.localeCompare(b.name))});
+  .sort((a,b)=>a.name.localeCompare(b.name)),serverTime:Date.now()});
 });
 app.post('/dashboard-profiles',guard,(req,res)=>{
  if(Object.keys(state.dashboardProfiles).length>=40)return res.status(400).json({error:'Maximum 40 dashboard profiles'});
@@ -1857,16 +1874,16 @@ function scopedDashboardDocument(req){
  const profile=profileForDevice(device);
  if(override?.config)return {
   initialized:true,revision:Number(device.dashboardRevision||override.revision)||0,updatedAt:override.updatedAt||0,
-  settings:upgradeSportsSettings(override.config),source:'device',deviceId:device.id,
+  settings:upgradeSportsSettings(override.config),effectiveTimeZone:effectiveTimeZone(override.config),source:'device',deviceId:device.id,
   syncTag:'device:'+device.id+':'+(Number(device.dashboardRevision||override.revision)||0)
  };
  if(profile)return {
   initialized:true,revision:requested?(Number(device.dashboardRevision)||0):profile.revision,
-  updatedAt:profile.updatedAt,settings:upgradeSportsSettings(profile.settings),
+  updatedAt:profile.updatedAt,settings:upgradeSportsSettings(profile.settings),effectiveTimeZone:effectiveTimeZone(profile.settings),
   source:'profile',profileId:profile.id,profileName:profile.name,deviceId:device.id,
   syncTag:'profile:'+profile.id+':'+profile.revision
  };
- return {...master,revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
+ return {...master,effectiveTimeZone:accountTimeZone(),revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
   syncTag:'master:'+(req.owner?.id||'none')+':'+(Number(master.revision)||0)};
 }
 app.get('/dashboard-sync/status',(req,res)=>{
@@ -1874,6 +1891,7 @@ app.get('/dashboard-sync/status',(req,res)=>{
  if(document.error)return res.status(document.error).json({error:document.message});
  res.json({role,accountId:req.owner?.id||null,initialized:document.initialized,revision:document.revision,
   updatedAt:document.updatedAt,source:document.source,syncTag:document.syncTag,
+  effectiveTimeZone:role==='none'?'local':document.effectiveTimeZone,serverTime:Date.now(),
   deviceId:device?.id||null,deviceControls:device?deviceEffectiveControls(device):null,
   hasDisplayKey:role==='admin'&&!!state.dashboardSync?.displayKeyHash});
 });
@@ -2072,7 +2090,7 @@ app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
  const doc=scopedDashboardDocument(req);
  if(doc.error)return res.status(doc.error).json({error:doc.message});
- res.json(doc);
+ res.json({...doc,serverTime:Date.now()});
 });
 app.put('/dashboard-sync/settings',guard,(req,res)=>{
  const expected=req.body?.revision;
@@ -2092,6 +2110,7 @@ app.put('/dashboard-sync/settings',guard,(req,res)=>{
   device.dashboardSettings={config:settings,revision:device.dashboardRevision,updatedAt:Date.now()};
  }else{
   state.dashboardSync||={};
+  delete settings.timeZone;
   state.dashboardSync.config=settings;
   state.dashboardSync.revision=previous+1;
   state.dashboardSync.updatedAt=Date.now();

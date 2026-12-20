@@ -3,6 +3,7 @@ import {validateNewsSetting} from '../news.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
+const timeScript=await readFile(new URL('../../dashboard-time.js',import.meta.url),'utf8');
 const app=await readFile(new URL('../../app.js',import.meta.url),'utf8');
 const clock=app.slice(app.indexOf('function clockInfoHTML()'),app.indexOf('function widget(n)'));
 const reminder=app.slice(app.indexOf('function handsFreeDisplay()'),app.indexOf('// A single arbitration state'));
@@ -11,9 +12,11 @@ test('clock options and timed reminders: data, deduplication, repeats, opt-in an
  const dom=new JSDOM('<body><div id="morningOverlay" hidden></div><div id="gameTakeover" hidden></div><div id="eventReminderOverlay" hidden></div></body>',{url:'https://dashboard.test',runScripts:'outside-only',pretendToBeVisual:true});
  const {window}=dom;
  try{
+  window.eval(timeScript);
   window.eval(`const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   let s={eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',clockInfoRight:'voyage',unit:'F'};
   let now=new Date(2026,11,16,8,15).getTime();Date.now=()=>now;
+  const displayClock=DashboardTime.create({wall:()=>now}),dashboardNow=()=>new Date(displayClock.now()),dashboardEpoch=()=>displayClock.now(),displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
   let isProfilePreview=false,syncIdentityKnown=true,layoutEditing=false,syncRole='display',dedicatedDisplay=true,pairedDeviceToken='test-device',syncKey='',syncAccountId='account';
   let reminderMemory=new Map(),reminderTimer=0,reminderEndsAt=0,reminderDuration=0,morningTimer=0,morningEndsAt=0,morningDuration=0;
   let remote={},weather=null,nflData=null,mlbData=null,experienceStartedAt=0;

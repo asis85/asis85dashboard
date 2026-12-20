@@ -39,6 +39,19 @@ function migrateSportsLayout(config){
  if(config.tileSizes)delete config.tileSizes.NFL;
 }
 migrateSportsLayout(s);
+const displayClock=DashboardTime.create();
+displayClock.setZone(dedicatedDisplay?s.cachedEffectiveTimeZone:'local');
+const dashboardNow=()=>new Date(displayClock.now());
+const dashboardEpoch=()=>displayClock.now();
+const displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
+function updateDisplayTime(data,started){
+ const before=dashboardEpoch();
+ if(data.serverTime!=null)displayClock.sync(data.serverTime,started);
+ const changed=typeof data.effectiveTimeZone==='string'&&displayClock.setZone(data.effectiveTimeZone);
+ if(dedicatedDisplay&&data.effectiveTimeZone&&data.role!=='none'&&s.cachedEffectiveTimeZone!==displayClock.getZone()){s.cachedEffectiveTimeZone=displayClock.getZone();cacheDashboardLocally()}
+ if(dedicatedDisplay&&data.role==='none'&&s.cachedEffectiveTimeZone){delete s.cachedEffectiveTimeZone;cacheDashboardLocally()}
+ return changed||Math.abs(dashboardEpoch()-before)>1500;
+}
 let token='',weather=null,remote={},tab='General',seq=0;
 let weatherSlide=0,weatherSlideChangedAt=Date.now();
 let calendarPage=0,calendarPageSize=4,calendarPages=1,calendarPageLast=Date.now(),calendarListSignature='';
@@ -88,7 +101,7 @@ const sharedFields=[
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
- 'name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
+ 'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
@@ -124,7 +137,7 @@ function currentNewsArticles(){
 function newsMeta(article){
  const parts=[newsCategories[article.category]||'News'];
  if(s.newsShowSource!==false)parts.push(article.source);
- if(s.newsShowTime!==false){const date=new Date(article.publishedAt);parts.push(date.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+date.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}))}
+ if(s.newsShowTime!==false){const date=new Date(article.publishedAt);parts.push(displayFormat(date,{month:'short',day:'numeric'})+' · '+displayFormat(date,{hour:'numeric',minute:'2-digit'}))}
  return esc(parts.join(' · '));
 }
 function newsTitle(article){
@@ -193,15 +206,15 @@ function resetFamilyScope(){
  const key=familyScopeKey();if(key===familyScope)return;
  familyScope=key;familyGeneration++;familyFeedData=null;familyError='';familyBusy=false;familyLastFetch=0;familyEpoch=Date.now();familyRenderSignature='';
 }
-function familyItems(widget,now=new Date()){
+function familyItems(widget,now=dashboardNow()){
  if(!familyFeedData)return [];
- return widget==='Household Messages'?DashboardLayout.activeFamilyMessages(familyFeedData.messages,now):familyFeedData.trackingCandidates;
+ return widget==='Household Messages'?DashboardLayout.activeFamilyMessages(familyFeedData.messages,now,localDayKey(now)):familyFeedData.trackingCandidates;
 }
 function familyExclusions(){
  return DashboardLayout.familyWidgets.filter(w=>DashboardLayout.familySkip(s,w)&&!familyItems(w).length);
 }
-function familyFace(widget,now=new Date()){
- const list=familyItems(widget,now),index=list.length?Math.floor(Math.max(0,now.getTime()-familyEpoch)/12000)%list.length:0;
+function familyFace(widget,now=dashboardNow()){
+ const list=familyItems(widget,now),index=list.length?Math.floor(Math.max(0,Date.now()-familyEpoch)/12000)%list.length:0;
  return {item:list[index],index,count:list.length};
 }
 function familyHTML(widget){
@@ -276,7 +289,7 @@ function tickerCard(q){
  if(detailed&&s.stockTickerRange!==false)stats.push(['High',q.dayHigh],['Low',q.dayLow]);
  const quoteTime=tickerNumber(q.marketTime);
  const quoteDate=quoteTime!==null&&quoteTime>0?new Date(quoteTime*1000):null;
- const timestamp=quoteDate?(quoteDate.toDateString()!==new Date().toDateString()?quoteDate.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' ':'')+quoteDate.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'';
+ const timestamp=quoteDate?(localDayKey(quoteDate)!==localDayKey(dashboardNow())?displayFormat(quoteDate,{month:'short',day:'numeric'})+' ':'')+displayFormat(quoteDate,{hour:'numeric',minute:'2-digit'}):'';
  const status=q.stale?'Saved quote':price===null?'Unavailable':tickerMarketLabel(q.state);
  return '<article class="ticker-card'+(detailed?'':' compact')+'">'+
   '<div class="ticker-name"><b>'+esc(q.symbol||'—')+'</b>'+(s.stockTickerNames!==false&&q.name&&q.name!==q.symbol?'<span>'+esc(q.name)+'</span>':'')+'</div>'+
@@ -409,7 +422,7 @@ async function loadProfileBrowserPreview(){
  if(draftPreviewId&&!/^[0-9a-f]{32}$/i.test(draftPreviewId))return;
  if(!draftPreviewId&&!/^[0-9a-f]{24}$/i.test(profilePreviewId))return;
  try{
-  let profile;
+  let profile;const timeStarted=displayClock.mono();
   if(draftPreviewId){
    const response=await fetch('/api/calendar/dashboard-profiles/draft-preview/'+encodeURIComponent(draftPreviewId),{credentials:'same-origin',cache:'no-store'});
    if(!response.ok){
@@ -423,8 +436,10 @@ async function loadProfileBrowserPreview(){
    const data=await response.json();
    profile=(data.profiles||[]).find(p=>p.id===profilePreviewId);
    if(!profile)throw Error('This dashboard profile no longer exists');
+   profile={...profile,serverTime:data.serverTime};
   }
   s={...defaults,...profile.settings};migrateSportsLayout(s);
+  updateDisplayTime(profile,timeStarted);
   bottomStripFace=0;tickerPageStart=0;bottomFactCursor=0;bottomStripLast=Date.now();
   s.displayMode=true;
   browserTVColors={
@@ -562,12 +577,13 @@ async function refreshSharedSync(){
  if(syncBusy||syncDirty)return;
  syncBusy=true;
  try{
-  const status=await syncRequest('status');
+  const timeStarted=displayClock.mono(),status=await syncRequest('status');
   if(syncIdentityKnown&&(syncAccountId!==status.accountId||syncRole!==status.role)){
    plexPlayback=null;plexDismissed='';newsArticles=[];newsRequestId++;familyFeedData=null;familyGeneration++;redrawNews();refreshPlexOverlay();updatePlexTiming();
    if(pairedDeviceToken||syncKey){localStorage.removeItem('dxhome')}
    location.reload();return;
   }
+  let timeChanged=updateDisplayTime(status,timeStarted);
   const firstIdentity=!syncIdentityKnown;syncIdentityKnown=true;syncAccountId=status.accountId||null;
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
   if(firstIdentity&&syncRole==='admin'){const localLayout={fitScreen:s.fitScreen,displayMode:s.displayMode};s={...defaults,...localLayout};render();refreshCalendars();}
@@ -575,11 +591,13 @@ async function refreshSharedSync(){
   if(status.deviceControls)applyRemoteControls(status.deviceControls);
   const newTag=status.syncTag||('master:'+status.revision);
   if(syncRole!=='none'&&syncInitialized&&!syncConflict&&(newTag!==syncConfigTag||!syncUpdatedAt)){
-   const doc=await syncRequest('settings');
+   const docStarted=displayClock.mono(),doc=await syncRequest('settings');
+   timeChanged=updateDisplayTime(doc,docStarted)||timeChanged;
    plexPlayback=null;plexDismissed='';
    syncConfigTag=doc.syncTag||('master:'+doc.revision);
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);refreshPlex();
   }
+  if(timeChanged){experienceMinute=-1;render();tick()}
   refreshNews();refreshFamily();
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in to your account to publish your dashboard.';
@@ -827,7 +845,7 @@ let reminderMemory=new Map();
 let morningTimer=0,gameTakeoverClosed='',activeGameKey='',gameTakeoverMarkup='',experienceMinute=-1;const dismissedGames=new Set();
 const experienceStartedAt=Date.now();
 function applyLivingBackground(){
- const h=new Date().getHours(),code=Number(weather?.current?.weather_code);
+ const h=displayClock.parts(dashboardNow()).hour,code=Number(weather?.current?.weather_code);
  let sky=h>=5&&h<11?'morning':h<17&&h>=11?'day':h>=17&&h<21?'evening':'night';
  if(weather&&Number.isFinite(code)){
   if([95,96,99].includes(code))sky='storm';
@@ -846,14 +864,14 @@ function updateExperienceProgress(id,ends,duration){
  txt.textContent='Returning to dashboard in '+Math.ceil(remaining/1000)+'s';
 }
 function morningBriefingHTML(){
- const today=localDayKey(new Date()),events=upcomingCalendarEvents().filter(e=>eventDayKey(e)===today).slice(0,3);
+ const today=localDayKey(dashboardNow()),events=upcomingCalendarEvents().filter(e=>eventDayKey(e)===today).slice(0,3);
  const high=weather?.daily?.temperature_2m_max?.[0],rain=weather?.daily?.precipitation_probability_max?.[0];
  const forecast=(Number.isFinite(Number(high))?'High '+Math.round(Number(high))+'°'+s.unit:'Forecast unavailable')+
   (rain!=null&&Number.isFinite(Number(rain))?' · '+Math.round(Number(rain))+'% chance of rain':'');
- const sports=[['NFL',nflData],['MLB',mlbData]].filter(([league,d])=>(league==='NFL'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game&&(d.game.status?.state==='live'||d.game.status?.state==='scheduled'&&new Date(d.game.date).getTime()-Date.now()<=36*3600000&&new Date(d.game.date).getTime()>Date.now()));
+ const sports=[['NFL',nflData],['MLB',mlbData]].filter(([league,d])=>(league==='NFL'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game&&(d.game.status?.state==='live'||d.game.status?.state==='scheduled'&&new Date(d.game.date).getTime()-dashboardEpoch()<=36*3600000&&new Date(d.game.date).getTime()>dashboardEpoch()));
  const voyage=remote.voyage||{name:s.voyageName,startDate:s.voyageDate};
- const days=voyage.startDate?Math.ceil((new Date(voyage.startDate).getTime()-Date.now())/86400000):NaN;
- return '<div class="experience-dialog"><div class="experience-eyebrow">DIGITALOXIDE · MORNING BRIEFING</div><h2>Good morning'+(s.name?', '+esc(s.name):'')+'</h2><p>'+esc(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))+'</p>'+
+ const days=voyage.startDate?Math.ceil(((/^\d{4}-\d{2}-\d{2}$/.test(voyage.startDate)?displayClock.civilEpoch(voyage.startDate,0):new Date(voyage.startDate).getTime())-dashboardEpoch())/86400000):NaN;
+ return '<div class="experience-dialog"><div class="experience-eyebrow">DIGITALOXIDE · MORNING BRIEFING</div><h2>Good morning'+(s.name?', '+esc(s.name):'')+'</h2><p>'+esc(displayFormat(dashboardNow(),{weekday:'long',month:'long',day:'numeric'}))+'</p>'+
  '<div class="experience-facts"><section><span>☀️</span><strong>Weather</strong><p>'+esc(forecast)+'</p></section>'+
  '<section><span>📅</span><strong>Your day</strong><p>'+(events.length?events.map(e=>esc(e.title)).join(' · '):'No events scheduled today')+'</p></section>'+
  (sports.length?'<section><span>🏆</span><strong>Sports</strong><p>'+sports.map(([league,d])=>esc(league+' · '+d.teamName)).join(' · ')+'</p></section>':'')+
@@ -867,8 +885,8 @@ function hideMorningBriefing(){
 function maybeShowMorningBriefing(){
  if(isProfilePreview||!syncIdentityKnown||$('eventReminderOverlay')?.hidden===false||takeoverCandidates().plex||takeoverCandidates().games.length)return;
  if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||($('dlg')?.open||$('displayProfileDialog')?.open)||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
- const hour=new Date().getHours();if(hour<5||hour>=11)return;
- const key='dx-morning-'+reminderHash(pairedDeviceToken||syncKey||syncAccountId||'local')+'-'+localDayKey(new Date());
+ const hour=displayClock.parts(dashboardNow()).hour;if(hour<5||hour>=11)return;
+ const key='dx-morning-'+reminderHash(pairedDeviceToken||syncKey||syncAccountId||'local')+'-'+localDayKey(dashboardNow());
  if(localStorage.getItem(key)==='1')return;
  const overlay=$('morningOverlay');if(!overlay)return;
  overlay.innerHTML=morningBriefingHTML();overlay.hidden=false;
@@ -904,7 +922,7 @@ function dueEventReminder(events,now,history){
   const first=key+'-lead',repeat=key+'-repeat';
   if(allDay){
    if(!s.eventReminderAllDay||eventDayKey(e)!==today)continue;
-   const at=new Date(today+'T08:00:00').getTime();
+   const at=displayClock.civilEpoch(today,8);
    if(now>=at&&now<at+3600000&&!history[first])candidates.push({e,allDay,keys:[first],expires:at+86400000,at});
    continue;
   }
@@ -918,7 +936,7 @@ function dueEventReminder(events,now,history){
 }
 function eventReminderHTML(item,now){
  const minutes=Math.max(1,Math.ceil((item.at-now)/60000));
- const when=item.allDay?'All day today':new Date(item.at).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+ const when=item.allDay?'All day today':displayFormat(new Date(item.at),{hour:'numeric',minute:'2-digit'});
  return '<div class="experience-dialog event-reminder-dialog"><div class="experience-eyebrow">DIGITALOXIDE · CALENDAR REMINDER</div><p class="event-reminder-kicker">'+(item.allDay?'TODAY':'STARTING IN '+minutes+' MIN'+(minutes===1?'UTE':'UTES'))+'</p><h2>'+esc(item.e.title)+'</h2><p>'+esc(when)+'</p>'+experienceProgress('reminderProgress')+(handsFreeDisplay()?'':'<button class="experience-close" id="reminderDismiss">Dismiss</button>')+'</div>';
 }
 function playReminderSound(){
@@ -935,12 +953,12 @@ function maybeShowEventReminder(){
  if(reminderEndsAt&&(Date.now()>=reminderEndsAt||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false))hideEventReminder();
  if(isProfilePreview||!syncIdentityKnown||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.hidden||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false||$('morningOverlay')?.hidden===false )return;
  const overlay=$('eventReminderOverlay');if(!overlay||!overlay.hidden)return;
- const now=Date.now(),history=reminderHistory(now),item=dueEventReminder(upcomingCalendarEvents(),now,history);if(!item)return;
+ const now=dashboardEpoch(),history=reminderHistory(now),item=dueEventReminder(upcomingCalendarEvents(),now,history);if(!item)return;
  rememberReminder(history,item.keys,item.expires);
  overlay.classList.toggle('event-reminder-banner',s.eventReminderStyle==='banner');
  overlay.innerHTML=eventReminderHTML(item,now);overlay.hidden=false;
  reminderDuration=([10,15,30,60].includes(Number(s.eventReminderSeconds))?Number(s.eventReminderSeconds):15)*1000;
- reminderEndsAt=now+reminderDuration;updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);
+ reminderEndsAt=Date.now()+reminderDuration;updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);
  reminderTimer=setTimeout(hideEventReminder,reminderDuration);
  if(s.eventReminderSound)playReminderSound();
 }
@@ -1026,7 +1044,7 @@ function renderDashboardBrand(){
 function plexScopeKey(){return JSON.stringify([isProfilePreview?draftPreviewId||profilePreviewId:syncAccountId,syncRole,syncConfigTag,pairedDeviceToken,syncKey,s.plexMode,s.plexAccount,s.plexPlayer,s.plexShowPaused])}
 function plexActive(){return plexScope===plexScopeKey()&&plexPlayback&&Date.now()-plexLastSuccess<30000&&(plexPlayback.status!=='paused'||s.plexShowPaused!==false)}
 function plexImage(value){return typeof value==='string'&&/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(value)?value:''}
-function plexTiming(p,now=Date.now()){
+function plexTiming(p,now=dashboardEpoch()){
  const q=p?.progress;if(!q||!Number.isFinite(q.duration)||q.duration<=0||!Number.isFinite(q.offset)||!Number.isFinite(q.sampledAt))return null;
  const offset=Math.max(0,Math.min(q.duration,q.offset+(p.status==='playing'?Math.max(0,now-q.sampledAt):0)));
  return {duration:q.duration,offset,left:q.duration-offset,estimated:p.progressSource!=='server'||now-q.sampledAt>30000,finish:p.status==='playing'?now+q.duration-offset:null};
@@ -1045,7 +1063,7 @@ function updatePlexTiming(){
   el.querySelector('.plex-elapsed').textContent=plexTime(t.offset);
   el.querySelector('.plex-duration').textContent=plexTime(t.duration);
   const finish=el.querySelector('.plex-finish');finish.hidden=s.plexFinish===false||!t.finish;
-  if(!finish.hidden)finish.textContent='Est. finish '+new Date(t.finish).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  if(!finish.hidden)finish.textContent='Est. finish '+displayFormat(new Date(t.finish),{hour:'numeric',minute:'2-digit'});
  });
 }
 function plexMediaHTML(full=false){
@@ -1180,16 +1198,15 @@ let gridFrame=0;
 function scheduleGridLayout(){if(gridFrame)cancelAnimationFrame(gridFrame);gridFrame=requestAnimationFrame(()=>{gridFrame=0;fitBrowserCards();fitBottomFact()})}
 window.addEventListener('resize',scheduleGridLayout,{passive:true});
 function pagedCalendarHTML(){
- const today=localDayKey(new Date()),tomorrowDate=new Date();
- tomorrowDate.setDate(tomorrowDate.getDate()+1);
- const tomorrow=localDayKey(tomorrowDate),events=upcomingCalendarEvents();
+ const today=localDayKey(dashboardNow());
+ const tomorrow=displayClock.shiftDay(today,1),events=upcomingCalendarEvents();
  const rows=[];
  for(const [day,label] of [[today,'Today'],[tomorrow,'Tomorrow']]){
   const items=events.filter(e=>eventDayKey(e)===day);
   if(!items.length)rows.push({day:label,time:'',title:'No scheduled events'});
-  else for(const e of items)rows.push({day:label,time:isDisplayAllDay(e)?'All day':new Date(e.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),title:e.title});
+  else for(const e of items)rows.push({day:label,time:isDisplayAllDay(e)?'All day':displayFormat(new Date(e.date),{hour:'numeric',minute:'2-digit'}),title:e.title});
  }
- for(const e of events.filter(e=>eventDayKey(e)>tomorrow))rows.push({day:shortDayLabel(eventDayKey(e)),time:isDisplayAllDay(e)?'All day':new Date(e.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),title:e.title});
+ for(const e of events.filter(e=>eventDayKey(e)>tomorrow))rows.push({day:shortDayLabel(eventDayKey(e)),time:isDisplayAllDay(e)?'All day':displayFormat(new Date(e.date),{hour:'numeric',minute:'2-digit'}),title:e.title});
  const signature=JSON.stringify(rows);
  if(signature!==calendarListSignature){calendarListSignature=signature;calendarPage=0;calendarPageLast=Date.now()}
  calendarPages=Math.max(1,Math.ceil(rows.length/calendarPageSize));
@@ -1303,7 +1320,7 @@ function fitBrowserCards(){
 function compactWeatherHTML(name){
  const c=weather.current||{},d=weather.daily||{};
  const number=(value,suffix='')=>value!=null&&Number.isFinite(Number(value))?Math.round(Number(value))+suffix:'—';
- const time=value=>value?new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'—';
+ const time=value=>displayClock.weatherTime(value,{hour:'numeric',minute:'2-digit'});
  const weekly=name==='7-Day Forecast'||(name==='Weather'&&(String(s.weatherRotateInterval)==='0'||weatherSlide===1));
  const alert=weather.alert&&weather.alert!=='No active NWS alerts'&&weather.alert!=='Weather alerts unavailable'?'<p class="tv-weather-alert" role="status">'+esc(weather.alert)+'</p>':'';
  if(weekly)return '<div class="tv-weather-week"><div class="tv-weather-location">'+esc(s.place.name)+'</div>'+
@@ -1316,7 +1333,7 @@ function compactWeatherHTML(name){
 }
 
 function clockInfoHTML(){
- const today=localDayKey(new Date()),now=Date.now();
+ const today=localDayKey(dashboardNow()),now=dashboardEpoch();
  const dayLabel=day=>day===today?'Today':shortDayLabel(day);
  const boxes=[s.clockInfoLeft,s.clockInfoRight].filter(k=>['event','voyage','occasion'].includes(k));
  return [...new Set(boxes)].map(k=>{
@@ -1326,12 +1343,12 @@ function clockInfoHTML(){
    const events=upcomingCalendarEvents().filter(e=>isDisplayAllDay(e)||new Date(e.date).getTime()>now);
    const event=events.find(e=>!isDisplayAllDay(e)&&eventDayKey(e)===today)||events[0];
    title=event?.title||'No upcoming events';
-   if(event)detail=dayLabel(eventDayKey(event))+' · '+(isDisplayAllDay(event)?'All day':new Date(event.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}));
+   if(event)detail=dayLabel(eventDayKey(event))+' · '+(isDisplayAllDay(event)?'All day':displayFormat(new Date(event.date),{hour:'numeric',minute:'2-digit'}));
   }else if(k==='voyage'){
    label='NEXT VOYAGE';
    const dateOf=v=>/^\d{4}-\d{2}-\d{2}$/.test(v.startDate)?v.startDate:localDayKey(new Date(v.startDate));
    const voyage=displayVoyages().filter(v=>v.name&&v.startDate&&Number.isFinite(new Date(v.startDate).getTime())&&dateOf(v)>=today).sort((a,b)=>dateOf(a).localeCompare(dateOf(b)))[0];
-   title=voyage?(Math.round((new Date(dateOf(voyage)+'T12:00:00')-new Date(today+'T12:00:00'))/86400000)||'Departure')+(dateOf(voyage)===today?' day':' days away'):'No voyage planned';
+   title=voyage?(Math.round((new Date(dateOf(voyage)+'T12:00:00Z')-new Date(today+'T12:00:00Z'))/86400000)||'Departure')+(dateOf(voyage)===today?' day':' days away'):'No voyage planned';
    if(voyage)detail=voyage.name;
   }else{
    label='NEXT BIRTHDAY / HOLIDAY';const occasion=upcomingOccasions()[0];
@@ -1347,13 +1364,13 @@ if(n==='Clock')return clockCardHTML();
 if(n==='Weather'||weatherChoices.includes(n))return weather?(browserFourCardActive()||weatherChoices.includes(n)?compactWeatherHTML(n):weatherHTML()):'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
 if(n==='Calendar'){
  if(browserFourCardActive())return pagedCalendarHTML();
- const today=localDayKey(new Date());
- const tomorrow=localDayKey(new Date(Date.now()+86400000));
+ const today=localDayKey(dashboardNow());
+ const tomorrow=displayClock.shiftDay(today,1);
  const events=upcomingCalendarEvents();
  const sections=[{key:today,label:'Today',items:events.filter(e=>eventDayKey(e)===today).slice(0,5)},
   {key:tomorrow,label:'Tomorrow',items:events.filter(e=>eventDayKey(e)===tomorrow).slice(0,5)},
   {key:'upcoming',label:'Upcoming',items:events.filter(e=>eventDayKey(e)>tomorrow).slice(0,5)}];
- const now=Date.now();
+ const now=dashboardEpoch();
  const next=events.find(e=>!isDisplayAllDay(e)&&new Date(e.date).getTime()>now&&new Date(e.date).getTime()-now<=48*3600000);
  let result='';
  if(calendarStale&&calendarEvents.length)result+='<p class="calendar-sync-note">Showing last saved events · Calendar sync unavailable</p>';
@@ -1369,7 +1386,7 @@ if(n==='Calendar'){
   else result+=section.items.map(e=>{
    const day=eventDayKey(e);
    const dateLabel=section.key==='upcoming'?shortDayLabel(day)+' · ':'';
-   const time=isDisplayAllDay(e)?'All day':new Date(e.date).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+   const time=isDisplayAllDay(e)?'All day':displayFormat(new Date(e.date),{hour:'numeric',minute:'2-digit'});
    return '<div class="calendar-event"><span class="calendar-event-time">'+esc(dateLabel+time)+'</span><span class="calendar-event-title">'+esc(e.title)+'</span></div>';
   }).join('');
   result+='</div>';
@@ -1443,7 +1460,7 @@ if(n==='Sports'){
   const period=Number(g.status.period)||0;
   const periodText=league==='nfl'?(period>4?'OT':period>0?'Q'+period:'Game in progress'):(period>0?'Inning '+period:'Game in progress');
   const clock=league==='nfl'&&g.status.clock?' · '+g.status.clock:'';
-  const displayDate=scheduled?new Date(g.date).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(live?(g.status.detail||periodText+clock):g.status.detail||'Game finished');
+  const displayDate=scheduled?displayFormat(new Date(g.date),{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(live?(g.status.detail||periodText+clock):g.status.detail||'Game finished');
   out+='<div class="nfl-game '+(live?'nfl-game-live':final?'nfl-game-final':'nfl-game-next')+'">'+
    '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
    (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" data-sport="'+esc(league)+'" aria-live="off"></div>':'')+
@@ -1460,25 +1477,25 @@ if(n==='Services')return '<div class="links">'+String(s.services).split('\n').ma
 
 
 function localDayKey(d){
- return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+ return displayClock.dayKey(d);
 }
 function isDisplayAllDay(e){
- if(e.allDay)return true;
+ if(e.allDay||/^\d{4}-\d{2}-\d{2}$/.test(String(e.date)))return true;
  // The calendar source can supply midnight for a voyage itinerary day
  // rather than a deliberate appointment time. This is user-configurable.
  if(s.midnightAsAllDay===false)return false;
  if(!['icloud','google','outlook','microsoft'].includes(String(e.source||'').toLowerCase()))return false;
  const d=new Date(e.date);
- return Number.isFinite(d.getTime())&&d.getHours()===0&&d.getMinutes()===0&&d.getSeconds()===0;
+ const p=displayClock.parts(d);return Number.isFinite(d.getTime())&&p.hour===0&&p.minute===0&&p.second===0;
 }
 function eventDayKey(e){
  if(e.allDay&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.day||'')))return e.day;
- if(e.allDay&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.date)))return e.date;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(String(e.date)))return e.date;
  const d=new Date(e.date);return Number.isNaN(d.getTime())?'':localDayKey(d);
 }
 function shortDayLabel(key){
- const d=new Date(key+'T12:00:00');
- return Number.isNaN(d.getTime())?key:d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+ const d=new Date(key+'T12:00:00Z');
+ return Number.isNaN(d.getTime())?key:displayClock.format(d,{weekday:'short',month:'short',day:'numeric'},undefined,'UTC');
 }
 function calendarDiagnostics(){
  const imported=Array.isArray(s.events)?s.events:[];
@@ -1503,45 +1520,45 @@ function calendarDiagnosticsHTML(){
  '<p><button type="button" id="calendarDiagnosticsRefresh">Refresh calendar and diagnostics</button></p></details>';
 }
 function upcomingCalendarEvents(){
- const now=Date.now(),today=localDayKey(new Date());
+ const now=dashboardEpoch(),today=localDayKey(dashboardNow());
  return [...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents]
  .filter(e=>e?.date&&e.title&&!Number.isNaN(new Date(e.date).getTime())&&eventDayKey(e)>=today&&(isDisplayAllDay(e)||new Date(e.date).getTime()>=now-60*60*1000))
  .sort((a,b)=>eventDayKey(a).localeCompare(eventDayKey(b))||Number(isDisplayAllDay(b))-Number(isDisplayAllDay(a))||new Date(a.date)-new Date(b.date));
 }
 function observedHoliday(date){
- const d=new Date(date.getFullYear(),date.getMonth(),date.getDate());
- const day=d.getDay();
- if(day===6)d.setDate(d.getDate()-1);
- else if(day===0)d.setDate(d.getDate()+1);
+ const d=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()));
+ const day=d.getUTCDay();
+ if(day===6)d.setUTCDate(d.getUTCDate()-1);
+ else if(day===0)d.setUTCDate(d.getUTCDate()+1);
  return d;
 }
 function nthWeekday(year,month,weekday,n){
- const d=new Date(year,month,1);
- return new Date(year,month,1+(7+weekday-d.getDay())%7+7*(n-1));
+ const d=new Date(Date.UTC(year,month,1));
+ return new Date(Date.UTC(year,month,1+(7+weekday-d.getUTCDay())%7+7*(n-1)));
 }
 function lastWeekday(year,month,weekday){
- const d=new Date(year,month+1,0);
- return new Date(year,month,d.getDate()-(7+d.getDay()-weekday)%7);
+ const d=new Date(Date.UTC(year,month+1,0));
+ return new Date(Date.UTC(year,month,d.getUTCDate()-(7+d.getUTCDay()-weekday)%7));
 }
 function federalHolidays(year){
  const records=[
- ['New Year’s Day',observedHoliday(new Date(year,0,1))],
+ ['New Year’s Day',observedHoliday(new Date(Date.UTC(year,0,1)))],
  ['Martin Luther King Jr. Day',nthWeekday(year,0,1,3)],
  ['Washington’s Birthday',nthWeekday(year,1,1,3)],
  ['Memorial Day',lastWeekday(year,4,1)],
- ['Juneteenth',observedHoliday(new Date(year,5,19))],
- ['Independence Day',observedHoliday(new Date(year,6,4))],
+ ['Juneteenth',observedHoliday(new Date(Date.UTC(year,5,19)))],
+ ['Independence Day',observedHoliday(new Date(Date.UTC(year,6,4)))],
  ['Labor Day',nthWeekday(year,8,1,1)],
  ['Columbus Day',nthWeekday(year,9,1,2)],
- ['Veterans Day',observedHoliday(new Date(year,10,11))],
+ ['Veterans Day',observedHoliday(new Date(Date.UTC(year,10,11)))],
  ['Thanksgiving',nthWeekday(year,10,4,4)],
- ['Christmas Day',observedHoliday(new Date(year,11,25))]
+ ['Christmas Day',observedHoliday(new Date(Date.UTC(year,11,25)))]
  ];
- return records.map(([title,date])=>({title,date:localDayKey(date),type:'holiday'}));
+ return records.map(([title,date])=>({title,date:date.toISOString().slice(0,10),type:'holiday'}));
 }
 function upcomingOccasions(){
- const today=localDayKey(new Date());
- const cutoff=localDayKey(new Date(Date.now()+65*86400000));
+ const today=localDayKey(dashboardNow());
+ const cutoff=displayClock.shiftDay(today,65);
  const occasions=[];
  if(s.showBirthdayEvents!==false){
   for(const e of upcomingCalendarEvents()){
@@ -1551,7 +1568,7 @@ function upcomingOccasions(){
   }
  }
  if(s.showUSHolidays!==false){
-  const y=new Date().getFullYear();
+  const y=displayClock.parts(dashboardNow()).year;
   for(const yr of [y,y+1])occasions.push(...federalHolidays(yr));
  }
  const unique=new Set();
@@ -1563,10 +1580,10 @@ function upcomingOccasions(){
  return selected;
 }
 function birthdayHolidaysHTML(){
- const today=localDayKey(new Date()),selected=upcomingOccasions();
+ const today=localDayKey(dashboardNow()),selected=upcomingOccasions();
  if(!selected.length)return '<p>No upcoming birthdays or holidays.</p><p class="status">Add a Birthday calendar in Settings → Calendars to see birthdays here.</p>';
  return selected.map(e=>{
-  const days=Math.round((new Date(e.date+'T12:00:00')-new Date(today+'T12:00:00'))/86400000);
+  const days=Math.round((new Date(e.date+'T12:00:00Z')-new Date(today+'T12:00:00Z'))/86400000);
   const when=days===0?'Today':days===1?'Tomorrow':shortDayLabel(e.date);
   return '<div class="occasion"><span class="occasion-symbol">'+(e.type==='birthday'?'🎂':e.type==='anniversary'?'💝':'🎉')+'</span><div><strong>'+esc(e.title)+'</strong><small>'+esc(when)+'</small></div></div>';
  }).join('')+'<p class="status">Next 65 days · '+(s.showUSHolidays!==false?'U.S. federal holidays':'iCloud calendar events')+'</p>';
@@ -2112,11 +2129,12 @@ async function refreshPhotos(){
  }
 }
 
-function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=new Date(),h=d.getHours();if(d.getMinutes()!==experienceMinute){experienceMinute=d.getMinutes();applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'});const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:true});if($('remoteClockDate'))$('remoteClockDate').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
- if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-Date.now();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
+let lastDisplayDay="";
+function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=dashboardNow(),p=displayClock.parts(d),h=p.hour,day=localDayKey(d);if(lastDisplayDay&&day!==lastDisplayDay){lastDisplayDay=day;replaceWidgetOnly('Calendar');replaceWidgetOnly('Birthdays & Holidays');updateClockInfo()}lastDisplayDay=day;if(p.minute!==experienceMinute){experienceMinute=p.minute;applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=displayFormat(d,{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:s.format==='12'},'en-US');const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=displayFormat(d,{hour:'numeric',minute:'2-digit',hour12:s.format==='12'});if($('remoteClockDate'))$('remoteClockDate').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+ if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-dashboardEpoch();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){
-  const remaining=new Date(kickoff.dataset.kickoff).getTime()-Date.now();
+  const remaining=new Date(kickoff.dataset.kickoff).getTime()-dashboardEpoch();
   if(Number.isFinite(remaining)){
    const total=Math.max(0,Math.ceil(remaining/60000)),days=Math.floor(total/1440),hours=Math.floor(total%1440/60),minutes=total%60;
    const eventLabel=kickoff.dataset.sport==='mlb'?'First pitch':'Kickoff';
@@ -2125,15 +2143,15 @@ function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morn
  }
  const updated=$('grid')?.querySelector('.nfl-update-time');
  if(updated){
-  const elapsed=Date.now()-Number(updated.dataset.nflUpdated);
+  const elapsed=dashboardEpoch()-Number(updated.dataset.nflUpdated);
   updated.textContent=elapsed>0&&Number.isFinite(elapsed)?'Updated '+(elapsed<60000?'just now':Math.round(elapsed/60000)+'m ago')+' · Scores may be delayed':'Scores may be delayed';
  }
- const c=$('countdown');if(c){const diff=new Date(/^\d{4}-\d{2}-\d{2}$/.test(c.dataset.date)?c.dataset.date+'T00:00:00':c.dataset.date)-d;c.textContent=!Number.isFinite(diff)?'Date unavailable':diff<=0?'Departure day / past':Math.floor(diff/86400000)+'d '+Math.floor(diff/3600000)%24+'h '+Math.floor(diff/60000)%60+'m'}}
+ const c=$('countdown');if(c){const diff=(/^\d{4}-\d{2}-\d{2}$/.test(c.dataset.date)?displayClock.civilEpoch(c.dataset.date,0):new Date(c.dataset.date).getTime())-d;c.textContent=!Number.isFinite(diff)?'Date unavailable':diff<=0?'Departure day / past':Math.floor(diff/86400000)+'d '+Math.floor(diff/3600000)%24+'h '+Math.floor(diff/60000)%60+'m'}}
 const ico=c=>c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<50?'🌫️':c<70?'🌧️':c<80?'❄️':c<85?'🌦️':c<90?'🌨️':'⛈️';
 function weatherHTML(){
  const {current:c,daily:d,hourly:h}=weather;
  const days=(d.time||[]).slice(0,7);
- const fmtTime=iso=>iso?new Date(iso).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'—';
+ const fmtTime=iso=>displayClock.weatherTime(iso,{hour:'numeric',minute:'2-digit'});
  const chance=d.precipitation_probability_max?.[0];
  const rain=chance!=null&&Number.isFinite(Number(chance))?Math.round(Number(chance))+'%':'—';
  const currentSummary=weatherDescription(c.weather_code);
@@ -2150,7 +2168,7 @@ function weatherHTML(){
  const todayLabel=hours.some(x=>x.time.slice(0,10)!==String(c.time||'').slice(0,10))?'Next 6 hours':'Rest of today';
  const hourly='<div class="today-forecast"><div class="today-summary"><div><strong>Today</strong><small>'+numText(d.temperature_2m_max?.[0],'°')+' high · '+numText(d.temperature_2m_min?.[0],'°')+' low</small></div><div><strong>'+rain+'</strong><small>Peak rain chance</small></div></div>'+
   '<div class="hourly-heading">'+todayLabel+' · hourly outlook</div>'+
-  '<div class="hourly-grid">'+hours.map(({time,i})=>'<div class="hourly-slot"><small>'+esc(new Date(time).toLocaleTimeString(undefined,{hour:'numeric'}))+'</small><span class="forecast-symbol" aria-hidden="true">'+ico(h.weather_code?.[i]??0)+'</span><strong>'+numText(h.temperature_2m?.[i],'°')+'</strong><small class="hourly-rain">☔ '+numText(h.precipitation_probability?.[i],'%')+'</small></div>').join('')+'</div>'+
+  '<div class="hourly-grid">'+hours.map(({time,i})=>'<div class="hourly-slot"><small>'+esc(displayClock.weatherTime(time,{hour:'numeric'}))+'</small><span class="forecast-symbol" aria-hidden="true">'+ico(h.weather_code?.[i]??0)+'</span><strong>'+numText(h.temperature_2m?.[i],'°')+'</strong><small class="hourly-rain">☔ '+numText(h.precipitation_probability?.[i],'%')+'</small></div>').join('')+'</div>'+
   '<div class="hourly-wind">Wind: '+numText(h?.wind_speed_10m?.[hours[0]?.i],s.unit==='F'?' mph':' km/h')+' · Forecast updated automatically</div></div>';
  const enabled=String(s.weatherRotateInterval??'20')!=='0';
  const canToday=hours.length>0;
