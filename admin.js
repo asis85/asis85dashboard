@@ -123,11 +123,22 @@ $('inviteForm').onsubmit=async e=>{
 $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inviteCode').value);message('Invitation copied.')}catch{$('inviteCode').select();message('Copy the selected invitation code.')}};
 window.addEventListener('storage',e=>{if(e.key==='dx-account-change')location.reload()});
 function cleanName(input){return String(input||'').slice(0,60)}
+function screenScheduleCard(d){
+ if(!d.supportsScreenSchedule)return /home-os/i.test(d.client||'')?'<p class="subtle">Daily screen schedule requires Home OS v1.4 or later.</p>':'';
+ const remote=d.screenSchedule||{},schedule=remote.schedule||{enabled:false,wake:'06:00',sleep:'21:00',zone:'inherit'};
+ const zones=[...new Set(['inherit','local','UTC','America/Los_Angeles','America/Denver','America/Chicago','America/New_York',schedule.zone,...availableZones,...(typeof Intl.supportedValuesOf==='function'?Intl.supportedValuesOf('timeZone'):[])])];
+ return '<div class="tv-layout-options"><h3>Daily screen schedule</h3><label><input type="checkbox" data-screen-schedule-enabled '+(schedule.enabled?'checked':'')+'> Enable scheduled wake and sleep</label>'+
+ '<div class="field-grid"><label>Wake at<input type="time" data-screen-wake value="'+esc(schedule.wake)+'"></label>'+
+ '<label>Sleep at<input type="time" data-screen-sleep value="'+esc(schedule.sleep)+'"></label></div>'+
+ '<label>Time zone<select data-screen-zone>'+zones.map(z=>'<option value="'+esc(z)+'" '+(z===schedule.zone?'selected':'')+'>'+esc(z==='inherit'?'Use assigned dashboard time zone ('+(remote.effectiveZone||'local')+')':zoneLabel(z))+'</option>').join('')+'</select></label>'+
+ '<p class="subtle">Daily hours apply only to this display. The Raspberry Pi stays connected while the screen sleeps.</p>'+
+ '<button type="button" data-device="save-screen-schedule">Save screen schedule</button></div>';
+}
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
  const platform=displayPlatform(d),source=d.customDashboard?'custom':d.profileId||'master';
  return '<div class="device" data-id="'+esc(d.id)+'"><div class="display-row">'+
- '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱',Other:'◇'}[platform])+'</span><div><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small></div>'+
+ '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱','Home OS':'▣',Other:'◇'}[platform])+'</span><div><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small></div>'+
  '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">⚙</button></div>'+
  '<dialog class="device-dialog"><div class="row"><h2>'+esc(d.name)+'</h2><button type="button" data-device="close">Close</button></div><div class="device-config">'+
   '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
@@ -147,10 +158,10 @@ function deviceCard(d){
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
  '<label class="check"><input type="checkbox" data-tv-option="allowLocalProfileSwitch" '+(d.controls?.allowLocalProfileSwitch===true?'checked':'')+'> Allow this screen to change its own profile</label><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label><div class="local-profile-list">'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div>'+
- '<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh display</button><button data-device="remove" class="danger">Remove</button></div></dialog></div>';
+ screenScheduleCard(d)+'<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh display</button><button data-device="remove" class="danger">Remove</button></div></dialog></div>';
 }
 const selectedDisplays=new Set();
-function displayPlatform(d){const c=String(d.client||'').toLowerCase();if(/ipad|ipados/.test(c))return 'iPad';if(/tvos|apple.?tv/.test(c))return 'Apple TV';if(/browser|dashboard|web|samsung|wall-display/.test(c))return 'Browser';return 'Other'}
+function displayPlatform(d){const c=String(d.client||'').toLowerCase();if(d.supportsScreenSchedule||c==='home-os')return 'Home OS';if(/ipad|ipados/.test(c))return 'iPad';if(/tvos|apple.?tv/.test(c))return 'Apple TV';if(/browser|dashboard|web|samsung|wall-display/.test(c))return 'Browser';return 'Other'}
 function profileOptions(source){return '<option value="master" '+(source==='master'?'selected':'')+'>Default Dashboard</option>'+(source==='custom'?'<option value="custom" selected>Custom dashboard</option>':'')+dashboardProfiles.map(p=>'<option value="'+esc(p.id)+'" '+(source===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')}
 function filteredDisplays(){const q=$('displaySearch').value.trim().toLowerCase(),status=$('displayStatus').value,platform=$('displayPlatform').value,sort=$('displaySort').value;return devices.filter(d=>(!q||[d.name,d.profileName,displayPlatform(d)].join(' ').toLowerCase().includes(q))&&(!status||d.online===(status==='online'))&&(!platform||displayPlatform(d)===platform)).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='recent'?(b.lastSeen||0)-(a.lastSeen||0):Number(b.online)-Number(a.online)||a.name.localeCompare(b.name))}
 function renderDevices(){
@@ -185,6 +196,12 @@ $('devices').onclick=async e=>{
  if(action==='manage'){card.querySelector('dialog').showModal();return}
  if(action==='close'){card.querySelector('dialog').close();return}
  try{
+  if(action==='save-screen-schedule'){
+   const schedule={enabled:card.querySelector('[data-screen-schedule-enabled]').checked,wake:card.querySelector('[data-screen-wake]').value,sleep:card.querySelector('[data-screen-sleep]').value,zone:card.querySelector('[data-screen-zone]').value};
+   if(!schedule.wake||!schedule.sleep||schedule.wake===schedule.sleep)return message('Choose different wake and sleep times.');
+   await api('/display/devices/'+encodeURIComponent(id)+'/screen-schedule',{method:'PUT',body:{revision:old.screenSchedule?.revision||0,schedule}});
+   message('Saved screen schedule for '+old.name);await loadDevices();return;
+  }
   if(action==='apply-profile'){
    const source=card.querySelector('[data-device-profile]')?.value||'master';
    if(source==='custom')return message('Select a named profile or Default Dashboard.');

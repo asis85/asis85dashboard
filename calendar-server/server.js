@@ -115,7 +115,7 @@ app.use((req,res,next)=>{
  const user=sessionUser(req);
  // Explicit device credentials take precedence on display-only endpoints,
  // even if a browser also happens to have a different user's session cookie.
- const displayRoute=req.path==='/display/heartbeat'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
+ const displayRoute=req.path==='/display/heartbeat'||req.path==='/display/screen-schedule'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
   (req.method==='GET'&&req.path.startsWith('/dashboard-sync/'));
  const hasDisplayCredentials=!!(req.get('X-Digitaloxide-Device-Token')||req.get('X-Digitaloxide-Display-Key'));
  const display=displayRoute&&hasDisplayCredentials;
@@ -1709,6 +1709,41 @@ function deviceFromRequest(req){
 dashboardRole=function(req){
  return logged(req)?'admin':deviceFromRequest(req)?'display':displayAccess(req)?'display':'none';
 };
+const defaultScreenSchedule=Object.freeze({enabled:false,wake:'06:00',sleep:'21:00',zone:'inherit'});
+function validateScreenSchedule(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!=='enabled,sleep,wake,zone')throw Error('Invalid screen schedule');
+ if(typeof value.enabled!=='boolean'||typeof value.wake!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value.wake)||typeof value.sleep!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value.sleep)||value.wake===value.sleep||!validTimeZone(value.zone,true))throw Error('Choose different wake/sleep times and a valid time zone');
+ return {enabled:value.enabled,wake:value.wake,sleep:value.sleep,zone:value.zone};
+}
+function screenScheduleFor(device){
+ const stored=device.screenSchedule;
+ let schedule=defaultScreenSchedule;
+ try{if(stored?.schedule)schedule=validateScreenSchedule(stored.schedule)}catch{}
+ const settings=device.dashboardSettings?.config||profileForDevice(device)?.settings||dashboardDocument().settings;
+ return {deviceId:device.id,revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,schedule,
+  effectiveZone:effectiveTimeZone(settings),serverTime:Date.now()};
+}
+function saveScreenSchedule(device,req,res){
+ if(device.supportsScreenSchedule!==true)return res.status(409).json({error:'This display has not connected with a compatible Home OS build'});
+ const current=screenScheduleFor(device);
+ if(req.body?.revision!==current.revision)return res.status(409).json({error:'Screen schedule changed elsewhere. Reload and try again.'});
+ let schedule;
+ try{schedule=validateScreenSchedule(req.body.schedule)}catch(error){return res.status(400).json({error:error.message})}
+ if(JSON.stringify(schedule)!==JSON.stringify(current.schedule)){
+  device.screenSchedule={revision:current.revision+1,schedule};persist();
+ }
+ res.json({screenSchedule:screenScheduleFor(device)});
+}
+app.put('/display/devices/:id/screen-schedule',guard,(req,res)=>{
+ const device=state.displayDevices[String(req.params.id||'')];
+ if(!device)return res.status(404).json({error:'Display not found'});
+ return saveScreenSchedule(device,req,res);
+});
+app.put('/display/screen-schedule',(req,res)=>{
+ const device=deviceFromRequest(req);
+ if(!device)return res.status(401).json({error:'Paired display required'});
+ return saveScreenSchedule(device,req,res);
+});
 function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
  return {id:device.id,name:device.name,createdAt:device.createdAt,
@@ -1716,7 +1751,8 @@ function safeDevice(device){
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   profileId:device.profileId||null,profileName:profileForDevice(device)?.name||'',
-  customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null};
+  customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null,
+  supportsScreenSchedule:device.supportsScreenSchedule===true,screenSchedule:device.supportsScreenSchedule===true?screenScheduleFor(device):null};
 }
 // Local profile selection is explicitly enabled by the account owner, and scoped to the authenticating display.
 function selectableProfiles(device){
@@ -1851,12 +1887,13 @@ app.post('/display/heartbeat',(req,res)=>{
  const b=req.body||{},width=Number(b.width),height=Number(b.height);
  const client=String(b.client||device.client||'dashboard').slice(0,30);
  if(device.client!==client){device.client=client;persist()}
+ if(b.supportsScreenSchedule===true&&client==='home-os'&&device.supportsScreenSchedule!==true){device.supportsScreenSchedule=true;persist()}
  displayHeartbeats.set(device.id,{lastSeen:Date.now(),
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,
   dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
- res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id});
+ res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id,...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
 });
 
 // A paired display may optionally have a dedicated configuration. By default

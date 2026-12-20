@@ -684,7 +684,7 @@ function applyTVLayout(){
  document.body.classList.toggle('tv-compact',tvCompact);
 }
 async function syncTVWakeLock(){
- if(!tvKeepAwake||document.hidden){
+ if(homeOSPrefs.enabled||!tvKeepAwake||document.hidden){
   if(wakeLockSentinel){try{await wakeLockSentinel.release()}catch(e){}wakeLockSentinel=null}
   return;
  }
@@ -721,18 +721,42 @@ function applyRemoteControls(controls){
  refreshGameTakeover();
  tick();
 }
+const screenScheduleExtension='ojgghoeeeghdelepigfjcmlogkgmhole';
+let scheduleHeartbeatBusy=false;
+function scheduleBridge(message){
+ if(!homeOSPrefs.enabled||isProfilePreview||!window.chrome?.runtime?.sendMessage)return Promise.resolve(null);
+ return new Promise(resolve=>{
+  let done=false;const finish=value=>{if(!done){done=true;clearTimeout(timer);resolve(value)}};
+  const timer=setTimeout(()=>finish(null),2000);
+  try{chrome.runtime.sendMessage(screenScheduleExtension,message,result=>{
+   if(chrome.runtime.lastError||!result?.ok)finish(null);else finish(result)
+  })}catch{finish(null)}
+ });
+}
+async function syncScreenSchedule(remote){
+ if(!remote||!homeOSPrefs.enabled||!pairedDeviceToken)return;
+ const result=await scheduleBridge({op:'sync',remote});
+ if(!result?.pending||!Number.isSafeInteger(result.revision))return;
+ const response=await fetch('/api/calendar/display/screen-schedule',{method:'PUT',credentials:'same-origin',cache:'no-store',
+  headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
+  body:JSON.stringify({revision:result.revision,schedule:result.pending})});
+ if(response.ok){const data=await response.json();if(data.screenSchedule)await scheduleBridge({op:'sync',remote:data.screenSchedule})}
+}
 async function heartbeatDisplay(){
- if(isProfilePreview||!pairedDeviceToken)return;
+ if(isProfilePreview||!pairedDeviceToken||scheduleHeartbeatBusy)return;
+ scheduleHeartbeatBusy=true;
  try{
+  const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height})});
+   body:JSON.stringify({width:screen.width,height:screen.height,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule}:{})})});
   if(response.status===401){localStorage.removeItem('dx-device-token');localStorage.removeItem('dxhome');pairedDeviceToken='';location.reload();return}
   if(!response.ok)return;
   const data=await response.json();
   deviceName=data.name||deviceName;
   applyRemoteControls(data.controls);
- }catch{}
+  if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
+ }catch{}finally{scheduleHeartbeatBusy=false}
 }
 const profilePicker=$('displayProfileDialog');
 $('displayProfileButton').onclick=async()=>{
