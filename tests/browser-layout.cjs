@@ -606,6 +606,9 @@ function landscape(bounds){
   await timePage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('10:56'));
   assert.match(await timePage.locator('#date').innerText(),/December 19/);
   assert.equal(await timePage.locator('#homeOSSettings').evaluate(el=>el.hidden),true);
+  await timePage.evaluate(()=>{panel();$('dlg').showModal()});
+  assert.ok((await timePage.locator('#dlg').boundingBox()).width<1920);
+  await timePage.locator('#close').click();
   assert.deepEqual(timeErrors,[]);await timePage.close();
   console.log('Shared time: wrong device clock, Pacific civil day, continuous ticking and live profile/account zone refresh passed.');
   // The native launcher opt-in must not alter profile/account time zone or ordinary web controls.
@@ -630,9 +633,54 @@ function landscape(bounds){
   assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Chicago');
   await osPage.locator('#settings').click();
   assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
+  for(const [width,height] of [[1280,720],[1920,1080],[1024,600],[390,844]]){
+   await osPage.setViewportSize({width,height});
+   const d=await osPage.locator('#dlg').boundingBox();
+   assert.ok(d.x===0&&d.y===0&&Math.abs(d.width-width)<1&&Math.abs(d.height-height)<1,JSON.stringify(d));
+   const done=await osPage.locator('#close').boundingBox();
+   assert.ok(done.x+done.width<=width&&done.y+done.height<=height);
+   assert.equal(await osPage.locator('#panel').evaluate(el=>getComputedStyle(el).overflowY),'auto');
+  }
+  await osPage.setViewportSize({width:1280,height:720});
   await osPage.locator('#homeOSSettings').click();
   await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
   console.log('Home OS: top Settings opens native device settings, device-only clock format/time zone, profile inheritance cache and ordinary web behavior passed.');
+  // Home OS pairing is mandatory even if the first request fails. Normal browsers
+  // still offer Cancel, and approved pairing keeps the same persistent token flow.
+  for(const required of [true,false]){
+   const pairPage=await browser.newPage({viewport:{width:1280,height:720}});
+   const pairErrors=await fixtures(pairPage,'display');
+   let starts=0,approved=false;
+   await pairPage.route('**/api/calendar/display/pair/start',async route=>{
+    starts++;
+    if(required&&starts===1)return route.fulfill({status:503,json:{error:'Temporary outage'}});
+    return route.fulfill({json:{pairId:'pair-'+starts,pairSecret:'test-secret',code:'123456',expiresAt:Date.now()+60000}});
+   });
+   await pairPage.route('**/api/calendar/display/pair/status/*',async route=>route.fulfill({json:approved?{status:'approved',deviceToken:'paired-test-token'}:{status:'pending'}}));
+   await pairPage.goto(base+'/?pair=1'+(required?'&dxos=1':''));
+   await pairPage.locator('#tvPairOverlay').waitFor();
+   assert.equal(await pairPage.locator('#tvPairCancel').isVisible(),!required);
+   if(required){
+    await pairPage.waitForFunction(()=>document.getElementById('tvPairMessage').textContent.includes('retry'));
+    await pairPage.locator('#tvPairNew').click();
+    await pairPage.waitForFunction(()=>document.getElementById('tvPairCode').textContent==='123 456');
+    await pairPage.evaluate(()=>document.getElementById('tvPairCancel').click());
+    assert.equal(await pairPage.locator('#tvPairOverlay').isVisible(),true);
+    await pairPage.evaluate(()=>{pairData.expiresAt=0;return checkTvPairing()});
+    assert.match(await pairPage.locator('#tvPairMessage').innerText(),/Code expired/);
+    await pairPage.locator('#tvPairNew').click();
+    await pairPage.waitForFunction(()=>document.getElementById('tvPairCode').textContent==='123 456');
+    approved=true;
+    await pairPage.evaluate(()=>checkTvPairing());
+    assert.equal(await pairPage.locator('#tvPairOverlay').isVisible(),false);
+    assert.equal(await pairPage.evaluate(()=>localStorage.getItem('dx-device-token')),'paired-test-token');
+   }else{
+    await pairPage.locator('#tvPairCancel').click();
+    assert.equal(await pairPage.locator('#tvPairOverlay').isVisible(),false);
+   }
+   assert.deepEqual(pairErrors,[]);await pairPage.close();
+  }
+  console.log('Pairing: mandatory Home OS pairing, failed/expired code retry, approval and ordinary browser cancellation passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

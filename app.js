@@ -770,7 +770,18 @@ $('displayProfileButton').onclick=async()=>{
 };
 $('displayProfileClose').onclick=()=>profilePicker.close();
 $('displayProfileApply').onclick=async()=>{const button=$('displayProfileApply');button.disabled=true;try{await syncRequest('profile-selection',{method:'POST',body:{profileId:$('displayProfileChoices').value}});profilePicker.close();await refreshSharedSync();await heartbeatDisplay()}catch(e){$('displayProfileStatus').textContent=e.message;button.disabled=false}};
+function requiresTvPairing(){return homeOSPrefs.enabled&&!pairedDeviceToken}
 async function beginTvPairing(){
+ const required=requiresTvPairing(),newCode=$('tvPairNew');
+ if(newCode.disabled)return;
+ newCode.disabled=true;
+ if(required){
+  $('tvPairCancel').hidden=true;
+  $('tvPairOverlay').hidden=false;
+  $('tvPairCode').textContent='—';
+  $('tvPairMessage').textContent='Requesting a pairing code…';
+  clearInterval(pairPolling);pairPolling=0;pairData=null;
+ }
  try{
   const response=await fetch('/api/calendar/display/pair/start',{method:'POST',credentials:'same-origin',
    headers:{'Content-Type':'application/json'},body:'{}'});
@@ -778,22 +789,26 @@ async function beginTvPairing(){
   if(!response.ok)throw Error(data.error||'Unable to start pairing');
   pairData=data;showTvPairing();clearInterval(pairPolling);
   pairPolling=setInterval(checkTvPairing,3500);
- }catch(e){alert('Could not start TV pairing: '+e.message)}
+ }catch(e){
+  if(required){$('tvPairMessage').textContent='Could not start pairing. Check your connection and select New code to retry.'}
+  else alert('Could not start TV pairing: '+e.message);
+ }finally{newCode.disabled=false}
 }
 function showTvPairing(){
  const overlay=$('tvPairOverlay');if(!overlay||!pairData)return;
  overlay.hidden=false;
+ $('tvPairCancel').hidden=requiresTvPairing();
  $('tvPairCode').textContent=pairData.code.slice(0,3)+' '+pairData.code.slice(3);
  $('tvPairMessage').textContent='Open dashboard.digitaloxide.online/admin on your phone or computer, sign in, and approve this code.';
 }
 async function checkTvPairing(){
- if(!pairData)return;
- if(Date.now()>=pairData.expiresAt){clearInterval(pairPolling);pairPolling=0;$('tvPairMessage').textContent='Code expired. Select New code to try again.';return}
+ const activePair=pairData;if(!activePair)return;
+ if(Date.now()>=activePair.expiresAt){clearInterval(pairPolling);pairPolling=0;$('tvPairMessage').textContent='Code expired. Select New code to try again.';return}
  try{
-  const response=await fetch('/api/calendar/display/pair/status/'+encodeURIComponent(pairData.pairId),{
-   cache:'no-store',headers:{'X-Digitaloxide-Pair-Secret':pairData.pairSecret}});
+  const response=await fetch('/api/calendar/display/pair/status/'+encodeURIComponent(activePair.pairId),{
+   cache:'no-store',headers:{'X-Digitaloxide-Pair-Secret':activePair.pairSecret}});
   const result=await response.json();
-  if(result.status!=='approved'||!result.deviceToken)return;
+  if(pairData!==activePair||result.status!=='approved'||!result.deviceToken)return;
   pairedDeviceToken=result.deviceToken;localStorage.setItem('dx-device-token',pairedDeviceToken);
   // A per-device credential replaces the old shared display key, so removing
   // this TV in Admin actually revokes its access.
@@ -2510,6 +2525,7 @@ async function refreshCalendars(force=false){
 }
 
 window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDeviceToken&&!syncKey)location.reload()});
+$('dlg').classList.toggle('home-os-settings',homeOSPrefs.enabled);
 const homeOSSettingsButton=$('homeOSSettings');
 if(homeOSSettingsButton){
  homeOSSettingsButton.hidden=!homeOSPrefs.enabled;
@@ -2528,7 +2544,7 @@ if(homeOSSettingsButton){
 }
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
-$('tvPairCancel').onclick=()=>{$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
+$('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
 if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,30*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
