@@ -67,5 +67,14 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   assert.deepEqual((await req('/display/devices',{cookie:admin})).data.devices,[]);
   await server.close();({req}=await launch());
   assert.equal((await req('/dashboard-sync/settings',{headers:chosen.headers})).data.settings.name,'Guest wall');
+  const bootHeartbeat=await req('/display/heartbeat',{method:'POST',headers:chosen.headers,body:{client:'home-os',width:1920,height:1080}});
+  assert.equal(bootHeartbeat.data.deviceId,chosen.device.id);
+  const devices=(await req('/display/devices',{cookie:user})).data.devices;
+  assert.equal(devices.length,3);
+  assert.equal(devices.find(d=>d.id===chosen.device.id).profileId,profile.id);
+  await req('/display/devices/'+chosen.device.id,{method:'DELETE',cookie:user});
+  const revoked=await req('/display/heartbeat',{method:'POST',headers:chosen.headers,body:{client:'home-os'},status:401});
+  assert.equal(revoked.data.code,'DISPLAY_REVOKED');
+  assert.equal((await req('/display/heartbeat',{method:'POST',headers:legacy.headers,body:{client:'tvos'}})).data.deviceId,legacy.device.id);
  }finally{if(server)await server.close();await rm(dir,{recursive:true,force:true})}
 });
