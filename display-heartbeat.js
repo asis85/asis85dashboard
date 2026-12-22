@@ -7,7 +7,24 @@
  // Home OS only: restore the original credential before app.js chooses its
  // cached dashboard and decides whether to generate a new pairing code.
  var homeOS=/(?:^|[?&])dxos=1(?:&|$)/.test(window.location.search);
+ var strictNative=homeOS&&/(?:^|[?&])dxos_pairing=2(?:&|$)/.test(window.location.search), restored=!strictNative;
+ if(strictNative)window.digitaloxideNativePairingRequired=true;
  var extension='ojgghoeeeghdelepigfjcmlogkgmhole', backedUp='', nativeQueue=homeOS&&typeof Promise!=='undefined'?Promise.resolve():null;
+ function relay(message){
+  return new Promise(function(resolve){
+   if(!strictNative||!window.postMessage||!window.crypto||!window.crypto.randomUUID){resolve(null);return;}
+   var origin=window.location.origin,id=window.crypto.randomUUID();
+   var timer=setTimeout(function(){finish(null);},2500);
+   function finish(result){clearTimeout(timer);window.removeEventListener('message',receive);resolve(result);}
+   function receive(event){
+    var data=event.data;
+    if(event.source===window&&event.origin===origin&&data&&data.type==='dxos-pairing-reply'&&data.id===id)
+     finish(data.result&&data.result.ok===true?data.result:null);
+   }
+   window.addEventListener('message',receive);
+   window.postMessage({type:'dxos-pairing-request',id:id,message:message},origin);
+  });
+ }
  function native(message){
   return new Promise(function(resolve){
    if(!homeOS||!window.chrome||!window.chrome.runtime||!window.chrome.runtime.sendMessage){resolve(null);return;}
@@ -16,9 +33,9 @@
    try{window.chrome.runtime.sendMessage(extension,message,function(result){
     finish(window.chrome.runtime.lastError||!result||result.ok!==true?null:result);
    });}catch(e){finish(null);}
-  });
+  }).then(function(result){return result||relay(message);});
  }
- function queued(message){var next=nativeQueue.then(function(){return native(message);});nativeQueue=next;return next;}
+ function queued(message){var next=nativeQueue.then(function(){return native(message);}).catch(function(){return null;});nativeQueue=next;return next;}
  // A successful HTTP heartbeat only proves server access, not persistence.
  // Distinguish a missing native response from a confirmed empty credential.
  function readNative(attempts){
@@ -33,17 +50,25 @@
   if(notice)notice.hidden=verified;
  }
  if(nativeQueue)window.digitaloxidePairing={
+  // On v1.5.6+ the OS file is authoritative even when Chromium has
+  // stale localStorage. An unavailable bridge is not an unpaired device.
   restore:function(){
-   if(token())return Promise.resolve();
+   if(!strictNative&&token())return Promise.resolve(true);
    return readNative(3).then(function(result){
-    if(result&&/^[a-f0-9]{64}$/.test(result.token||'')&&!token()){
+    if(!result)return !strictNative;
+    if(/^[a-f0-9]{64}$/.test(result.token||'')&&(strictNative||!token())){
      window.localStorage.setItem('dx-device-token',result.token);
      window.localStorage.removeItem('dx-display-key');
      window.localStorage.setItem('dx-native-pairing','1');
      backedUp=result.token;
      backupNotice(true);
     }
-   }).catch(function(){});
+    // A confirmed empty OS store may migrate a legacy browser token. If
+    // the browser remembers a previously backed-up token, never silently
+    // erase it; the validated heartbeat will restore the missing disk copy.
+    restored=true;
+    return true;
+   }).catch(function(){return !strictNative;});
   },
   save:function(key){
    if(!/^[a-f0-9]{64}$/.test(key))return Promise.resolve(false);
@@ -64,7 +89,7 @@
    return queued({op:'pairing-clear',token:key}).then(function(result){
     // Old OS images have no native backup; do not change ordinary browser
     // disconnect behavior. If we know a backup exists, require its removal.
-    if(!result&&window.localStorage.getItem('dx-native-pairing'))return false;
+    if(!result&&(strictNative||window.localStorage.getItem('dx-native-pairing')))return false;
     backedUp='';window.localStorage.removeItem('dx-native-pairing');backupNotice(true);return true;
    }).catch(function(){return false;});
   }
@@ -85,7 +110,7 @@
   if(reason&&reason.message)capture(reason.message);
  });
  function heartbeat(){
-  if(busy)return;
+  if(busy||!restored)return;
   var key=token();
   if(!/^[a-f0-9]{64}$/i.test(key))return;
   busy=true;
