@@ -19,23 +19,45 @@
   });
  }
  function queued(message){var next=nativeQueue.then(function(){return native(message);});nativeQueue=next;return next;}
+ // A successful HTTP heartbeat only proves server access, not persistence.
+ // Distinguish a missing native response from a confirmed empty credential.
+ function readNative(attempts){
+  return queued({op:'pairing-read'}).then(function(result){
+   if(result&&(result.token===null||/^[a-f0-9]{64}$/.test(result.token||'')))return result;
+   if(attempts<=1)return null;
+   return new Promise(function(resolve){setTimeout(resolve,300);}).then(function(){return readNative(attempts-1);});
+  });
+ }
+ function backupNotice(verified){
+  var notice=document.getElementById&&document.getElementById('pairingBackupNotice');
+  if(notice)notice.hidden=verified;
+ }
  if(nativeQueue)window.digitaloxidePairing={
   restore:function(){
    if(token())return Promise.resolve();
-   return queued({op:'pairing-read'}).then(function(result){
+   return readNative(3).then(function(result){
     if(result&&/^[a-f0-9]{64}$/.test(result.token||'')&&!token()){
      window.localStorage.setItem('dx-device-token',result.token);
      window.localStorage.removeItem('dx-display-key');
      window.localStorage.setItem('dx-native-pairing','1');
      backedUp=result.token;
+     backupNotice(true);
     }
    }).catch(function(){});
   },
   save:function(key){
-   if(!/^[a-f0-9]{64}$/.test(key)||key===backedUp)return Promise.resolve();
-   return queued({op:'pairing-save',token:key}).then(function(result){
-    if(result){backedUp=key;window.localStorage.setItem('dx-native-pairing','1');}
-   }).catch(function(){});
+   if(!/^[a-f0-9]{64}$/.test(key))return Promise.resolve(false);
+   if(key===backedUp)return Promise.resolve(true);
+   // The acknowledgement alone is not enough. Read the credential back
+   // from a separate native-host invocation before marking it durable.
+   return queued({op:'pairing-save',token:key}).then(function(){
+    return readNative(2);
+   }).then(function(result){
+    var verified=!!result&&result.token===key;
+    if(verified){backedUp=key;window.localStorage.setItem('dx-native-pairing','1');}
+    if(token()===key)backupNotice(verified);
+    return verified;
+   }).catch(function(){if(token()===key)backupNotice(false);return false;});
   },
   clear:function(key){
    if(!key)return Promise.resolve(true);
@@ -43,7 +65,7 @@
     // Old OS images have no native backup; do not change ordinary browser
     // disconnect behavior. If we know a backup exists, require its removal.
     if(!result&&window.localStorage.getItem('dx-native-pairing'))return false;
-    backedUp='';window.localStorage.removeItem('dx-native-pairing');return true;
+    backedUp='';window.localStorage.removeItem('dx-native-pairing');backupNotice(true);return true;
    }).catch(function(){return false;});
   }
  };

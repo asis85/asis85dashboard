@@ -8,24 +8,24 @@ const app=readFileSync(new URL('../../app.js',import.meta.url),'utf8');
 const index=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
 const A='a'.repeat(64),B='b'.repeat(64);
 
-function browser({search='?pair=1&dxos=1',disk={token:null},initial={},available=true}={}){
- const storage=new Map(Object.entries(initial)),messages=[];
+function browser({search='?pair=1&dxos=1',disk={token:null},initial={},available=true,dropReads=0,dropWrites=false}={}){
+ const storage=new Map(Object.entries(initial)),messages=[],notice={hidden:true};
  const window={location:{search},localStorage:{
   getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)
  },addEventListener(){},setInterval(){}};
  if(available)window.chrome={runtime:{sendMessage(id,message,reply){
   messages.push(message);
   let result={ok:true};
-  if(message.op==='pairing-read')result.token=disk.token;
-  if(message.op==='pairing-save')disk.token=message.token;
+  if(message.op==='pairing-read'){if(dropReads-->0){reply({ok:false});return;}result.token=disk.token;}
+  if(message.op==='pairing-save'&&!dropWrites)disk.token=message.token;
   if(message.op==='pairing-clear'){
    if(disk.token&&disk.token!==message.token)result={ok:false};else disk.token=null;
   }
   reply(result);
  }}};
  class XHR{open(){}setRequestHeader(){}send(){}}
- vm.runInNewContext(script,{window,document:{addEventListener(){}},XMLHttpRequest:XHR,screen:{width:1920,height:1080},setTimeout,clearTimeout});
- return {window,storage,messages,disk,bridge:window.digitaloxidePairing};
+ vm.runInNewContext(script,{window,document:{addEventListener(){},getElementById:()=>notice},XMLHttpRequest:XHR,screen:{width:1920,height:1080},setTimeout,clearTimeout});
+ return {window,storage,messages,disk,notice,bridge:window.digitaloxidePairing};
 }
 
 test('Home OS restores the same approved token before dashboard boot after browser data loss',async()=>{
@@ -48,7 +48,7 @@ test('validated existing browser token is backed up; disconnect clears both stor
  assert.equal(first.messages.length,0);
  await first.bridge.save(A);
  await first.bridge.save(A);
- assert.equal(first.messages.length,1);
+ assert.deepEqual(first.messages.map(m=>m.op),['pairing-save','pairing-read']);
  assert.equal(await first.bridge.clear(A),true);
  assert.equal(first.disk.token,null);
  const reboot=browser({disk:first.disk});
@@ -86,4 +86,25 @@ test('Home OS heartbeat keeps token on generic 401, 503 or network errors; confi
   assert.equal(disconnected,expected);assert.equal(saved,status===200?1:0);
   assert.equal(context.scheduleHeartbeatBusy,false);
  }
+});
+
+test('temporarily unavailable native host is retried before startup can start pairing',async()=>{
+ const reboot=browser({disk:{token:A},dropReads:2});
+ await reboot.bridge.restore();
+ assert.equal(reboot.storage.get('dx-device-token'),A);
+ assert.equal(reboot.messages.length,3);
+});
+
+test('native write acknowledgement without durable readback does not claim persistence',async()=>{
+ const b=browser({initial:{'dx-device-token':A},dropWrites:true});
+ assert.equal(await b.bridge.save(A),false);
+ assert.equal(b.notice.hidden,false);
+ assert.equal(b.storage.has('dx-native-pairing'),false);
+ assert.equal(b.storage.get('dx-device-token'),A);
+ assert.equal(b.disk.token,null);
+ // On the next heartbeat a working host can recover without a new pairing.
+ b.disk.token=A;
+ assert.equal(await b.bridge.save(A),true);
+ assert.equal(b.notice.hidden,true);
+ assert.equal(b.storage.get('dx-native-pairing'),'1');
 });
