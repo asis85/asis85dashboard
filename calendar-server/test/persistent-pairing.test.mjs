@@ -1,0 +1,89 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+const script=readFileSync(new URL('../../display-heartbeat.js',import.meta.url),'utf8');
+const app=readFileSync(new URL('../../app.js',import.meta.url),'utf8');
+const index=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+const A='a'.repeat(64),B='b'.repeat(64);
+
+function browser({search='?pair=1&dxos=1',disk={token:null},initial={},available=true}={}){
+ const storage=new Map(Object.entries(initial)),messages=[];
+ const window={location:{search},localStorage:{
+  getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)
+ },addEventListener(){},setInterval(){}};
+ if(available)window.chrome={runtime:{sendMessage(id,message,reply){
+  messages.push(message);
+  let result={ok:true};
+  if(message.op==='pairing-read')result.token=disk.token;
+  if(message.op==='pairing-save')disk.token=message.token;
+  if(message.op==='pairing-clear'){
+   if(disk.token&&disk.token!==message.token)result={ok:false};else disk.token=null;
+  }
+  reply(result);
+ }}};
+ class XHR{open(){}setRequestHeader(){}send(){}}
+ vm.runInNewContext(script,{window,document:{addEventListener(){}},XMLHttpRequest:XHR,screen:{width:1920,height:1080},setTimeout,clearTimeout});
+ return {window,storage,messages,disk,bridge:window.digitaloxidePairing};
+}
+
+test('Home OS restores the same approved token before dashboard boot after browser data loss',async()=>{
+ const first=browser();
+ first.storage.set('dx-device-token',A);
+ await first.bridge.save(A);
+ assert.equal(first.disk.token,A);
+ const reboot=browser({disk:first.disk,initial:{'dx-display-key':B}});
+ await reboot.bridge.restore();
+ assert.equal(reboot.storage.get('dx-device-token'),A);
+ assert.equal(reboot.storage.has('dx-display-key'),false);
+ assert.deepEqual(reboot.messages.map(m=>m.op),['pairing-read']);
+ assert.match(index,/digitaloxidePairing\.restore\(\)\.then\(function\(\)\{loadApp\('\/app\.js'\)/);
+ assert.match(app,/has\('pair'\)\)\&\&!pairedDeviceToken/);
+});
+
+test('validated existing browser token is backed up; disconnect clears both stores',async()=>{
+ const first=browser({initial:{'dx-device-token':A}});
+ await first.bridge.restore();
+ assert.equal(first.messages.length,0);
+ await first.bridge.save(A);
+ await first.bridge.save(A);
+ assert.equal(first.messages.length,1);
+ assert.equal(await first.bridge.clear(A),true);
+ assert.equal(first.disk.token,null);
+ const reboot=browser({disk:first.disk});
+ await reboot.bridge.restore();
+ assert.equal(reboot.storage.has('dx-device-token'),false);
+});
+
+test('failed clear of a known native backup does not allow disconnect',async()=>{
+ const b=browser({available:false,initial:{'dx-device-token':A,'dx-native-pairing':'1'}});
+ assert.equal(await b.bridge.clear(A),false);
+ assert.equal(b.storage.get('dx-device-token'),A);
+});
+
+test('older Home OS, normal browsers and previews preserve compatibility',async()=>{
+ const old=browser({available:false});
+ await old.bridge.restore();await old.bridge.save(A);
+ assert.equal(await old.bridge.clear(A),true);
+ for(const search of ['', '?pair=1','?dxos=1&previewProfile=abc']){
+  const b=browser({search,disk:{token:A}});
+  assert.equal(b.bridge,undefined);assert.equal(b.messages.length,0);
+ }
+});
+
+test('Home OS heartbeat keeps token on generic 401, 503 or network errors; confirmed revocation disconnects',async()=>{
+ const code=app.slice(app.indexOf('async function heartbeatDisplay(){'),app.indexOf('const profilePicker='));
+ for(const [status,body,throws,expected] of [[401,{},false,0],[503,{},false,0],[0,{},true,0],[401,{code:'DISPLAY_REVOKED'},false,1],[200,{deviceId:'id'},false,0]]){
+  let disconnected=0,saved=0;
+  const context={isProfilePreview:false,pairedDeviceToken:A,scheduleHeartbeatBusy:false,disconnectingDisplay:false,
+   homeOSPrefs:{enabled:true},scheduleBridge:async()=>null,screen:{width:1920,height:1080},
+   fetch:async()=>{if(throws)throw Error('offline');return {status,ok:status===200,json:async()=>body}},
+   disconnectDisplay:async()=>{disconnected++},window:{digitaloxidePairing:{save:async key=>{assert.equal(key,A);saved++}}},
+   deviceName:'Wall',applyRemoteControls(){},syncScreenSchedule:async()=>{}};
+  vm.createContext(context);vm.runInContext(code,context);
+  await vm.runInContext('heartbeatDisplay()',context);
+  assert.equal(disconnected,expected);assert.equal(saved,status===200?1:0);
+  assert.equal(context.scheduleHeartbeatBusy,false);
+ }
+});

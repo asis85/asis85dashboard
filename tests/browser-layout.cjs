@@ -714,5 +714,31 @@ function landscape(bounds){
    assert.deepEqual(pairErrors,[]);await pairPage.close();
   }
   console.log('Pairing: mandatory Home OS pairing, failed/expired code retry, approval and ordinary browser cancellation passed.');
+  // Simulate a fresh Chromium profile after reboot with only the durable native
+  // token surviving. The first dashboard sync must use the exact original
+  // credential, not generate another pairing request.
+  const recoveredPage=await browser.newPage({viewport:{width:1280,height:720}});
+  const recoveredErrors=await fixtures(recoveredPage,'display');
+  const originalToken='a'.repeat(64);
+  let newPairRequests=0;
+  await recoveredPage.route('**/api/calendar/display/pair/start',route=>{
+   newPairRequests++;return route.fulfill({status:503,json:{}});
+  });
+  await recoveredPage.addInitScript(token=>{
+   Object.defineProperty(window.chrome||(window.chrome={}), 'runtime', {configurable:true,value:{sendMessage:(id,message,reply)=>{
+    reply(message.op==='pairing-read'?{ok:true,token}:{ok:true});
+   }}});
+  },originalToken);
+  const firstSync=recoveredPage.waitForRequest(req=>req.url().endsWith('/dashboard-sync/status'));
+  await recoveredPage.goto(base+'/?pair=1&dxos=1');
+  assert.equal((await firstSync).headers()['x-digitaloxide-device-token'],originalToken);
+  await recoveredPage.waitForFunction(()=>document.getElementById('grid').children.length>0);
+  assert.equal(await recoveredPage.evaluate(()=>localStorage.getItem('dx-device-token')),originalToken);
+  assert.equal(await recoveredPage.locator('#tvPairOverlay').isVisible(),false);
+  assert.equal(newPairRequests,0);
+  assert.deepEqual(recoveredErrors,[]);
+  await recoveredPage.close();
+  console.log('Pairing: original display credential restored into a fresh Chromium context before dashboard sync.');
+
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

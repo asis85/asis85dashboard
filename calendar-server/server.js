@@ -1885,8 +1885,9 @@ app.delete('/display/devices/:id',guard,(req,res)=>{
  delete state.displayDevices[id];displayHeartbeats.delete(id);persist();res.json({ok:true});
 });
 app.post('/display/heartbeat',(req,res)=>{
+ if(!ready())return res.status(503).json({error:'Display service not configured'});
  const device=deviceFromRequest(req);
- if(!device)return res.status(401).json({error:'Display authorization expired'});
+ if(!device)return res.status(401).json({error:'Display authorization expired',code:'DISPLAY_REVOKED'});
  const b=req.body||{},width=Number(b.width),height=Number(b.height);
  const client=String(b.client||device.client||'dashboard').slice(0,30);
  if(device.client!==client){device.client=client;persist()}

@@ -731,7 +731,7 @@ function applyRemoteControls(controls){
  tick();
 }
 const screenScheduleExtension='ojgghoeeeghdelepigfjcmlogkgmhole';
-let scheduleHeartbeatBusy=false;
+let scheduleHeartbeatBusy=false,disconnectingDisplay=false;
 function scheduleBridge(message){
  if(!homeOSPrefs.enabled||isProfilePreview||!window.chrome?.runtime?.sendMessage)return Promise.resolve(null);
  return new Promise(resolve=>{
@@ -752,16 +752,26 @@ async function syncScreenSchedule(remote){
  if(response.ok){const data=await response.json();if(data.screenSchedule)await scheduleBridge({op:'sync',remote:data.screenSchedule})}
 }
 async function heartbeatDisplay(){
- if(isProfilePreview||!pairedDeviceToken||scheduleHeartbeatBusy)return;
+ if(isProfilePreview||!pairedDeviceToken||scheduleHeartbeatBusy||disconnectingDisplay)return;
  scheduleHeartbeatBusy=true;
+ const token=pairedDeviceToken;
  try{
   const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
    body:JSON.stringify({width:screen.width,height:screen.height,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule}:{})})});
-  if(response.status===401){localStorage.removeItem('dx-device-token');localStorage.removeItem('dxhome');pairedDeviceToken='';location.reload();return}
+  if(disconnectingDisplay||token!==pairedDeviceToken)return;
+  if(response.status===401){
+   // A proxy/auth outage can also return 401. Home OS discards credentials
+   // only when the configured dashboard explicitly rejects the display.
+   if(homeOSPrefs.enabled&&(await response.json().catch(()=>({}))).code!=='DISPLAY_REVOKED')return;
+   await disconnectDisplay();return;
+  }
   if(!response.ok)return;
   const data=await response.json();
+  if(disconnectingDisplay||token!==pairedDeviceToken)return;
+  if(homeOSPrefs.enabled&&data.deviceId&&window.digitaloxidePairing)await window.digitaloxidePairing.save(token);
+  if(disconnectingDisplay||token!==pairedDeviceToken)return;
   deviceName=data.name||deviceName;
   applyRemoteControls(data.controls);
   if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
@@ -779,6 +789,17 @@ $('displayProfileButton').onclick=async()=>{
 };
 $('displayProfileClose').onclick=()=>profilePicker.close();
 $('displayProfileApply').onclick=async()=>{const button=$('displayProfileApply');button.disabled=true;try{await syncRequest('profile-selection',{method:'POST',body:{profileId:$('displayProfileChoices').value}});profilePicker.close();await refreshSharedSync();await heartbeatDisplay()}catch(e){$('displayProfileStatus').textContent=e.message;button.disabled=false}};
+async function disconnectDisplay(){
+ if(disconnectingDisplay)return;
+ disconnectingDisplay=true;
+ try{
+  if(homeOSPrefs.enabled&&window.digitaloxidePairing&&!(await window.digitaloxidePairing.clear(pairedDeviceToken))){
+   syncError='Could not clear the device pairing backup. Retry disconnecting.';updateSharedSyncBadge();return;
+  }
+  localStorage.removeItem('dx-device-token');pairedDeviceToken='';
+  localStorage.removeItem('dx-display-key');localStorage.removeItem('dxhome');syncKey='';location.reload();
+ }finally{disconnectingDisplay=false}
+}
 function requiresTvPairing(){return homeOSPrefs.enabled&&!pairedDeviceToken}
 async function beginTvPairing(){
  const required=requiresTvPairing(),newCode=$('tvPairNew');
@@ -811,20 +832,22 @@ function showTvPairing(){
  $('tvPairMessage').textContent='Open dashboard.digitaloxide.online/admin on your phone or computer, sign in, and approve this code.';
 }
 async function checkTvPairing(){
- const activePair=pairData;if(!activePair)return;
+ const activePair=pairData;if(!activePair||activePair.claiming)return;
  if(Date.now()>=activePair.expiresAt){clearInterval(pairPolling);pairPolling=0;$('tvPairMessage').textContent='Code expired. Select New code to try again.';return}
+ activePair.claiming=true;
  try{
   const response=await fetch('/api/calendar/display/pair/status/'+encodeURIComponent(activePair.pairId),{
    cache:'no-store',headers:{'X-Digitaloxide-Pair-Secret':activePair.pairSecret}});
   const result=await response.json();
   if(pairData!==activePair||result.status!=='approved'||!result.deviceToken)return;
-  pairedDeviceToken=result.deviceToken;localStorage.setItem('dx-device-token',pairedDeviceToken);
+  localStorage.setItem('dx-device-token',result.deviceToken);pairedDeviceToken=result.deviceToken;
+  if(homeOSPrefs.enabled&&window.digitaloxidePairing)await window.digitaloxidePairing.save(pairedDeviceToken);
   // A per-device credential replaces the old shared display key, so removing
   // this TV in Admin actually revokes its access.
   syncKey='';localStorage.removeItem('dx-display-key');
   pairData=null;clearInterval(pairPolling);pairPolling=0;$('tvPairOverlay').hidden=true;
   syncVersion=0;syncConfigTag='';syncUpdatedAt=0;await refreshSharedSync();await heartbeatDisplay();
- }catch{}
+ }catch{}finally{activePair.claiming=false}
 }
 function updateSharedSyncBadge(){
  const el=$('syncStatus');if(!el)return;
@@ -2434,7 +2457,7 @@ if(t.id==='syncCopyKey'){try{await navigator.clipboard.writeText(syncNewDisplayK
 if(t.id==='syncRevokeKey'){await revokeDisplayKey();return}
 if(t.id==='syncJoin'){await joinDisplay();return}
 if(t.id==='beginTvPairing'){await beginTvPairing();return}
-if(t.id==='syncUnpair'){localStorage.removeItem('dx-device-token');pairedDeviceToken='';localStorage.removeItem('dx-display-key');localStorage.removeItem('dxhome');syncKey='';location.reload();return}
+if(t.id==='syncUnpair'){await disconnectDisplay();return}
 if(t.id==='photoRefresh')refreshPhotos();
 if(t.id==='refreshStocks')refreshStocks();
 if(t.id==='refreshNFL')refreshNFL();

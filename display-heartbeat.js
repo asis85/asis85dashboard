@@ -4,6 +4,50 @@
  // A profile preview is not a physical display and must not send heartbeats.
  if(/[?&]preview(?:Draft|Profile)=/.test(window.location.search))return;
  var errorText='', lastErrorAt=0, busy=false;
+ // Home OS only: restore the original credential before app.js chooses its
+ // cached dashboard and decides whether to generate a new pairing code.
+ var homeOS=/(?:^|[?&])dxos=1(?:&|$)/.test(window.location.search);
+ var extension='ojgghoeeeghdelepigfjcmlogkgmhole', backedUp='', nativeQueue=homeOS&&typeof Promise!=='undefined'?Promise.resolve():null;
+ function native(message){
+  return new Promise(function(resolve){
+   if(!homeOS||!window.chrome||!window.chrome.runtime||!window.chrome.runtime.sendMessage){resolve(null);return;}
+   var finished=false,timer=setTimeout(function(){finish(null);},2500);
+   function finish(result){if(finished)return;finished=true;clearTimeout(timer);resolve(result);}
+   try{window.chrome.runtime.sendMessage(extension,message,function(result){
+    finish(window.chrome.runtime.lastError||!result||result.ok!==true?null:result);
+   });}catch(e){finish(null);}
+  });
+ }
+ function queued(message){var next=nativeQueue.then(function(){return native(message);});nativeQueue=next;return next;}
+ if(nativeQueue)window.digitaloxidePairing={
+  restore:function(){
+   if(token())return Promise.resolve();
+   return queued({op:'pairing-read'}).then(function(result){
+    if(result&&/^[a-f0-9]{64}$/.test(result.token||'')&&!token()){
+     window.localStorage.setItem('dx-device-token',result.token);
+     window.localStorage.removeItem('dx-display-key');
+     window.localStorage.setItem('dx-native-pairing','1');
+     backedUp=result.token;
+    }
+   }).catch(function(){});
+  },
+  save:function(key){
+   if(!/^[a-f0-9]{64}$/.test(key)||key===backedUp)return Promise.resolve();
+   return queued({op:'pairing-save',token:key}).then(function(result){
+    if(result){backedUp=key;window.localStorage.setItem('dx-native-pairing','1');}
+   }).catch(function(){});
+  },
+  clear:function(key){
+   if(!key)return Promise.resolve(true);
+   return queued({op:'pairing-clear',token:key}).then(function(result){
+    // Old OS images have no native backup; do not change ordinary browser
+    // disconnect behavior. If we know a backup exists, require its removal.
+    if(!result&&window.localStorage.getItem('dx-native-pairing'))return false;
+    backedUp='';window.localStorage.removeItem('dx-native-pairing');return true;
+   }).catch(function(){return false;});
+  }
+ };
+
  function token(){try{return window.localStorage.getItem('dx-device-token')||'';}catch(e){return '';}}
  function capture(message){
   if(!message)return;

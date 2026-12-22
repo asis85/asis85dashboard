@@ -905,7 +905,11 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
    else if(grid&&grid.children.length>0&&window.digitaloxideClearStartupError)window.digitaloxideClearStartupError();
   },9000);
  }
- if(!legacy){loadApp('/app.js');return}
+ if(!legacy){
+  if(window.digitaloxidePairing){window.digitaloxidePairing.restore().then(function(){loadApp('/app.js')},function(){loadApp('/app.js')});}
+  else loadApp('/app.js');
+  return;
+ }
  // Load syntax and browser API polyfills in order before the legacy app.
  var compatibility=['/compat-polyfills.js','/compat-fetch.js','/compat-abort.js'];
  function loadCompat(index){
