@@ -739,6 +739,32 @@ function landscape(bounds){
   assert.deepEqual(recoveredErrors,[]);
   await recoveredPage.close();
   console.log('Pairing: original display credential restored into a fresh Chromium context before dashboard sync.');
+  // Native protocol v2: no fresh code even while the first three reads fail,
+  // and the authoritative disk credential replaces stale browser storage.
+  const strictPage=await browser.newPage({viewport:{width:1280,height:720}});
+  const strictErrors=await fixtures(strictPage,'display');
+  let strictStarts=0;
+  await strictPage.route('**/api/calendar/display/pair/start',route=>{
+   strictStarts++;return route.fulfill({status:503,json:{}});
+  });
+  await strictPage.addInitScript(token=>{
+   localStorage.setItem('dx-device-token','b'.repeat(64));
+   let reads=0;
+   Object.defineProperty(window.chrome||(window.chrome={}), 'runtime', {configurable:true,value:{sendMessage:(id,message,reply)=>{
+    if(message.op==='pairing-read')reply(++reads<=3?{ok:false}:{ok:true,token});
+    else reply({ok:true});
+   }}});
+  },originalToken);
+  await strictPage.goto(base+'/?pair=1&dxos=1&dxos_pairing=2');
+  await strictPage.locator('#pairingRestoreNotice').waitFor({state:'visible'});
+  await strictPage.waitForFunction(()=>document.getElementById('grid').children.length>0);
+  assert.equal(await strictPage.evaluate(()=>localStorage.getItem('dx-device-token')),originalToken);
+  assert.equal(await strictPage.locator('#tvPairOverlay').isVisible(),false);
+  assert.equal(await strictPage.locator('#pairingRestoreNotice').isVisible(),false);
+  assert.equal(strictStarts,0);assert.deepEqual(strictErrors,[]);
+  await strictPage.close();
+  console.log('Home OS v1.5.6: waiting gate prevents a new pair code and replaces a stale browser token.');
+
 
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

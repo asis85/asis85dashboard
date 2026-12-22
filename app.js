@@ -833,15 +833,29 @@ function showTvPairing(){
 }
 async function checkTvPairing(){
  const activePair=pairData;if(!activePair||activePair.claiming)return;
- if(Date.now()>=activePair.expiresAt){clearInterval(pairPolling);pairPolling=0;$('tvPairMessage').textContent='Code expired. Select New code to try again.';return}
+ if(!activePair.approvedToken&&Date.now()>=activePair.expiresAt){clearInterval(pairPolling);pairPolling=0;$('tvPairMessage').textContent='Code expired. Select New code to try again.';return}
  activePair.claiming=true;
  try{
-  const response=await fetch('/api/calendar/display/pair/status/'+encodeURIComponent(activePair.pairId),{
-   cache:'no-store',headers:{'X-Digitaloxide-Pair-Secret':activePair.pairSecret}});
-  const result=await response.json();
-  if(pairData!==activePair||result.status!=='approved'||!result.deviceToken)return;
-  localStorage.setItem('dx-device-token',result.deviceToken);pairedDeviceToken=result.deviceToken;
-  if(homeOSPrefs.enabled&&window.digitaloxidePairing)await window.digitaloxidePairing.save(pairedDeviceToken);
+  if(!activePair.approvedToken){
+   const response=await fetch('/api/calendar/display/pair/status/'+encodeURIComponent(activePair.pairId),{
+    cache:'no-store',headers:{'X-Digitaloxide-Pair-Secret':activePair.pairSecret}});
+   const result=await response.json();
+   if(pairData!==activePair||result.status!=='approved'||!result.deviceToken)return;
+   activePair.approvedToken=result.deviceToken;
+  }
+  const approvedToken=activePair.approvedToken;
+  if(window.digitaloxideNativePairingRequired){
+   $('tvPairCode').textContent='—';
+   $('tvPairMessage').textContent='Approved. Saving your display connection…';
+   $('tvPairNew').disabled=true;
+   if(!(await window.digitaloxidePairing.save(approvedToken))){
+    $('tvPairMessage').textContent='Approved, but Home OS could not verify permanent storage. Retrying automatically. Do not restart yet.';
+    return;
+   }
+   $('tvPairNew').disabled=false;
+  }
+  localStorage.setItem('dx-device-token',approvedToken);pairedDeviceToken=approvedToken;
+  if(homeOSPrefs.enabled&&window.digitaloxidePairing&&!window.digitaloxideNativePairingRequired)await window.digitaloxidePairing.save(pairedDeviceToken);
   // A per-device credential replaces the old shared display key, so removing
   // this TV in Admin actually revokes its access.
   syncKey='';localStorage.removeItem('dx-display-key');

@@ -108,3 +108,52 @@ test('native write acknowledgement without durable readback does not claim persi
  assert.equal(b.notice.hidden,true);
  assert.equal(b.storage.get('dx-native-pairing'),'1');
 });
+
+const strictSearch='?pair=1&dxos=1&dxos_pairing=2';
+test('v1.5.6 native token overrides stale Chromium token and authoritatively restores identity',async()=>{
+ const b=browser({search:strictSearch,disk:{token:A},initial:{'dx-device-token':B}});
+ assert.equal(await b.bridge.restore(),true);
+ assert.equal(b.storage.get('dx-device-token'),A);
+ assert.equal(b.disk.token,A);
+ assert.equal(b.window.digitaloxideNativePairingRequired,true);
+});
+test('v1.5.6 distinguishes unavailable storage from an empty store and retains identity',async()=>{
+ const b=browser({search:strictSearch,disk:{token:A},dropReads:3});
+ assert.equal(await b.bridge.restore(),false);
+ assert.equal(b.storage.has('dx-device-token'),false);
+ assert.equal(await b.bridge.restore(),true);
+ assert.equal(b.storage.get('dx-device-token'),A);
+ const firstBoot=browser({search:strictSearch});
+ assert.equal(await firstBoot.bridge.restore(),true);
+ assert.equal(firstBoot.storage.has('dx-device-token'),false);
+ assert.equal(await browser({search:strictSearch,available:false}).bridge.clear(A),false);
+ assert.match(index,/if\(ready\)\{restoreNotice.hidden=true;loadApp\('\/app\.js'\);\}/);
+});
+test('v1.5.6 holds pairing approval until native readback succeeds, without consuming a second code',async()=>{
+ const code=app.slice(app.indexOf('async function checkTvPairing(){'),app.indexOf('function updateSharedSyncBadge(){'));
+ let fetches=0,saves=0,refreshes=0,heartbeats=0,clears=0;
+ const nodes=Object.fromEntries(['tvPairCode','tvPairMessage','tvPairNew','tvPairOverlay'].map(k=>[k,{hidden:false,disabled:false,textContent:''}]));
+ const storage=new Map();
+ const context={
+  pairData:{pairId:'id',pairSecret:'secret',expiresAt:Date.now()+1000},pairPolling:1,
+  $:id=>nodes[id],clearInterval:()=>clears++,
+  fetch:async()=>{fetches++;return {json:async()=>({status:'approved',deviceToken:A})}},
+  window:{digitaloxideNativePairingRequired:true,digitaloxidePairing:{save:async key=>{assert.equal(key,A);return ++saves>1}}},
+  localStorage:{setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+  pairedDeviceToken:'',homeOSPrefs:{enabled:true},syncKey:'',syncVersion:0,syncConfigTag:'',syncUpdatedAt:0,
+  refreshSharedSync:async()=>refreshes++,heartbeatDisplay:async()=>heartbeats++
+ };
+ vm.createContext(context);vm.runInContext(code,context);
+ await vm.runInContext('checkTvPairing()',context);
+ assert.equal(context.pairedDeviceToken,'');
+ assert.equal(nodes.tvPairOverlay.hidden,false);
+ assert.equal(nodes.tvPairNew.disabled,true);
+ assert.match(nodes.tvPairMessage.textContent,/Retrying automatically/);
+ assert.equal(storage.has('dx-device-token'),false);
+ context.pairData.expiresAt=0;
+ await vm.runInContext('checkTvPairing()',context);
+ assert.equal(fetches,1);assert.equal(saves,2);assert.equal(refreshes,1);assert.equal(heartbeats,1);assert.equal(clears,1);
+ assert.equal(storage.get('dx-device-token'),A);
+ assert.equal(nodes.tvPairOverlay.hidden,true);
+ assert.equal(nodes.tvPairNew.disabled,false);
+});
