@@ -378,7 +378,7 @@ function calendarAdminHTML(){
   html+='<p><strong>'+Number(familyCalendarStatus.messages?.length||0)+'</strong> message entries · <strong>'+Number(familyCalendarStatus.trackingCandidates?.length||0)+'</strong> tracking candidates</p>';
  }else if(familyErrors.length)html+='<p class="subtle">Family feed warning: '+esc(familyErrors.join(', '))+'</p>';
  else html+='<p class="subtle">Family feed status unavailable.</p>';
- html+='<p class="subtle">Create a shared family calendar in your calendar app. Messages use event titles, descriptions, and start/end times. A tracking number by itself in the description is detected as a package candidate. The dedicated dashboard widgets and live carrier status are a separate upcoming update.</p></div>';
+ html+='<p class="subtle">Create a shared family calendar in your calendar app. Messages use event titles, descriptions, and start/end times. Enter a tracking number by itself in the event title or description to show it in the Package Tracking widget, rather than Household Messages. Live carrier status is not yet connected.</p></div>';
  return html;
 }
 async function handleCalendarAdmin(button){

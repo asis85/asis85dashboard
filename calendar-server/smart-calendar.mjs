@@ -86,7 +86,9 @@ export function trackingCandidates(description) {
 export function familyFeed(events) {
   const messages = [], packages = new Map();
   for (const event of events) {
-    const tracking = trackingCandidates(event.description);
+    // A tracking-only calendar title is just as valid as a description.
+    // Keep line boundaries so arbitrary event prose still cannot become a tracking number.
+    const tracking = trackingCandidates([event.title, event.description].filter(value => typeof value === "string").join("\n"));
     for (const item of tracking) {
       if (!packages.has(item.trackingNumber) && packages.size < 250) packages.set(item.trackingNumber, {...item, source: event.source, calendar: event.calendar});
     }
