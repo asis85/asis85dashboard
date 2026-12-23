@@ -236,10 +236,19 @@ function familyHTML(widget){
  }
  const title=message?(item.title||item.description):item.carrierHint||'Carrier not identified';
  const description=message?(item.title?item.description:''):item.trackingNumber;
- const detail=message?(item.allDay?'All-day message':'Household reminder'):'Tracking number · live status unavailable';
+ const tracking=!message&&item.tracking;
+ const detail=message?(item.allDay?'All-day message':'Household reminder'):tracking?(tracking.stale?'Last known carrier status':'Carrier status · '+tracking.provider):'Tracking number · live status unavailable';
+ const step=tracking?({label:1,transit:2,out:3,delivered:4})[tracking.status]||0:0;
+ const delivery=tracking?.eta&&/^\d{4}-\d{2}-\d{2}$/.test(tracking.eta)?new Date(tracking.eta+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):'';
+ const live=tracking?'<strong class="package-status">'+esc(tracking.label||'Awaiting carrier update')+'</strong>'+
+  (step?'<div class="package-progress" aria-label="'+esc(tracking.label)+'">'+[1,2,3,4].map(n=>'<span class="'+(n<=step?'complete':'')+'"></span>').join('')+'</div>':'')+
+  (delivery&&tracking.status!=='delivered'?'<div class="family-description">Expected '+esc(delivery)+'</div>':'')+
+  (tracking.location?'<small>'+esc(tracking.location)+'</small>':'')+
+  (tracking.detail&&tracking.detail!==tracking.label?'<small>'+esc(tracking.detail)+'</small>':''):'';
+
  return '<div class="family-content"><div class="family-meta">'+esc(detail)+'</div><strong class="family-title">'+esc(title)+'</strong>'+
  (description?'<div class="family-description'+(message?'':' tracking-number')+'">'+esc(description)+'</div>':'')+
- (count>1?'<small class="family-page">'+(index+1)+' of '+count+'</small>':'')+'</div>';
+ live+(count>1?'<small class="family-page">'+(index+1)+' of '+count+'</small>':'')+'</div>';
 }
 function redrawFamilyIfChanged(){
  if(!wantsFamily())return;

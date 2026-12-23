@@ -288,6 +288,7 @@ async function loadSettings(){
 }
 // Calendar Connect accounts belong to the signed-in user and their displays.
 // Calendar administration is independent of the selected dashboard destination.
+let packageSettings=null;
 async function loadCalendarAdmin(force=false){
  if(calendarBusy)return;
  calendarBusy=true;calendarError='';
@@ -296,14 +297,15 @@ async function loadCalendarAdmin(force=false){
   if(!status.authenticated)throw Error('Administrator session expired. Sign in again.');
   const results=await Promise.allSettled([
    api('/calendars'),api('/provider-config'),
-   api('/events'+(force?'?refresh=1':'')),api('/family-calendar'+(force?'?refresh=1':''))
+   api('/events'+(force?'?refresh=1':'')),api('/family-calendar'+(force?'?refresh=1':'')),api('/integrations/package-tracking')
   ]);
   calendarState=status;
   if(results[0].status==='fulfilled')calendarLists=results[0].value||{};
   if(results[1].status==='fulfilled')calendarApps=results[1].value||{};
   if(results[2].status==='fulfilled')calendarEventsStatus=results[2].value||{};
   familyCalendarStatus=results[3].status==='fulfilled'?results[3].value:null;
-  const failed=results.map((item,i)=>item.status==='rejected'?['Connected accounts','OAuth configuration','Event refresh','Smart Family feed'][i]:null).filter(Boolean);
+  packageSettings=results[4].status==='fulfilled'?results[4].value:null;
+  const failed=results.map((item,i)=>item.status==='rejected'?['Connected accounts','OAuth configuration','Event refresh','Smart Family feed','Package Tracking'][i]:null).filter(Boolean);
   if(failed.length)calendarError=failed.join(', ')+' temporarily unavailable; existing connections remain saved.';
  }catch(error){calendarError=error.message}
  finally{calendarBusy=false;if(activePage==='services'&&activeService==='calendars')renderEditor()}
@@ -378,8 +380,30 @@ function calendarAdminHTML(){
   html+='<p><strong>'+Number(familyCalendarStatus.messages?.length||0)+'</strong> message entries · <strong>'+Number(familyCalendarStatus.trackingCandidates?.length||0)+'</strong> tracking candidates</p>';
  }else if(familyErrors.length)html+='<p class="subtle">Family feed warning: '+esc(familyErrors.join(', '))+'</p>';
  else html+='<p class="subtle">Family feed status unavailable.</p>';
- html+='<p class="subtle">Create a shared family calendar in your calendar app. Messages use event titles, descriptions, and start/end times. Enter a tracking number by itself in the event title or description to show it in the Package Tracking widget, rather than Household Messages. Live carrier status is not yet connected.</p></div>';
- return html;
+ html+='<p class="subtle">Create a shared family calendar in your calendar app. Messages use event titles, descriptions, and start/end times. Enter a tracking number by itself in the event title or description to show it in the Package Tracking widget, rather than Household Messages. For ambiguous numeric numbers, also add a separate line such as Carrier: FedEx. Amazon TBA numbers are recognized but live Amazon status is not available.</p></div>';
+ return html+packageTrackingHTML();
+}
+function packageTrackingHTML(){
+ if(!packageSettings)return '<div class="calendar-provider"><h3>Smart Package Tracking</h3><p class="subtle">Tracking settings unavailable. Refresh after deploying the Calendar service.</p></div>';
+ const sites={UPS:'https://developer.ups.com/',FedEx:'https://developer.fedex.com/',DHL:'https://developer.dhl.com/',Ship24:'https://www.ship24.com/'};
+ return '<div class="calendar-provider"><h3>Smart Package Tracking</h3><p class="subtle">Free-only mode. Connect your own free production API account without paid overage. Tracking numbers from your selected Family Calendar are shared only with enabled services. Amazon orders remain private. Ship24 is used when no direct carrier is enabled; choose the free per-shipment plan, not per-call.</p>'+
+ '<label>Hide delivered packages after</label><select id="packageRetention">'+[0,24,48,72,168].map(n=>'<option value="'+n+'" '+(packageSettings.hideDeliveredHours===n?'selected':'')+'>'+(n===0?'Immediately':n/24+' day'+(n===24?'':'s'))+'</option>').join('')+'</select><button type="button" data-package-action="retention">Save</button>'+
+ Object.entries(packageSettings.providers).map(([name,p])=>'<details class="calendar-details" data-package-provider="'+esc(name)+'"><summary>'+esc(name)+' · '+(p.enabled?'Enabled':p.configured?'Disabled':'Not connected')+' · '+p.used+'/'+p.limit+' per '+esc(p.period)+'</summary><p class="subtle"><a href="'+sites[name]+'" target="_blank" rel="noopener noreferrer">Carrier developer setup</a> · Free production access may require approval.</p>'+
+ (name==='UPS'||name==='FedEx'?'<label>Client ID</label><input data-package-id autocomplete="off" placeholder="Leave blank to retain">':'')+
+ '<label>'+((name==='UPS'||name==='FedEx')?'Client secret':'API key')+'</label><input type="password" autocomplete="new-password" data-package-secret placeholder="'+(p.configured?'Saved — leave blank to retain':'Required')+'">'+
+ '<label class="check"><input type="checkbox" data-package-enabled '+(p.enabled?'checked':'')+'> Enable tracking</label><label class="check"><input type="checkbox" data-package-free> I confirm this account has free API access and no paid overage.</label><div class="actions"><button type="button" class="primary" data-package-action="save">Save carrier</button><button type="button" data-package-action="remove">Remove credentials</button></div></details>').join('')+
+ '<p class="subtle">Checks run in the background during Family Calendar refreshes; results are shared and cached. Numeric IDs with no carrier hint may use Ship24. USPS, OnTrac and other carriers depend on Ship24 coverage. Provider keys never appear on displays.</p></div>';
+}
+async function handlePackageAction(button){
+ const action=button.dataset.packageAction;
+ let body={hideDeliveredHours:Number($('packageRetention').value)};
+ if(action!=='retention'){
+  const root=button.closest('[data-package-provider]');
+  if(action==='remove'&&!confirm('Remove these saved carrier credentials?'))return;
+  body={provider:root.dataset.packageProvider,enabled:action==='save'&&root.querySelector('[data-package-enabled]').checked,confirmFree:root.querySelector('[data-package-free]').checked,id:root.querySelector('[data-package-id]')?.value||'',secret:root.querySelector('[data-package-secret]').value,remove:action==='remove'};
+ }
+ packageSettings=await api('/integrations/package-tracking',{method:'PUT',body});
+ renderEditor();message('Package tracking settings saved.');
 }
 async function handleCalendarAdmin(button){
  const action=button.dataset.calendarAction,provider=button.dataset.provider;
@@ -428,6 +452,8 @@ function applySportsChange(e,settings,changed){const t=e.target;if(t.dataset.tea
 $('profileSportsSettings').addEventListener('change',e=>{if(profileDraft)applySportsChange(e,profileDraft.settings,markProfileChanged)});
 function renderEditor(){$('editor').innerHTML=calendarAdminHTML()}
 $('editor').onclick=async e=>{
+ const packageButton=e.target.closest('[data-package-action]');
+ if(packageButton){packageButton.disabled=true;try{await handlePackageAction(packageButton)}catch(error){message('Package tracking: '+error.message)}finally{packageButton.disabled=false}return}
  const calendarButton=e.target.closest('[data-calendar-action]');
  if(calendarButton){
   calendarButton.disabled=true;

@@ -57,6 +57,8 @@ export function plainCalendarText(value, limit = 2000) {
 }
 function trackingShape(value, labeled, carrier) {
   const number = value.trim().toUpperCase().replace(/[ -]/g, '');
+  if (/^TBA\d{10,16}$/.test(number)) return { trackingNumber: number, carrierHint: 'Amazon Logistics' };
+  if (/^[CD]\d{14}$/.test(number)&&/^OnTrac$/i.test(carrier)) return { trackingNumber: number, carrierHint: 'OnTrac' };
   if (/^1Z[A-Z0-9]{16}$/.test(number)) return { trackingNumber: number, carrierHint: 'UPS' };
   if (/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(number)) return { trackingNumber: number, carrierHint: carrier || '' };
   // Numeric tracking formats overlap across carriers. Do not guess status or
@@ -68,7 +70,8 @@ function trackingShape(value, labeled, carrier) {
 }
 export function trackingCandidates(description) {
   const lines = plainCalendarText(description).split(/\r?\n/);
-  const carrier = lines.map(line => line.match(/^\s*carrier\s*:\s*(UPS|USPS|FedEx|DHL|Canada Post|OnTrac)\s*$/i)).find(Boolean)?.[1] || '';
+  const rawCarrier = lines.map(line => line.match(/^\s*carrier\s*:\s*(UPS|USPS|FedEx|DHL|Canada Post|OnTrac|Amazon Logistics|Amazon)\s*$/i)).find(Boolean)?.[1] || '';
+  const carrier = /^amazon/i.test(rawCarrier)?'Amazon Logistics':rawCarrier;
   const candidates = new Map();
   for (const line of lines) {
     const labeled = line.match(/^\s*tracking(?:\s*(?:number|code|#))?\s*:\s*(.+)$/i);
