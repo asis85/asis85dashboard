@@ -36,6 +36,23 @@ test('bare tracking numbers, optional carrier, multiple numbers, deduplication a
  assert.deepEqual(familyFeed([message,pack,pack]),{messages:[message],trackingCandidates:[{trackingNumber:ups,carrierHint:'UPS',source:'google',calendar:'Home'}]});
 });
 
+test('family tracking candidates accept a calendar title or description without duplicating household messages',()=>{
+ const ups='1Z999AA10123456784',other='1Z123BB10123456789';
+ const base={source:'google',calendar:'Family',allDay:true,date:'2026-12-22'};
+ const message={...base,title:'Call 123456789012 today',description:'Please remember dinner'};
+ const titleOnly={...base,title:ups,description:''};
+ const duplicate={...base,title:ups,description:ups};
+ const descriptionOnly={...base,title:'Delivery',description:other};
+ const labeled={...base,title:'Tracking: 1234567890',description:'Carrier: DHL'};
+ const feed=familyFeed([message,titleOnly,duplicate,descriptionOnly,labeled]);
+ assert.deepEqual(feed.messages,[message]);
+ assert.deepEqual(feed.trackingCandidates,[
+  {trackingNumber:ups,carrierHint:'UPS',source:'google',calendar:'Family'},
+  {trackingNumber:other,carrierHint:'UPS',source:'google',calendar:'Family'},
+  {trackingNumber:'1234567890',carrierHint:'DHL',source:'google',calendar:'Family'}
+ ]);
+});
+
 const origin='https://dashboard.test',password='long-test-password-123',key=crypto.randomBytes(32),token='a'.repeat(64),deviceId='b'.repeat(24),displayKey='c'.repeat(64);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const icloud='https://caldav.icloud.com/family/';
@@ -62,7 +79,7 @@ async function launch(dir){
    const id=url.pathname.split('/')[4];
    if(id==='family'){
     writeFileSync(${JSON.stringify(join(dir,'family-fetch'))},'1');await new Promise(r=>setTimeout(r,170));
-    return Response.json({items:[event('Family message','<p>PRIVATE Family note</p>'),event(undefined,'1Z999AA10123456784')]});
+    return Response.json({items:[event('Family message','<p>PRIVATE Family note</p>'),event('1Z999AA10123456784',undefined),event('Delivery','1Z999AA10123456784')]});
    }
    return Response.json({items:[event('Work meeting','PRIVATE standard description')]});
   }
