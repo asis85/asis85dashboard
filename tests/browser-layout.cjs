@@ -640,6 +640,8 @@ function landscape(bounds){
   assert.equal(await timePage.locator('#homeOSSettings').evaluate(el=>el.hidden),true);
   await timePage.evaluate(()=>{panel();$('dlg').showModal()});
   assert.ok((await timePage.locator('#dlg').boundingBox()).width<1920);
+  await timePage.clock.fastForward(121000);
+  assert.equal(await timePage.locator('#dlg').evaluate(el=>el.open),true);
   await timePage.locator('#close').click();
   assert.deepEqual(timeErrors,[]);await timePage.close();
   console.log('Shared time: wrong device clock, Pacific civil day, continuous ticking and live profile/account zone refresh passed.');
@@ -674,6 +676,16 @@ function landscape(bounds){
    assert.equal(await osPage.locator('#panel').evaluate(el=>getComputedStyle(el).overflowY),'auto');
   }
   await osPage.setViewportSize({width:1280,height:720});
+  await osPage.clock.fastForward(119000);
+  assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),true);
+  await osPage.keyboard.press('Tab');
+  await osPage.clock.fastForward(119000);
+  assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),true);
+  await osPage.clock.fastForward(1500);
+  assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),false);
+  // Reopening starts a fresh two-minute window; native device handoff still works.
+  await osPage.locator('#settings').click();
+  assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
   await osPage.locator('#homeOSSettings').click();
   await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
