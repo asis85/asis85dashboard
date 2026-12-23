@@ -33,7 +33,7 @@
  function browserSlots(config){
   var saved=config&&config.tvBrowserSlots;
   if(!Array.isArray(saved)||saved.length!==4||!saved.every(function(s){return s&&Array.isArray(s.widgets)}))return slots(config);
-  var browserNames=names.concat(["Today's Weather","7-Day Forecast","News"],familyWidgets);
+  var browserNames=names.concat(["Today's Weather","7-Day Forecast","News","Chores"],familyWidgets);
   return saved.map(function(s,i){
    var seconds=Number(s.seconds);
    return {id:i,widgets:s.widgets.filter(function(n,j){return browserNames.indexOf(n)!==-1&&s.widgets.indexOf(n)===j}),
@@ -98,7 +98,7 @@
  // A header policy belongs to the widget, not its position, so rotation
  // and the fifth-card faces can each show the right heading. Old configs
  // (including native clients) keep precisely the previous default.
- var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services'].concat(familyWidgets);
+ var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services','Chores'].concat(familyWidgets);
  var headerModes=['full','title','icon','hidden'];
  function headerMode(config,widget){
   config=config||{};

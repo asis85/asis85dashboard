@@ -15,6 +15,7 @@ const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*6
 const config={zip:'10001',place:{name:'New York, New York',lat:40.75,lon:-73.99},dashboardTitle:'Example Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Example User',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
 let savedSettings,previewSettings,pairedRequest,plexPlayback=null,pairedNight=false;
+let choresFixture={day:'2026-12-16',members:[],tasks:[],schedule:null};
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
 async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
@@ -40,6 +41,8 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
    else if(p.endsWith('/family-calendar'))body=familyFixture;
+   else if(p==='/dashboard-sync/chores')body=choresFixture;
+   else if(p==='/dashboard-sync/chores/complete'){const data=route.request().postDataJSON();assert.equal(data.pin,'123456');choresFixture.tasks.find(t=>t.id===data.taskId).status='complete';body={ok:true}}
    else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
@@ -79,6 +82,28 @@ function landscape(bounds){
   await page.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Example User'));
   await page.locator('.ticker-card').first().waitFor();await page.waitForFunction(()=>bottomFacts.length>0);
   landscape(await layoutBounds(page));
+  choresFixture={day:'2026-12-16',members:[{id:'member',name:'Alex',color:'#56d6ed'}],tasks:[{id:'task',memberId:'member',title:'Feed the dogs',time:'17:00',points:5,status:'open'}],schedule:null};
+  await page.evaluate(()=>refreshChoreBoard());
+  await page.locator('#choresButton').click();
+  await page.locator('#choresOverlay').waitFor();
+  assert.match(await page.locator('#choreBoardList').innerText(),/Feed the dogs/);
+  await page.locator('[data-chore-task="task"]').click();
+  await page.locator('#choreBoardPin').fill('123456');
+  await page.locator('#chorePinForm button').first().click();
+  await page.waitForFunction(()=>document.getElementById('choreBoardProgress').textContent.includes('1 of 1'));
+  await page.locator('#choreBoardClose').click();
+  assert.equal(await page.locator('#choresOverlay').isVisible(),false);
+  choresFixture.schedule={key:'2026-12-16:17:00',remaining:60};
+  await page.evaluate(()=>{document.getElementById('dlg').showModal()});
+  await page.evaluate(()=>refreshChoreBoard());
+  assert.equal(await page.locator('#choresOverlay').isVisible(),false);
+  await page.evaluate(()=>{document.getElementById('dlg').close();choreBoardTick()});
+  await page.locator('#choresOverlay').waitFor();
+  await page.locator('#choreBoardClose').click();
+  await page.evaluate(()=>choreBoardTick());
+  assert.equal(await page.locator('#choresOverlay').isVisible(),false);
+  choresFixture={day:'2026-12-16',members:[],tasks:[],schedule:null};
+  await page.evaluate(()=>refreshChoreBoard());
   assert.equal(await page.locator('#dashboardBrandTitle').textContent(),'Example Home');
   assert.equal(await page.locator('#dashboardBrandSubtitle').textContent(),'Living room');
   assert.deepEqual(await page.locator('.browser-four-card').evaluateAll(cards=>cards.map(c=>c.dataset.widget)),['Clock','Weather','Calendar','Photos']);
