@@ -1,4 +1,5 @@
 import express from 'express';
+import {installChores} from './chores.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,7 +116,7 @@ app.use((req,res,next)=>{
  const user=sessionUser(req);
  // Explicit device credentials take precedence on display-only endpoints,
  // even if a browser also happens to have a different user's session cookie.
- const displayRoute=req.path==='/display/heartbeat'||req.path==='/display/screen-schedule'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
+ const displayRoute=req.path==='/dashboard-sync/chores/complete'||req.path==='/display/heartbeat'||req.path==='/display/screen-schedule'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
   (req.method==='GET'&&req.path.startsWith('/dashboard-sync/'));
  const hasDisplayCredentials=!!(req.get('X-Digitaloxide-Device-Token')||req.get('X-Digitaloxide-Display-Key'));
  const display=displayRoute&&hasDisplayCredentials;
@@ -1529,7 +1530,7 @@ function sanitizeDashboardConfig(input){
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardHeaderMode'&&!['full','hidden','icon','custom'].includes(value))throw Error('Invalid card header mode');
   if(key==='widgetHeaders'){
-   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services','Household Messages','Package Tracking'];
+   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services','Household Messages','Package Tracking','Chores'];
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([widget,mode])=>!widgets.includes(widget)||!['full','title','icon','hidden'].includes(mode)))throw Error('Invalid widget header settings');
   }
   if(key==='cardAppearance'){
@@ -1550,7 +1551,7 @@ function sanitizeDashboardConfig(input){
   if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
   if(key==='tvSlots'||key==='tvBrowserSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
-   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News');allowed.add('Household Messages');allowed.add('Package Tracking')}
+   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News');allowed.add('Household Messages');allowed.add('Package Tracking');allowed.add('Chores')}
    if(!Array.isArray(value)||value.length!==4||
       value.some((slot,i)=>!slot||typeof slot!=='object'||Array.isArray(slot)||
        slot.id!==i||!Array.isArray(slot.widgets)||slot.widgets.length>allowed.size||
@@ -1942,6 +1943,7 @@ app.get('/dashboard-sync/calendar',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view the calendar'});
  res.json({...await readCalendarFeed('standard'),authoritative:true});
 });
+installChores(app,{guard,users:()=>database.users,persist,dashboardRole});
 app.get('/dashboard-sync/family-calendar',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view family calendar data'});
  const result=await readCalendarFeed('family');

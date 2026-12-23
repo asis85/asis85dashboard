@@ -499,7 +499,7 @@ function activeProfileSlots(settings){return settings.tvBrowserSlots||splitLegac
 function storeProfileSlots(settings,slots){
  settings.tvBrowserSlots=slots;
  const previous=DashboardLayout.slots(settings);
- settings.tvSlots=slots.map((slot,i)=>{const widgets=[...new Set(slot.widgets.filter(w=>w!=='News'&&!DashboardLayout.familyWidgets.includes(w)).map(w=>weatherChoices.includes(w)?'Weather':w))];return {...slot,widgets:widgets.length||!slot.widgets.some(w=>w==='News'||DashboardLayout.familyWidgets.includes(w))?widgets:previous[i].widgets}});
+ settings.tvSlots=slots.map((slot,i)=>{const widgets=[...new Set(slot.widgets.filter(w=>w!=='News'&&w!=='Chores'&&!DashboardLayout.familyWidgets.includes(w)).map(w=>weatherChoices.includes(w)?'Weather':w))];return {...slot,widgets:widgets.length||!slot.widgets.some(w=>w==='News'||w==='Chores'||DashboardLayout.familyWidgets.includes(w))?widgets:previous[i].widgets}});
 }
 function defaultTVSlots(){
  return [
@@ -537,6 +537,7 @@ function profileSample(widget){
   'Now Playing':['♫','Now Playing','Apple TV'],
   'Sports':['🏈','SEA 24 – NYG 10','Q3 · Live'],
   'News':['▤','Latest headlines','Selected news categories'],
+  'Chores':['✓','Family chores','Today’s progress'],
   'Household Messages':['▤','Family reminder','Active calendar messages'],
   'Package Tracking':['📦','Tracked packages','Tracking numbers from family calendar'],
   'Stocks':['↗','AAPL · NCLH','Market overview'],
@@ -909,7 +910,7 @@ function slotEditorHTML(slots,index=0,settings=null){
  if(index===4)return map;
  return map+'<div class="profile-slot-editor" data-profile-slot="'+index+'">'+
  '<h3>'+profilePositions[index]+'</h3>'+
- '<div class="profile-slot-picks">'+[names[0],...weatherChoices,...names.slice(2),'News',...DashboardLayout.familyWidgets].map(n=>
+ '<div class="profile-slot-picks">'+[names[0],...weatherChoices,...names.slice(2),'News','Chores',...DashboardLayout.familyWidgets].map(n=>
  '<label><input type="checkbox" data-tv-widget="'+esc(n)+'" '+(slot.widgets.includes(n)?'checked':'')+'>'+esc(n)+'</label>').join('')+
  '</div>'+(slot.widgets.includes('News')?'<p class="subtle">News requires native app build 21 or later. Configure categories under Widgets → News.</p>':'')+(slot.widgets.some(w=>DashboardLayout.familyWidgets.includes(w))?'<p class="subtle">Family widgets require the updated native app (build 25 or later). Configure empty behavior under Widgets.</p>':'')+'<p class="profile-slot-order">'+esc(slot.widgets.length?slot.widgets.join(' → '):'No widgets selected')+'</p>'+
  '<label>Rotate every</label><select data-tv-rotate aria-label="Rotation interval for '+profilePositions[index]+'">'+rotationOptions(slot.seconds,true)+'</select></div>';
@@ -1372,8 +1373,9 @@ function navigate(page,setting=null,writeHash=true){
    else {page='profiles';setting=legacy[setting];legacyDestination=true}
   }
  }
- if(!['overview','displays','pair','profiles','account','users','services'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
+ if(!['overview','displays','pair','profiles','account','users','services','chores'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  if(page==='users')loadUsers();
+ if(page==='chores')loadChoreAdmin();
  if(page==='pair')loadProfiles(false);
  if(page!=='services'||setting!=='plex'){$('plexSecret').value='';$('plexSecretBox').hidden=true;$('plexServerToken').value='';$('plexTMDBToken').value=''}
  if(page!=='services'||setting!=='calendars')$('editor').querySelectorAll('input[type="password"]').forEach(input=>input.value='');
@@ -1431,3 +1433,37 @@ setInterval(()=>{
  if(activePage==='displays'&&[...$('devices').querySelectorAll('dialog.device-dialog')].some(el=>el.open))return;
  if(!$('devices').contains(document.activeElement))loadDevices();
 },15000);
+
+// Family & Chores runs only under this signed-in household's account guard.
+let choreAdminSequence=0;
+async function choreAction(route,method,body){
+ try{await api('/chores/admin'+route,{method,body});$('choreAdminStatus').textContent='Saved';await loadChoreAdmin();return true}
+ catch(e){$('choreAdminStatus').textContent=e.message;return false}
+}
+async function loadChoreAdmin(){
+ const sequence=++choreAdminSequence;
+ try{
+  const d=await api('/chores/admin');if(sequence!==choreAdminSequence||activePage!=='chores')return;
+  const names=Object.fromEntries(d.members.map(m=>[m.id,m.name]));
+  $('choreMembers').innerHTML=d.members.map(m=>'<article><strong>'+esc(m.name)+'</strong> · '+(m.active?'Active':'Disabled')+
+   (m.active?'<p><a target="_blank" rel="noopener noreferrer" href="/chores#member='+esc(m.id)+'">Personal chore link</a></p><button data-copy="'+esc(m.id)+'">Copy link</button><button data-reset="'+esc(m.id)+'">Reset PIN</button>':'')+
+   '<button data-member="'+esc(m.id)+'" data-active="'+(!m.active)+'">'+(m.active?'Disable':'Enable')+'</button></article>').join('')||'<p>No members yet.</p>';
+  const previous=[...$('choreAssignees').querySelectorAll('input:checked')].map(x=>x.value);
+  $('choreAssignees').innerHTML=d.members.filter(m=>m.active).map(m=>'<label><input type="checkbox" value="'+esc(m.id)+'" '+(previous.includes(m.id)?'checked':'')+'>'+esc(m.name)+'</label>').join('');
+  $('choreAdminTasks').innerHTML=d.tasks.filter(t=>!t.archived).map(t=>'<article><strong>'+esc(t.title)+'</strong><p>'+esc(t.frequency)+' · '+esc(t.time)+' · '+esc(t.members.map(id=>names[id]||'Former member').join(', '))+' · '+t.points+' points'+(t.mode==='rotate'?' · rotating':'')+(t.approval?' · approval required':'')+'</p><button data-archive="'+esc(t.id)+'">Archive</button></article>').join('')||'<p>No chores yet.</p>';
+  $('choreRecords').innerHTML=d.records.map(r=>'<article><strong>'+esc(r.title)+'</strong><p>'+esc(names[r.memberId]||'Former member')+' · '+esc(r.day)+' · '+esc(r.status)+' · '+r.points+' points</p>'+(r.status==='pending'?'<button data-approve="'+esc(r.id)+'">Approve</button>':'')+'</article>').join('')||'<p>No completions yet.</p>';
+  $('choreScheduleEnabled').checked=d.schedule.enabled;$('choreZone').value=d.schedule.zone;$('choreTimes').value=d.schedule.times.join(', ');$('choreMinutes').value=d.schedule.minutes;
+  if(!$('choreStart').value)$('choreStart').value=d.board.day;
+ }catch(e){$('choreAdminStatus').textContent=e.message}
+}
+$('choreMemberForm').onsubmit=async e=>{e.preventDefault();const pin=$('choreMemberPin').value;$('choreMemberPin').value='';if(await choreAction('/members','POST',{name:$('choreMemberName').value,color:$('choreMemberColor').value,pin}))e.target.reset()};
+$('choreFrequency').onchange=()=>{$('choreWeekdays').hidden=$('choreFrequency').value!=='weekly';$('choreMonthField').hidden=$('choreFrequency').value!=='monthly'};
+$('choreTaskForm').onsubmit=async e=>{e.preventDefault();const saved=await choreAction('/tasks','POST',{title:$('choreTitle').value,start:$('choreStart').value,time:$('choreTime').value,frequency:$('choreFrequency').value,mode:$('choreAssignment').value,members:[...$('choreAssignees').querySelectorAll('input:checked')].map(x=>x.value),weekdays:[...$('choreWeekdays').querySelectorAll('input:checked')].map(x=>Number(x.value)),monthDay:Number($('choreMonthDay').value),points:Number($('chorePoints').value),approval:$('choreApproval').checked});if(saved)$('choreTitle').value=''};
+$('choreScheduleForm').onsubmit=e=>{e.preventDefault();choreAction('/schedule','PUT',{enabled:$('choreScheduleEnabled').checked,zone:$('choreZone').value.trim(),times:$('choreTimes').value.split(',').map(t=>t.trim()),minutes:Number($('choreMinutes').value)})};
+$('choreMembers').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.copy){try{await navigator.clipboard.writeText(location.origin+'/chores#member='+b.dataset.copy);$('choreAdminStatus').textContent='Personal link copied'}catch{$('choreAdminStatus').textContent='Use the personal chore link above'}return}
+ if(b.dataset.reset){const pin=prompt('New personal PIN (6–10 digits). Existing child sessions will be signed out.');if(pin!==null)await choreAction('/members/'+b.dataset.reset,'PATCH',{pin});return}
+ if(b.dataset.member)await choreAction('/members/'+b.dataset.member,'PATCH',{active:b.dataset.active==='true'});
+};
+$('choreAdminTasks').onclick=e=>{const b=e.target.closest('[data-archive]');if(b&&confirm('Archive this chore? Its completion history will be retained.'))choreAction('/tasks/'+b.dataset.archive,'PATCH',{archived:true})};
+$('choreRecords').onclick=e=>{const b=e.target.closest('[data-approve]');if(b)choreAction('/approve/'+b.dataset.approve,'POST',{})};

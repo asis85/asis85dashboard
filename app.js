@@ -895,7 +895,7 @@ const sizeLabels={small:'Small',medium:'Medium',large:'Wide'};
 function tileSize(name){const chosen=s.tileSizes?.[name];return Object.hasOwn(tileWidths,chosen)?chosen:'medium'}
 function applyTileSize(card,name){card.dataset.tileSize=tileSize(name);card.style.gridColumn='span '+tileWidths[tileSize(name)]}
 function layoutControlsHTML(name){return '<div class="tile-editor"><span class="tile-drag" draggable="true" role="button" tabindex="0" aria-label="Drag '+esc(name)+' to reorder" title="Drag to move">⠿ Move</span><span class="tile-size-name">'+sizeLabels[tileSize(name)]+'</span><button class="tile-step" data-layout-shift="-1" aria-label="Move '+esc(name)+' up">↑</button><button class="tile-step" data-layout-shift="1" aria-label="Move '+esc(name)+' down">↓</button><button class="tile-resizer" data-tile-resize title="Drag to resize, or click to cycle sizes" aria-label="Resize '+esc(name)+': '+sizeLabels[tileSize(name)]+'. Drag or click to change">↘</button></div>'}
-const widgetIcons={'Household Messages':'▤','Package Tracking':'📦','News':'▤','Plex Now Playing':'▣','Clock':'◷','Weather':'☁',"Today's Weather":'☀','7-Day Forecast':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦','Photos':'▧','Birthdays & Holidays':'🎂','Stocks':'↗','Sports':'🏆'};
+const widgetIcons={'Chores':'✓','Household Messages':'▤','Package Tracking':'📦','News':'▤','Plex Now Playing':'▣','Clock':'◷','Weather':'☁',"Today's Weather":'☀','7-Day Forecast':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Services':'▦','Photos':'▧','Birthdays & Holidays':'🎂','Stocks':'↗','Sports':'🏆'};
 const SPORT_LEAD_TIME=21*86400000, SPORT_FINAL_GRACE=36*3600000;
 function sportSeasonState(league,now=Date.now()){
  const data=allFavoriteGames().find(x=>x.league===league)?.data||(league==='nfl'?nflData:mlbData);
@@ -970,7 +970,7 @@ function hideMorningBriefing(){
  if($('morningOverlay'))$('morningOverlay').hidden=true;
 }
 function maybeShowMorningBriefing(){
- if(isProfilePreview||!syncIdentityKnown||$('eventReminderOverlay')?.hidden===false||takeoverCandidates().plex||takeoverCandidates().games.length)return;
+ if($('choresOverlay')?.hidden===false||isProfilePreview||!syncIdentityKnown||$('eventReminderOverlay')?.hidden===false||takeoverCandidates().plex||takeoverCandidates().games.length)return;
  if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||($('dlg')?.open||$('displayProfileDialog')?.open)||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
  const hour=displayClock.parts(dashboardNow()).hour;if(hour<5||hour>=11)return;
  const key='dx-morning-'+reminderHash(pairedDeviceToken||syncKey||syncAccountId||'local')+'-'+localDayKey(dashboardNow());
@@ -1038,7 +1038,7 @@ function hideEventReminder(){
 }
 function maybeShowEventReminder(){
  if(reminderEndsAt&&(Date.now()>=reminderEndsAt||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false))hideEventReminder();
- if(isProfilePreview||!syncIdentityKnown||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.hidden||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false||$('morningOverlay')?.hidden===false )return;
+ if($('choresOverlay')?.hidden===false||isProfilePreview||!syncIdentityKnown||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.hidden||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false||$('morningOverlay')?.hidden===false )return;
  const overlay=$('eventReminderOverlay');if(!overlay||!overlay.hidden)return;
  const now=dashboardEpoch(),history=reminderHistory(now),item=dueEventReminder(upcomingCalendarEvents(),now,history);if(!item)return;
  rememberReminder(history,item.keys,item.expires);
@@ -1052,7 +1052,7 @@ function maybeShowEventReminder(){
 // A single arbitration state owns both full-screen experiences.
 let takeoverChoice='',takeoverElapsed=0,takeoverTick=0,takeoverFirst='',takeoverScope='';
 function takeoverBlocked(){
- return document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay'].some(id=>$(id)?.hidden===false);
+ return $('choresOverlay')?.hidden===false||document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay'].some(id=>$(id)?.hidden===false);
 }
 function plexTakeoverKey(){return plexPlayback?JSON.stringify([plexPlayback.title,plexPlayback.episode,plexPlayback.player]):''}
 function takeoverCandidates(){
@@ -1330,6 +1330,7 @@ function rotateCompactCards(){
  }
 }
 function browserCardHTML(name){
+ if(name==='Chores')return choreCardHTML();
  if(name==='News')return newsHTML();
  if(DashboardLayout.familyWidgets.includes(name))return familyHTML(name);
  if(name==='Plex Now Playing'||name==='Now Playing'&&s.plexMode==='card')return plexMediaHTML();
@@ -2623,3 +2624,62 @@ setInterval(refreshPlex,5000);setInterval(()=>{updateTakeovers();updatePlexTimin
 $('plexDismiss').onclick=()=>{if(plexPlayback)plexDismissed=JSON.stringify([plexPlayback.title,plexPlayback.episode,plexPlayback.player]);refreshPlexOverlay()};
 setInterval(()=>{maybeShowMorningBriefing();updateTakeovers()},10000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Private household chores live only in memory, scoped to the current identity.
+var choreBoardData=null,choreBoardScope='',choreBoardGeneration=0,choreBoardBusy=false,choreBoardManual=false,choreBoardDismissed='',choreBoardUntil=0,choreBoardChoice=null,choreBoardSaving=false;
+function currentChoreScope(){return JSON.stringify([syncRole,syncAccountId,pairedDeviceToken,syncKey])}
+function choreCardHTML(){
+ if(isProfilePreview)return '<div class="family-content"><strong>Family chores</strong><p>Live household progress on your paired display</p></div>';
+ if(!choreBoardData)return '<div class="family-content">Chores unavailable</div>';
+ const tasks=choreBoardData.tasks,done=tasks.filter(t=>t.status==='complete').length;
+ return '<div class="family-content"><strong class="family-title">'+done+' of '+tasks.length+' complete</strong>'+choreBoardData.members.map(m=>{const list=tasks.filter(t=>t.memberId===m.id);return '<div>'+esc(m.name)+' · '+list.filter(t=>t.status==='complete').length+'/'+list.length+'</div>'}).join('')+'</div>';
+}
+function closeChoreBoard(dismiss=true){
+ if(dismiss&&choreBoardData?.schedule)choreBoardDismissed=choreBoardData.schedule.key;
+ choreBoardManual=false;choreBoardChoice=null;$('choreBoardPin').value='';$('chorePinForm').hidden=true;$('choreBoardStatus').textContent='';$('choresOverlay').hidden=true;$('choreBoardList').innerHTML='';
+}
+function choreScopeReset(){
+ const scope=currentChoreScope();if(scope===choreBoardScope)return;
+ choreBoardScope=scope;choreBoardGeneration++;choreBoardData=null;choreBoardBusy=false;choreBoardDismissed='';$('choresButton').hidden=true;closeChoreBoard(false);replaceWidgetOnly('Chores');
+}
+function choreBlocked(){
+ return document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay'].some(id=>$(id)?.hidden===false);
+}
+function renderChoreBoard(){
+ if(!choreBoardData||$('choresOverlay').hidden||choreBoardChoice)return;
+ const d=choreBoardData,done=d.tasks.filter(t=>t.status==='complete').length;
+ $('choreBoardProgress').textContent=d.day+' · '+done+' of '+d.tasks.length+' complete';
+ const markup=d.members.map(m=>{const tasks=d.tasks.filter(t=>t.memberId===m.id);return '<section><h3 style="color:'+esc(m.color)+'">'+esc(m.name)+'</h3>'+(tasks.map(t=>'<div class="chore-item" data-status="'+esc(t.status)+'"><div><strong>'+esc(t.title)+'</strong><small>'+esc(t.time)+' · '+t.points+' points</small></div><button type="button" data-chore-task="'+esc(t.id)+'" data-chore-member="'+esc(m.id)+'" '+(t.status!=='open'?'disabled':'')+'>'+(t.status==='complete'?'✓ Done':t.status==='pending'?'Pending':'Mark done')+'</button></div>').join('')||'<p class="chore-note">No chores today.</p>')+'</section>'}).join('');
+ if($('choreBoardList').innerHTML!==markup)$('choreBoardList').innerHTML=markup;
+}
+function choreBoardTick(){
+ choreScopeReset();
+ if(!choreBoardData)return;
+ const d=choreBoardData,pool=takeoverCandidates(),live=pool.plex||pool.games.length;
+ if(choreBlocked()||(!choreBoardManual&&(live||!d.schedule||Date.now()>=choreBoardUntil))){
+  if(!$('choresOverlay').hidden)closeChoreBoard(false);return;
+ }
+ if(!choreBoardManual&&d.schedule&&d.schedule.key!==choreBoardDismissed&&d.tasks.length&&$('choresOverlay').hidden){$('choresOverlay').hidden=false;renderChoreBoard()}
+}
+async function refreshChoreBoard(){
+ choreScopeReset();if(isProfilePreview||!syncIdentityKnown||syncRole==='none'||document.hidden||choreBoardBusy)return;
+ const generation=choreBoardGeneration;choreBoardBusy=true;
+ try{
+  const data=await syncRequest('chores');if(generation!==choreBoardGeneration||currentChoreScope()!==choreBoardScope)return;
+  const sig=JSON.stringify([choreBoardData?.members,choreBoardData?.tasks]);
+  choreBoardData=data;choreBoardUntil=Date.now()+Number(data.schedule?.remaining||0)*1000;
+  $('choresButton').hidden=!data.members.length;
+  if(sig!==JSON.stringify([data.members,data.tasks]))replaceWidgetOnly('Chores');
+  choreBoardTick();renderChoreBoard();
+ }catch(e){if(generation===choreBoardGeneration){choreBoardData=null;$('choresButton').hidden=true;closeChoreBoard(false);replaceWidgetOnly('Chores')}}
+ finally{if(generation===choreBoardGeneration)choreBoardBusy=false}
+}
+$('choresButton').onclick=()=>{if(!choreBoardData)return;choreBoardManual=true;$('choresOverlay').hidden=false;renderChoreBoard();updateTakeovers()};
+$('choreBoardClose').onclick=()=>{closeChoreBoard();updateTakeovers()};
+$('choreBoardList').onclick=e=>{const b=e.target.closest('[data-chore-task]');if(!b||choreBoardSaving||!choreBoardData)return;const t=choreBoardData.tasks.find(x=>x.id===b.dataset.choreTask&&x.memberId===b.dataset.choreMember&&x.status==='open');if(!t)return;choreBoardManual=true;choreBoardChoice={taskId:t.id,memberId:t.memberId,day:choreBoardData.day};$('chorePinTitle').textContent=t.title;$('chorePinForm').hidden=false;$('choreBoardPin').focus()};
+$('chorePinCancel').onclick=()=>{choreBoardChoice=null;$('choreBoardPin').value='';$('choreBoardStatus').textContent='';$('chorePinForm').hidden=true;renderChoreBoard()};
+$('chorePinForm').onsubmit=async e=>{e.preventDefault();if(choreBoardSaving||!choreBoardChoice)return;const choice=choreBoardChoice,generation=choreBoardGeneration,pin=$('choreBoardPin').value;$('choreBoardPin').value='';choreBoardSaving=true;
+ try{await syncRequest('chores/complete',{method:'POST',body:{...choice,pin}});if(generation!==choreBoardGeneration)return;$('chorePinCancel').click();await refreshChoreBoard()}
+ catch(error){if(generation===choreBoardGeneration)$('choreBoardStatus').textContent=error.message}
+ finally{choreBoardSaving=false}};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('choresOverlay').hidden){closeChoreBoard();e.preventDefault()}});
+setInterval(refreshChoreBoard,10000);setInterval(choreBoardTick,1000);refreshChoreBoard();
