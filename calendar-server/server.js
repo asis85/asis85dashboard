@@ -1,4 +1,5 @@
 import express from 'express';
+import {createTrackingService,configureTracking,settingsView} from './package-tracking.mjs';
 import {installChores} from './chores.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -84,7 +85,8 @@ function scopedCache(name){return new Proxy({},{
 const cache=scopedCache('cache'),ecoCache=scopedCache('ecoCache');
 for(const p of Object.keys(providers)){providers[p].id=database.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=database.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
 const ready=()=>Boolean(base.startsWith('https://')&&Object.keys(database.users).length);
-function persist(){cache.time=0;cache.events=[];cache.errors={};cache.snapshot=null;tenantRuntime().familyCache=null;const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(database),{mode:0o600});fs.renameSync(tmp,storeFile)}
+function persist(){cache.time=0;cache.events=[];cache.errors={};cache.snapshot=null;tenantRuntime().familyCache=null;writeDatabase()}
+function writeDatabase(){const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(database),{mode:0o600});fs.renameSync(tmp,storeFile)}
 const digest=x=>crypto.createHash('sha256').update(x).digest('hex');
 const equal=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(x=>x.length===2));
@@ -400,9 +402,23 @@ async function readCalendarFeed(purpose,force=false){
  return {events:result,errors,refreshedAt:next.time,stale};
 }
 app.get('/events',guard,async(req,res)=>res.json({...await readCalendarFeed('standard',Boolean(req.query.refresh)),authoritative:true}));
+const packageTracking=createTrackingService({write:writeDatabase});
+function enrichedFamily(result){
+ const feed=familyFeed(result.events),cfg=state.packageTracking;
+ if(!result.stale&&!Object.keys(result.errors||{}).length&&cfg){
+  packageTracking.refresh(cfg,feed.trackingCandidates).catch(()=>{});
+ }
+ return {...feed,trackingCandidates:packageTracking.decorate(cfg,feed.trackingCandidates),errors:result.errors,refreshedAt:result.refreshedAt,stale:result.stale};
+}
+app.get('/integrations/package-tracking',guard,(req,res)=>res.json(settingsView(state.packageTracking)));
+app.put('/integrations/package-tracking',guard,(req,res)=>{
+ if(packageTracking.busy(state.packageTracking))return res.status(409).json({error:'A carrier check is in progress. Try again in a moment.'});
+ try{state.packageTracking=configureTracking(state.packageTracking,req.body);writeDatabase();res.json(settingsView(state.packageTracking))}
+ catch(e){res.status(400).json({error:e.message})}
+});
 app.get('/family-calendar',guard,async(req,res)=>{
  const result=await readCalendarFeed('family',Boolean(req.query.refresh));
- res.json({...familyFeed(result.events),errors:result.errors,refreshedAt:result.refreshedAt,stale:result.stale});
+ res.json(enrichedFamily(result));
 });
 
 /* EcoFlow official Open API. Read-only: no device control endpoints are exposed. */
@@ -1947,7 +1963,7 @@ installChores(app,{guard,users:()=>database.users,persist,dashboardRole});
 app.get('/dashboard-sync/family-calendar',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view family calendar data'});
  const result=await readCalendarFeed('family');
- res.json({...familyFeed(result.events),errors:result.errors,refreshedAt:result.refreshedAt,stale:result.stale});
+ res.json(enrichedFamily(result));
 });
 app.get('/dashboard-sync/energy',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view energy data'});
