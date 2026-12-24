@@ -105,3 +105,54 @@ test('artwork retries smaller transcode if first response is oversized or invali
  const art=await plexArtwork({origin:'https://example.com',token:'secret'},{type:'movie',thumb:'/library/metadata/123/thumb/1'},read);
  assert.ok(art.poster);assert.equal(calls.length,2);assert.match(calls[1],/width=300&height=450/);
 });
+
+import {tmdbNeeded,refreshTMDB} from '../plex-source.mjs';
+test('TMDB only does not mistake Plex art for a successful TMDB fetch; partial cache retries',async()=>{
+ const p={title:'Example Movie',type:'movie',year:2020,art:'plex-webhook'};
+ const settings={plexArtworkSource:'tmdb',plexMode:'full'};
+ const entry={};
+ const item={title:p.title,release_date:'2020-01-01',poster_path:'/poster.jpg',backdrop_path:'/backdrop.jpg'};
+ let pass=0,calls=0;
+ const read=async(url)=>{
+  calls++;
+  if(url.includes('api.themoviedb.org'))return Buffer.from(JSON.stringify({results:[item]}));
+  if(url.includes('poster.jpg')&&pass===0)throw Error('Response too large');
+  return Buffer.from([255,216,255,217]);
+ };
+ assert.equal(tmdbNeeded(settings,entry,p),true);
+ await refreshTMDB(entry,'token',p,read,100000);
+ assert.equal(entry.tmdb.poster,undefined);
+ assert.ok(entry.tmdb.backdrop);
+ assert.equal(entry.tmdbStatus,'Matched title; partial artwork');
+ assert.equal(tmdbNeeded(settings,entry,p),true);
+ const before=calls;
+ await refreshTMDB(entry,'token',p,read,101000);
+ assert.equal(calls,before);
+ pass=1;
+ await refreshTMDB(entry,'token',p,read,161001);
+ assert.ok(entry.tmdb.poster&&entry.tmdb.backdrop);
+ assert.equal(tmdbNeeded(settings,entry,p),false);
+ assert.equal(tmdbNeeded({plexArtworkSource:'plex',plexMode:'full'},{},p),false);
+ assert.equal(tmdbNeeded({plexArtworkSource:'auto',plexMode:'card'},{},p),false);
+});
+test('TMDB retries empty search and reports safe authentication errors',async()=>{
+ const entry={},p={title:'Example Movie',type:'movie',year:2020};
+ await refreshTMDB(entry,'token',p,async()=>Buffer.from('{"results":[]}'),100000);
+ assert.equal(entry.tmdbStatus,'No unique title/year match');
+ assert.equal(tmdbNeeded({plexArtworkSource:'tmdb'},entry,p),true);
+ await refreshTMDB(entry,'token',p,async()=>{throw Error('HTTP 401')},161001);
+ assert.equal(entry.tmdbStatus,'TMDB rejected access token');
+ await refreshTMDB(entry,'token',p,async()=>{throw Error('secret-token')},222002);
+ assert.equal(entry.tmdbStatus,'TMDB request failed; will retry');
+});
+test('TMDB artwork retries smaller bounded image sizes',async()=>{
+ const calls=[],p={title:'Example Movie',type:'movie',year:2020};
+ const art=await tmdbArtwork('token',p,async(url)=>{
+  calls.push(url);
+  if(url.includes('api.themoviedb.org'))return Buffer.from(JSON.stringify({results:[{title:p.title,release_date:'2020-01-01',poster_path:'/poster.jpg'}]}));
+  if(url.includes('/w500/'))throw Error('Response too large');
+  return Buffer.from([255,216,255,217]);
+ });
+ assert.ok(art.poster);
+ assert.ok(calls.some(url=>url.includes('/w342/')));
+});

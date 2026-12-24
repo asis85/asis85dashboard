@@ -1339,7 +1339,8 @@ async function loadPlexAdmin(){
   $('plexConnectionStatus').textContent=data.configured?'Webhook enabled · waiting for Plex events':'No webhook configured';
   $('plexRotate').textContent=data.configured?'Regenerate URL':'Generate webhook URL';
   $('plexDisconnect').disabled=!data.configured;
-  $('plexSessions').innerHTML=(data.sessions||[]).map(p=>'<p>'+esc(p.title)+' · '+esc(p.status)+' · '+esc(p.player)+' · '+esc(p.account)+' · Poster: '+(p.posterAvailable?'available':'waiting for artwork')+' · Backdrop: '+(p.backdropAvailable?'available':'waiting for artwork')+'</p>').join('')||'<p class="subtle">No recent playback.</p>';
+  const artworkLabel=(available,sources)=>{if(!sources)return available?'available':'waiting for artwork';const names=[];if(sources.plex)names.push('Plex');if(sources.tmdb)names.push('TMDB');return names.length?'available ('+names.join(' + ')+')':'waiting for artwork'};
+  $('plexSessions').innerHTML=(data.sessions||[]).map(p=>'<p>'+esc(p.title)+' · '+esc(p.status)+' · '+esc(p.player)+' · '+esc(p.account)+' · Poster: '+esc(artworkLabel(p.posterAvailable,p.posterSources))+' · Backdrop: '+esc(artworkLabel(p.backdropAvailable,p.backdropSources))+(p.tmdbStatus?'<br><span class="subtle">TMDB: '+esc(p.tmdbStatus)+'</span>':'')+'</p>').join('')||'<p class="subtle">No recent playback.</p>';
   $('plexHistory').innerHTML=(data.history||[]).map(p=>'<p>'+esc(p.event)+' · '+esc(new Date(p.time).toLocaleString())+'</p>').join('')||'<p class="subtle">No events yet.</p>';
  }catch(error){message('Plex status unavailable: '+error.message)}
 }
