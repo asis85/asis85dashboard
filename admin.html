@@ -505,7 +505,7 @@ body.profile-preview-open{overflow:hidden}
 <p>Generate a private URL, then add it under Plex Account settings → Webhooks. Plex Pass is required. The URL is shown only when generated; keep it private.</p>
 <div class="actions"><button type="button" class="primary" id="plexRotate">Generate webhook URL</button><button type="button" id="plexDisconnect">Disable webhook</button><button type="button" id="plexRefresh">Refresh status</button></div>
 <div id="plexSecretBox" hidden><label for="plexSecret">Private webhook URL</label><input id="plexSecret" readonly autocomplete="off"><button type="button" id="plexCopy">Copy URL</button></div>
-<h3>Recent playback</h3><div id="plexSessions"></div><h3>Recent accepted events</h3><div id="plexHistory"></div><p class="subtle">Playback and event history are temporary and clear on server restart. Choose the playback mode and filters for each dashboard under Smart Takeover.</p>
+<h3>Recent playback</h3><div id="plexSessions"></div><h3>Recent accepted events</h3><div id="plexHistory"></div><p class="subtle">Playback and event history are temporary and clear on server restart. Choose the playback mode and filters for each dashboard under Smart Takeover. A poster from Plex is not available to a profile set to TMDB only. Choose Automatic to allow either source.</p>
 <button type="button" id="plexOpenProfiles">Open Dashboard Profiles</button></section>
 <section class="card full"><h2>Media server &amp; artwork</h2><p id="plexSourceStatus" aria-live="polite"></p><p>Optional: connect a reachable public HTTPS Plex server for live progress, posters and backgrounds. The token is encrypted and never shown to displays. No local-network HTTP endpoints are accepted.</p>
 <label for="plexServerOrigin">Plex HTTPS server address</label><input id="plexServerOrigin" placeholder="https://your-plex-host:32400" autocomplete="off">
@@ -541,4 +541,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=7"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=55"></script></body></html>
+</main><script src="/dashboard-layout.js?v=7"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=56"></script></body></html>

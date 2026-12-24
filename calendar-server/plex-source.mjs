@@ -65,10 +65,29 @@ export async function tmdbArtwork(token,p,read=boundedHTTPS){
  const query=new URLSearchParams({query:p.title,include_adult:'false'});
  if(type==='movie'&&p.year)query.set('year',String(p.year));
  const doc=JSON.parse((await read('https://api.themoviedb.org/3/search/'+type+'?'+query,{'Authorization':'Bearer '+token,Accept:'application/json'},512*1024)).toString('utf8'));
- const m=tmdbMatch(doc.results,p);if(!m)return {};
- const load=async(path,size)=>{const safe=tmdbImagePath(path);if(!safe)return '';try{return imageData(await read('https://image.tmdb.org/t/p/'+size+safe,{},1024*1024))}catch{return ''}};
- const [poster,backdrop]=await Promise.all([load(m.poster_path,'w500'),load(m.backdrop_path,'w1280')]);
- return {poster,backdrop};
+ const m=tmdbMatch(doc.results,p);if(!m)return {status:'No unique title/year match'};
+ const load=async(path,sizes)=>{const safe=tmdbImagePath(path);if(!safe)return '';for(const size of sizes){try{const image=imageData(await read('https://image.tmdb.org/t/p/'+size+safe,{},1024*1024));if(image)return image}catch{}}return ''};
+ const [poster,backdrop]=await Promise.all([load(m.poster_path,['w500','w342','w185']),load(m.backdrop_path,['w1280','w780','w300'])]);
+ return {poster,backdrop,status:poster&&backdrop?'Artwork ready':!poster&&!backdrop?'Matched title; artwork unavailable':'Matched title; partial artwork'};
+}
+export function tmdbNeeded(settings,entry,p){
+ const source=settings.plexArtworkSource||'auto';
+ if(source==='plex')return false;
+ const poster=settings.plexPoster!==false&&!entry.tmdb?.poster&&(source==='tmdb'||!(entry.plex?.poster||p.art));
+ const backdrop=settings.plexMode==='full'&&settings.plexBackdrop!==false&&!entry.tmdb?.backdrop&&(source==='tmdb'||!entry.plex?.backdrop);
+ return poster||backdrop;
+}
+export async function refreshTMDB(entry,token,p,read=boundedHTTPS,now=Date.now()){
+ if(entry.tmdbAttempt!==undefined&&now-entry.tmdbAttempt<=60000)return;
+ entry.tmdbAttempt=now;
+ entry.tmdbStatus='Checking TMDB';
+ try{
+  const result=await tmdbArtwork(token,p,read);
+  entry.tmdb={...entry.tmdb};for(const name of ['poster','backdrop'])if(result[name])entry.tmdb[name]=result[name];
+  entry.tmdbStatus=entry.tmdb.poster&&entry.tmdb.backdrop?'Artwork ready':result.status;
+ }catch(error){
+  entry.tmdbStatus=/^HTTP (401|403)$/.test(error.message)?'TMDB rejected access token':error.message==='HTTP 429'?'TMDB rate limited; will retry':'TMDB request failed; will retry';
+ }
 }
 // Recover artwork from the authenticated library even when Plex did not attach
 // a thumbnail to a pause/resume webhook or the exact live session is unavailable.

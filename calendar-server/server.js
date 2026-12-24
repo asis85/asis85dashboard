@@ -10,7 +10,7 @@ import ICAL from 'ical.js';
 import {calendarProviders, familyCalendarIds, selectedCalendars, validateCalendarSelection, connectionSelection, calendarSnapshot, sameCalendarSnapshot, plainCalendarText, familyFeed} from './smart-calendar.mjs';
 import {createNewsService,validateNewsSetting} from './news.mjs';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
-import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbArtwork} from './plex-source.mjs';
+import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbNeeded,refreshTMDB} from './plex-source.mjs';
 
 const app=express();
 const getDashboardNews=createNewsService();
@@ -1992,7 +1992,10 @@ app.get('/integrations/plex',guard,(req,res)=>{
  currentPlex(r.sessions);
  const sessions=[...r.sessions.values()].map(({art,summary,ratingKey,...p})=>{
   const cached=r.artwork.get(p.serverId+':'+ratingKey)||{};
-  return {...p,webhookArtwork:!!art,posterAvailable:!!(art||cached.plex?.poster||cached.tmdb?.poster),backdropAvailable:!!(cached.plex?.backdrop||cached.tmdb?.backdrop)};
+  return {...p,webhookArtwork:!!art,posterAvailable:!!(art||cached.plex?.poster||cached.tmdb?.poster),backdropAvailable:!!(cached.plex?.backdrop||cached.tmdb?.backdrop),
+   posterSources:{plex:!!(art||cached.plex?.poster),tmdb:!!cached.tmdb?.poster},
+   backdropSources:{plex:!!cached.plex?.backdrop,tmdb:!!cached.tmdb?.backdrop},
+   tmdbStatus:!state.plexSource?.tmdbToken?'TMDB not configured':cached.tmdbStatus||'Awaiting artwork request from a display using TMDB'};
  });
  res.json({configured:!!cfg?.hash,history:r.history,sessions,source:{plexConfigured:!!state.plexSource?.token,origin:state.plexSource?.origin||'',tmdbConfigured:!!state.plexSource?.tmdbToken,connection:r.connection||null}});
 });
@@ -2073,10 +2076,9 @@ function enrichPlex(tenant,settings,p){
    if(ended){r.sessions.delete(key);return}
   }else if(cfg.token){r.connection='Webhook server differs from configured Plex server'}
   if(!same())return;
-  const wantsTMDB=settings.plexArtworkSource==='tmdb'||settings.plexArtworkSource!=='plex'&&(!entry.plex?.poster&&!p.art||settings.plexMode==='full'&&!entry.plex?.backdrop);
-  if(cfg.tmdbToken&&wantsTMDB&&!entry.tmdb&&Date.now()-(entry.tmdbAttempt||0)>60000){
-   entry.tmdbAttempt=Date.now();try{entry.tmdb=await tmdbArtwork(cfg.tmdbToken,p)}catch{}
-  }
+  // Retry missing artwork, even when a previous search returned an empty
+  // or partial result. Strict TMDB-only profiles never receive Plex images.
+  if(cfg.tmdbToken&&tmdbNeeded(settings,entry,p))await refreshTMDB(entry,cfg.tmdbToken,p);
  })().catch(()=>{}).finally(()=>{r.busy=false});
 }
 function authorizePlex(req,res,next){
