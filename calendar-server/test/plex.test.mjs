@@ -156,3 +156,38 @@ test('TMDB artwork retries smaller bounded image sizes',async()=>{
  assert.ok(art.poster);
  assert.ok(calls.some(url=>url.includes('/w342/')));
 });
+
+test('start webhook with runtime but missing offset displays estimated progress immediately',()=>{
+ const sessions=new Map();
+ const start={...payload,event:'media.play',Metadata:{...payload.Metadata,duration:600000}};
+ applyPlex(sessions,start,'',1000);
+ let p=currentPlex(sessions,{},1000);
+ assert.deepEqual(p.progress,{duration:600000,offset:0,sampledAt:1000});
+ assert.equal(p.progressSource,'estimated');
+ assert.equal(progressAt(p,11000).offset,10000);
+ // Duplicate start event without a position must not rewind.
+ applyPlex(sessions,{...start,event:'playback.started'},'',11000);
+ assert.equal(currentPlex(sessions,{},11000).progress.offset,10000);
+ // An actual pause position corrects the estimated start (including resumed movies).
+ applyPlex(sessions,{...start,event:'media.pause',Metadata:{...payload.Metadata,viewOffset:180000}},'',12000);
+ p=currentPlex(sessions,{},22000);
+ assert.equal(p.progressSource,'webhook');assert.equal(progressAt(p,22000).offset,180000);
+ applyPlex(sessions,{...start,event:'media.resume'},'',23000);
+ assert.equal(progressAt(currentPlex(sessions,{},33000),33000).offset,190000);
+ // A different movie cannot inherit the previous movie's duration or position.
+ applyPlex(sessions,{...start,Metadata:{...payload.Metadata,ratingKey:'next',duration:900000}},'',34000);
+ assert.equal(currentPlex(sessions,{},34000).progress.offset,0);
+});
+test('missing runtime, invalid offsets and first resume/pause do not invent progress',()=>{
+ for(const [event,metadata] of [
+  ['media.play',{}],['media.play',{duration:600000,viewOffset:-1}],
+  ['media.play',{duration:600000,viewOffset:'bad'}],
+  ['media.resume',{duration:600000}],['media.pause',{duration:600000}]
+ ]){
+  const sessions=new Map();applyPlex(sessions,{...payload,event,Metadata:{...payload.Metadata,...metadata}},'',1000);
+  assert.equal(currentPlex(sessions,{},1000).progress,null);
+ }
+ assert.deepEqual(playbackProgress({duration:'600000',viewOffset:'120000'},1000),{duration:600000,offset:120000,sampledAt:1000});
+ assert.equal(playbackProgress({duration:'600000',viewOffset:''}),null);
+ assert.equal(playbackProgress({duration:'600000',viewOffset:false}),null);
+});

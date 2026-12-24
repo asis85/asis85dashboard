@@ -40,8 +40,13 @@ export function mediaPath(v){return typeof v==='string'&&/^\/library\/metadata\/
 export function findSession(doc,p){
  return (Array.isArray(doc?.MediaContainer?.Metadata)?doc.MediaContainer.Metadata:[]).find(m=>String(m.ratingKey)===p.ratingKey&&String(m.User?.id)===p.accountId&&String(m.Player?.machineIdentifier??m.Player?.uuid)===p.playerId);
 }
+// Plex JSON may encode millisecond measurements as numbers or digit strings.
+export function plexMilliseconds(value){
+ if(typeof value==='string'&&/^\d{1,11}$/.test(value))value=Number(value);
+ return Number.isSafeInteger(value)&&value>=0?value:NaN;
+}
 export function playbackProgress(m,now=Date.now()){
- const duration=m?.duration,offset=m?.viewOffset;
+ const duration=plexMilliseconds(m?.duration),offset=plexMilliseconds(m?.viewOffset);
  if(!Number.isFinite(duration)||duration<=0||duration>86400000||!Number.isFinite(offset)||offset<0||offset>duration)return null;
  return {duration,offset,sampledAt:now};
 }

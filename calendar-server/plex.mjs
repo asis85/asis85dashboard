@@ -50,11 +50,20 @@ export function applyPlex(sessions,payload,art='',now=Date.now()){
  }
  if(event==='media.pause'&&old&&old.ratingKey!==ratingKey)return false;
  const same=old?.ratingKey===ratingKey;
- const progress=playbackProgress(m,now)||(same?progressAt(old,now):null);
+ // A start webhook often includes the full runtime but not viewOffset.
+ // Use a visibly estimated start only for a new play/start; do not invent a
+ // position for a first resume or pause. Real samples replace estimates.
+ const duration=m.duration==null&&same?old.progress?.duration:m.duration;
+ const sample=playbackProgress({duration,viewOffset:m.viewOffset},now);
+ const carried=same?progressAt(old,now):null;
+ const estimate=!same&&(event==='media.play'||event==='playback.started')&&m.viewOffset==null?
+  playbackProgress({duration,viewOffset:0},now):null;
+ const progress=sample||carried||estimate;
+ const progressSource=sample?'webhook':progress?'estimated':null;
  const title=clean(m.type==='episode'?m.grandparentTitle:m.title)||clean(m.title)||'Unknown title';
  const item={ratingKey,playerId,accountId,serverId,player:clean(player.title),account:clean(account.title),title,
   episode:m.type==='episode'?clean(m.title):'',type:m.type,season:Number.isInteger(m.parentIndex)?m.parentIndex:null,episodeNumber:Number.isInteger(m.index)?m.index:null,
-  year:Number.isInteger(m.year)?m.year:null,rating:clean(m.contentRating,24),summary:clean(m.summary,600),status:event==='media.pause'?'paused':'playing',art:art||(same?old.art:''),progress,progressSource:progress?'webhook':null,updatedAt:now};
+  year:Number.isInteger(m.year)?m.year:null,rating:clean(m.contentRating,24),summary:clean(m.summary,600),status:event==='media.pause'?'paused':'playing',art:art||(same?old.art:''),progress,progressSource,updatedAt:now};
  sessions.set(key,item);
  if(sessions.size>12)sessions.delete([...sessions.entries()].sort((a,b)=>a[1].updatedAt-b[1].updatedAt)[0][0]);
  return true;
