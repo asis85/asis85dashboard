@@ -43,3 +43,11 @@ In Admin, open **My account → Date & time** and save your time zone (for examp
 Browser displays, including Raspberry Pi Home OS kiosks, sample the server clock during the existing 15-second settings polling and advance it using a monotonic clock between network responses. Time zone rules handle daylight saving automatically. A paired display caches its last effective zone for offline restarts; after a restart without a server connection, the device clock is used until synchronization resumes. Weather sunrise and sunset stay in the forecast location's time zone. Keep the Pi system clock synchronized separately for HTTPS and OS tasks. Existing native tvOS/iPadOS clients remain compatible with the extended API but need a native update to consume the new fields.
 
 Redeploy both the dashboard web service and calendar backend. No Pi image change is needed for the centralized browser clock.
+
+### Viewing distance and stock logos
+
+In **Admin → Dashboard Profiles → Appearance → Text size & viewing distance**, select Standard (unchanged), Up close, Across the room, Far away, or Custom, and optionally enter the physical screen diagonal. A 14-inch screen approximately 7 feet away is a good starting point for **Across the room / 14 inches**. The effective font preference is about 141% before fitting the available card area. Override an individual position under **Appearance → Card appearance → Text size** (80–160%). The existing clock and current-weather sizing remain unchanged by distance presets.
+
+In **Widgets → Stocks**, choose company logos, name visibility and logo size. Intraday charts, session prices, market status and scrolling/rotation remain independent. Logos are fetched through the calendar service from a fixed list of known issuer domains, cached for 24 hours, and may be unavailable; the symbol always stays visible.
+
+Home OS's Night button now dims using a non-interactive fixed overlay rather than filtering the entire body. The dashboard viewport cannot scroll; settings retain their internal scrolling. This is a dashboard web update and does not require reflashing a paired Home OS display.
