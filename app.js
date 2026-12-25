@@ -123,7 +123,7 @@ let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
 let tickerEpoch=Date.now(),tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=0,tickerMeasureFrame=0;
-// News is browser-only until the native clients add this widget. Data is never
+// News data is never
 // stored in localStorage, and an in-flight response cannot cross profile/account scopes.
 let newsArticles=[],newsCursor=0,newsLastRotate=0,newsLastFetch=0,newsScope='',newsRequestId=0,newsBusy=false,newsError='',newsStale=false,newsUnavailable=[];
 function wantsNews(){return (!isProfilePreview||profilePreviewReady)&&(browserTVSlots().some(slot=>slot.widgets.includes('News'))||bottomStripPresent()&&DashboardLayout.bottomWidgets(s).includes('news'))}
@@ -367,10 +367,11 @@ function renderBrowserBottomStrip(){
  const headerText=(title,icon)=>headerMode==='icon'?icon:headerMode==='full'&&s.cardHeaderMode==='custom'?icon+' '+title:title;
  node.classList.toggle('has-fact',mode==='facts');
  if(mode!=='facts')node.style.removeProperty('--bottom-fact-font');
+ if(mode!=='news')node.style.removeProperty('--adaptive-text-scale');
  if(mode==='news'){
   tickerSignature='';node.classList.remove('has-stock-ticker');node.classList.add('has-news');
   const html='<strong'+(headerMode==='hidden'?' hidden':'')+'>'+headerText('NEWS','▤')+'</strong>'+newsHTML(true);if(node._newsHTML!==html){node.innerHTML=html;node._newsHTML=html}
-  return;
+  scheduleAdaptiveText();return;
  }
  node.classList.remove('has-news');node._newsHTML=null;
  if(mode==='stocks'){
@@ -393,31 +394,82 @@ function renderBrowserBottomStrip(){
  label.textContent=headerText('DID YOU KNOW?','✧');label.hidden=headerMode==='hidden';content.className='bottom-fact';content.textContent=fact.text;
  if(fact.source)content.title=fact.source;
  while(node.firstChild)node.removeChild(node.firstChild);
- node.appendChild(label);node.appendChild(content);fitBottomFact();
+ node.appendChild(label);node.appendChild(content);scheduleAdaptiveText();
 }
-function fitBottomFact(){
- const node=$('browserBottomStrip'),fact=node?.querySelector('.bottom-fact'),label=node?.querySelector('strong');
- if(!fact||!label)return;
- node.style.removeProperty('--bottom-fact-font');
- // Small screens let the entire strip grow with the fact instead of
- // lowering the font size to squeeze it into a fixed-height box.
- if(window.innerWidth<=760||window.innerHeight<=540||!node.clientHeight||!node.clientWidth)return;
- const style=window.getComputedStyle(node);
- const availableHeight=node.clientHeight-parseFloat(style.paddingTop||0)-parseFloat(style.paddingBottom||0)-(label.hidden?0:label.getBoundingClientRect().height+(parseFloat(style.rowGap)||4))-1;
- const width=fact.clientWidth;
- if(availableHeight<=0||!width)return;
- const fits=size=>{
-  node.style.setProperty('--bottom-fact-font',size+'px');
-  return Math.ceil(fact.getBoundingClientRect().height)<=availableHeight&&fact.scrollWidth<=width+1;
+// Fit the natural, unclamped content, not the clipped layout box. All text
+// groups start again at the profile's preferred size on every measurement.
+function fitAdaptiveGroup(group,setSize){
+ const height=group.clientHeight,width=group.clientWidth;
+ if(!height||!width)return;
+ const bounds=group.getBoundingClientRect(),style=getComputedStyle(group);
+ const top=bounds.top+group.clientTop+parseFloat(style.paddingTop||0);
+ const left=bounds.left+group.clientLeft+parseFloat(style.paddingLeft||0);
+ const right=bounds.right-parseFloat(style.borderRightWidth||0)-parseFloat(style.paddingRight||0);
+ const texts=Array.from(group.querySelectorAll('.news-headline,.family-title,.family-description,.bottom-fact'));
+ const range=document.createRange();
+ const bottom=bounds.bottom-parseFloat(style.borderBottomWidth||0)-parseFloat(style.paddingBottom||0);
+ const fits=scale=>{
+  setSize(scale);
+  return Array.from(group.children).every(child=>{
+   if(child.hidden||getComputedStyle(child).display==='none')return true;
+   const rect=child.getBoundingClientRect();
+   return rect.top>=top-1&&rect.bottom<=bottom+1&&child.scrollWidth<=child.clientWidth+1;
+  })&&group.scrollWidth<=width+1&&texts.every(text=>{
+   range.selectNodeContents(text);
+   const rect=range.getBoundingClientRect();
+   return !text.textContent.trim()||rect.top>=top-.5&&rect.bottom<=bottom&&rect.left>=left-.5&&rect.right<=right+.5;
+  });
  };
- let high=Math.min(42,Math.max(20,width/20))*Number(node.style.getPropertyValue("--readability-scale")||1),low=0;
- if(fits(high))low=high;
- else for(let n=0;n<8;n++){
-  const mid=(low+high)/2;
-  if(fits(mid))low=mid;else high=mid;
- }
- node.style.setProperty('--bottom-fact-font',Math.max(.1,Math.floor(low*100)/100)+'px');
+ if(fits(1))return;
+ let low=0,high=1;
+ for(let n=0;n<11;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
+ // Keep an unmeasurably small or hidden card from receiving a zero font.
+ setSize(Math.max(.001,Math.floor(low*1000)/1000));
 }
+function adaptiveFixedLayout(){
+ return window.innerWidth>760&&window.innerHeight>540||
+  document.documentElement.classList.contains('home-os-display')&&window.innerWidth>window.innerHeight;
+}
+let adaptiveFrame=0,adaptiveObserved=[];
+const adaptiveObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>scheduleAdaptiveText()):null;
+function scheduleAdaptiveText(){
+ if(adaptiveFrame)return;
+ adaptiveFrame=requestAnimationFrame(()=>{adaptiveFrame=0;fitAdaptiveText()});
+}
+function fitAdaptiveText(){
+ const fixed=adaptiveFixedLayout(),targets=[];
+ for(const content of document.querySelectorAll('[data-widget="News"] .widget-content,[data-widget="Household Messages"] .widget-content')){
+  content.style.removeProperty('--adaptive-text-scale');
+  const group=content.querySelector('.news-story:not(.news-ticker),.news-list,.family-content:not(.family-empty)');
+  if(fixed&&group&&content.clientHeight&&content.clientWidth){
+   targets.push(content);
+   fitAdaptiveGroup(group,scale=>content.style.setProperty('--adaptive-text-scale',String(scale)));
+  }
+ }
+ const strip=$('browserBottomStrip');
+ if(strip){
+  strip.style.removeProperty('--adaptive-text-scale');
+  const news=strip.querySelector('.news-story:not(.news-ticker)');
+  if(fixed&&(news||strip.classList.contains('has-fact'))){
+   targets.push(strip);
+   if(news)fitAdaptiveGroup(news,scale=>strip.style.setProperty('--adaptive-text-scale',String(scale)));
+   else{
+    const fact=strip.querySelector('.bottom-fact');
+    if(fact&&fact.clientWidth){
+     const preferred=Math.min(42,Math.max(20,fact.clientWidth/20))*Number(strip.style.getPropertyValue('--readability-scale')||1);
+     fitAdaptiveGroup(strip,scale=>strip.style.setProperty('--bottom-fact-font',preferred*scale+'px'));
+    }
+   }
+  }else strip.style.removeProperty('--bottom-fact-font');
+ }
+ // Watch the allocated boxes, not text whose font size we change ourselves.
+ if(adaptiveObserver){
+  for(const target of adaptiveObserved)if(!targets.includes(target))adaptiveObserver.unobserve(target);
+  for(const target of targets)if(!adaptiveObserved.includes(target))adaptiveObserver.observe(target);
+  adaptiveObserved=targets;
+ }
+}
+if(document.fonts?.ready)document.fonts.ready.then(scheduleAdaptiveText);
 window.addEventListener('resize',measureTicker);
 const tickerMotionPreference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
 if(tickerMotionPreference?.addEventListener)tickerMotionPreference.addEventListener('change',()=>{tickerSignature='';renderBrowserBottomStrip()});
@@ -1301,7 +1353,7 @@ function renderBrowserFourCards(grid){
  nextCards.forEach((card,i)=>{if(grid.children[i]!==card)grid.insertBefore(card,grid.children[i]||null)});
 }
 let gridFrame=0;
-function scheduleGridLayout(){if(gridFrame)cancelAnimationFrame(gridFrame);gridFrame=requestAnimationFrame(()=>{gridFrame=0;fitBrowserCards();fitBottomFact()})}
+function scheduleGridLayout(){if(gridFrame)cancelAnimationFrame(gridFrame);gridFrame=requestAnimationFrame(()=>{gridFrame=0;fitBrowserCards();fitAdaptiveText()})}
 window.addEventListener('resize',scheduleGridLayout,{passive:true});
 function pagedCalendarHTML(){
  const today=localDayKey(dashboardNow());
