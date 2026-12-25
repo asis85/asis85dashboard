@@ -158,7 +158,21 @@
   return {panel:blendBrand(primary,'#08121F',0.65),background:blendBrand(primary,'#08121F',0.55),
    accent:blendBrand(accent,'#FFFFFF',0.65),logo:!neutral&&logos===true?(data.logo||brandLogo(fallbackLogo)):'',code:String(team.abbr||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)||'TEAM'};
  }
- var api={seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
+ // Viewing distance is a preference, not a device detection heuristic.
+ function readabilityScale(config,index,widget){
+  config=config||{};
+  var override=config.cardAppearance&&config.cardAppearance[String(index)]&&config.cardAppearance[String(index)].fontScale;
+  if(typeof override==='number'&&isFinite(override))return Math.max(.8,Math.min(1.6,override/100));
+  var mode=config.viewingDistance||'standard';
+  if(mode==='standard'||widget==='Clock'||widget==="Today's Weather")return 1;
+  var feet=mode==='close'?3:mode==='room'?7:mode==='far'?12:Math.max(1,Math.min(30,Number(config.viewingDistanceFeet)||7));
+  var scale=mode==='close'?1:mode==='room'?1.2:mode==='far'?1.35:feet<=3?1:feet<=7?1+(feet-3)*.05:Math.min(1.35,1.2+(feet-7)*.03);
+  var diagonal=Number(config.viewingScreenInches)||0;
+  if(diagonal>=7&&diagonal<=120)scale+=Math.max(-.12,Math.min(.22,(feet*12/diagonal-3)*.07));
+  return Math.max(.9,Math.min(1.6,Math.round(scale*100)/100));
+ }
+ function stockLogoScale(config){return [80,100,125].indexOf(Number(config&&config.stockLogoSize))>=0?Number(config.stockLogoSize)/100:1}
+ var api={readabilityScale:readabilityScale,stockLogoScale:stockLogoScale,seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

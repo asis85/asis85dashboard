@@ -66,7 +66,7 @@ async function fetchPublicAsset(raw,{signal=AbortSignal.timeout(8000),maxBytes=M
 async function fetchPublicFeed(raw){
  return (await fetchPublicAsset(raw)).bytes.toString('utf8');
 }
-async function fetchPublicLogo(raw,signal){
+export async function fetchPublicLogo(raw,signal){
  return fetchPublicAsset(raw,{signal,maxBytes:LOGO_BYTES,accept:'image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon'});
 }
 // Accept bounded raster images, never HTML, SVG, or arbitrary external image

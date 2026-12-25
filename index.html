@@ -879,8 +879,68 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
 #dlg.home-os-settings #saved{grid-column:1/-1;margin:0}
 #dlg.home-os-settings #saved:empty{display:none}
 @media(max-width:630px){#dlg.home-os-settings[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}#dlg.home-os-settings #tabs{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);max-width:100%}}
+
+/* Profile readability: explicit text dimensions retain the existing fitting
+   algorithms. Logos are a separate, optional, fixed-size image. */
+.stock-company-logo{display:block;flex:none;width:calc(24px * var(--stock-logo-scale,1));height:calc(24px * var(--stock-logo-scale,1));object-fit:contain;padding:2px;background:#fff;border-radius:5px}
+.stock-company-logo[hidden]{display:none!important}
+.stock-line>div.stock-identity{flex-direction:row;align-items:center;gap:7px;overflow:hidden}
+.stock-identity>div{display:flex;flex-direction:column;min-width:0}
+.stock-line strong{font-size:calc(15px * var(--readability-scale,1))}
+.stock-line small{font-size:calc(11px * var(--readability-scale,1))}
+.card[data-widget="Stocks"] .stock-open-row,.card[data-widget="Stocks"] .stock-rotation{font-size:calc(11px * var(--readability-scale,1))}
+.stock-market-row small,.card[data-widget="Stocks"] .stock-disclaimer{font-size:calc(10px * var(--readability-scale,1))}
+.tv-weather-day{font-size:calc(clamp(12px,1.15vw,20px) * var(--readability-scale,1))}
+.tv-weather-week-head{font-size:calc(.72em * var(--readability-scale,1))}
+.tv-weather-week .tv-weather-location{font-size:calc(.9em * var(--readability-scale,1))}
+.tv-calendar-row{font-size:calc(clamp(12px,1.13vw,20px) * var(--readability-scale,1))}
+.calendar-event-title{font-size:calc(14px * var(--readability-scale,1))}
+.calendar-event-time{font-size:calc(12px * var(--readability-scale,1))}
+.card[data-widget="Weather"] .forecast-day small{font-size:calc(11px * var(--readability-scale,1))}
+.card[data-widget="Weather"] .forecast-day .forecast-high,.card[data-widget="Weather"] .forecast-day .forecast-low{font-size:calc(1em * var(--readability-scale,1))}
+.card[data-widget="Weather"] .forecast-day .forecast-rain{font-size:calc(10px * var(--readability-scale,1))}
+.ticker-card{flex-basis:calc(clamp(290px,22vw,420px) * var(--readability-scale,1));width:calc(clamp(290px,22vw,420px) * var(--readability-scale,1))}
+.ticker-card.compact{flex-basis:calc(clamp(155px,12vw,230px) * var(--readability-scale,1));width:calc(clamp(155px,12vw,230px) * var(--readability-scale,1))}
+.ticker-name{align-items:center}
+.ticker-name .stock-company-logo{width:calc(clamp(14px,1.6vw,24px) * var(--stock-logo-scale,1));height:calc(clamp(14px,1.6vw,24px) * var(--stock-logo-scale,1))}
+.ticker-name b{font-size:calc(clamp(12px,1vw,18px) * var(--readability-scale,1))}
+.ticker-name span{font-size:calc(clamp(9px,.7vw,12px) * var(--readability-scale,1))}
+.ticker-price-line>b{font-size:calc(clamp(15px,1.45vw,24px) * var(--readability-scale,1))}
+.ticker-change{font-size:calc(clamp(9px,.72vw,13px) * var(--readability-scale,1))}
+.ticker-stats{font-size:calc(clamp(9px,.68vw,12px) * var(--readability-scale,1))}
+.ticker-quote-status{font-size:calc(clamp(8px,.61vw,10px) * var(--readability-scale,1))}
+.ticker-heading>b{font-size:calc(clamp(9px,.9vw,15px) * var(--readability-scale,1))}
+.ticker-heading>span{font-size:calc(clamp(9px,.73vw,12px) * var(--readability-scale,1))}
+
+/* Home OS is an appliance viewport, unlike a normal mobile browser.
+   A body filter creates a new containing block for fixed overlays and can
+   expose page scrollbars. Use a fixed dimmer instead, without changing layout.
+   Top-layer settings dialogs retain their own internal scrolling. */
+html.home-os-display,html.home-os-display body{width:100%;height:100%;min-height:0;overflow:hidden;overscroll-behavior:none}
+html.home-os-display body.dim{filter:none}
+html.home-os-display body.dim::after{content:"";position:fixed;inset:0;pointer-events:none;background:rgba(0,0,0,.42);z-index:2147483646}
+html.home-os-display body.browser-apple-tv main{width:100%;height:100vh!important;height:100dvh!important;min-height:0!important;overflow:hidden!important}
+@media(orientation:landscape) and (max-height:540px){
+ html.home-os-display body.browser-apple-tv #grid.browser-four-grid{flex:1 1 0!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:repeat(2,minmax(0,1fr))!important}
+ html.home-os-display body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{min-height:0!important;height:100%!important}
+ html.home-os-display body.browser-apple-tv #grid.browser-four-grid>.browser-four-card .widget-content{overflow:hidden}
+ html.home-os-display body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Photos"] .photo-stage{height:auto;flex:1}
+ html.home-os-display body.browser-apple-tv .browser-bottom-strip{height:clamp(60px,var(--bottom-strip-height,14vh),100px);min-height:0;flex-wrap:nowrap}
+}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card{font-size:calc(clamp(12px,1.1vw,19px)*var(--readability-scale,1))}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card h2{font-size:calc(clamp(11px,1.05vw,18px)*var(--readability-scale,1))!important}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .clock-main #time{font-size:var(--clock-headerless-size,calc(clamp(27px,min(6.6vw,12vh),125px)*var(--readability-scale,1)))!important}
+body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .has-info #time{font-size:var(--clock-headerless-size,calc(clamp(24px,min(5.6vw,9vh),106px)*var(--readability-scale,1)))!important}
+@media(min-width:761px){body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .clock-main #date{font-size:calc(clamp(11px,1.3vw,23px)*var(--readability-scale,1))}}
+@media(max-width:600px){body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Clock"] .clock-main #time{font-size:calc(clamp(24px,9vw,55px)*var(--readability-scale,1))!important}}
+.tv-voyage-ship{font-size:calc(clamp(14px,1.5vw,27px)*var(--readability-scale,1))}
+.tv-voyage-details h3{font-size:calc(clamp(12px,1.15vw,20px)*var(--readability-scale,1))}
+.news-headline{font-size:calc(clamp(18px,min(2.6vw,5.2vh),54px)*var(--readability-scale,1))}
+.news-list article .news-headline{font-size:calc(clamp(13px,1.2vw,23px)*var(--readability-scale,1))}
+.family-title{font-size:calc(clamp(18px,2vw,36px)*var(--readability-scale,1))}
+.family-description{font-size:calc(clamp(14px,1.4vw,25px)*var(--readability-scale,1))}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main><header><div><h1 id="dashboardBrandTitle">DIGITAL<span>OXIDE</span></h1><small id="dashboardBrandSubtitle">HOME COMMAND CENTER</small></div><div class="row"><a id="adminLink" href="/admin">Admin Portal</a><button id="night">◐ Night</button> <button id="full">⛶ Fullscreen</button> <button id="displayProfileButton" type="button" hidden>▣ Profile</button> <button id="choresButton" type="button" hidden>✓ Chores</button> <button id="settings">⚙ Settings</button></div></header><p id="greeting" style="margin-top:22px"></p><div class="layout-actions" hidden><button id="syncStatus" type="button" class="sync-state">Local only</button></div><div id="grid"></div><div id="remoteClock"><strong id="remoteClockTime">—</strong><small id="remoteClockDate"></small></div><footer>Digitaloxide Home · v4.7 · <a href="/admin">Account / Admin Portal</a> · <a href="weather.html">Full weather center</a></footer></main><dialog id="displayProfileDialog"><div class="row"><h2>Switch dashboard profile</h2><button id="displayProfileClose" type="button">Close</button></div><label for="displayProfileChoices">Available profiles</label><select id="displayProfileChoices"></select><p id="displayProfileStatus" role="status"></p><button id="displayProfileApply" type="button">Apply profile</button></dialog><dialog id="dlg"><div class="row"><h2>Settings Center</h2><div class="row"><button id="homeOSSettings" type="button" hidden title="Network, display, updates and power">⚙ Device settings</button><button id="close">Done</button></div></div><nav id="tabs"></nav><div id="panel"></div><p class="status" id="saved"></p></dialog><div id="tvPairOverlay" class="tv-pair-overlay" hidden><div class="tv-pair-box"><h2>Connect this display</h2><p>Enter this code in the Digitaloxide Admin Portal on your phone or computer.</p><div class="tv-pair-code" id="tvPairCode">—</div><p id="tvPairMessage"></p><button id="tvPairNew" type="button">New code</button><button id="tvPairCancel" type="button">Cancel</button></div></div><div id="morningOverlay" class="experience-overlay" role="dialog" aria-label="Good morning briefing" hidden></div><div id="eventReminderOverlay" class="experience-overlay" role="status" aria-label="Calendar reminder" hidden></div><div id="gameTakeover" class="experience-overlay" role="dialog" aria-label="Live game day scoreboard" hidden></div><div id="dashboardStartupNotice" role="alert" hidden></div><div id="pairingRestoreNotice" role="status" hidden><strong>DIGITAL<span>OXIDE</span></strong><p>Restoring your display connection…</p><small>Waiting for Home OS pairing storage. Your existing display is not being removed.</small></div><div id="pairingBackupNotice" role="alert" hidden>Display connected, but Home OS could not verify its pairing backup. Do not unplug yet. The display will retry automatically; if this remains visible, check the installed Home OS version and native bridge.</div>
-<div id="choresOverlay" role="dialog" aria-label="Family chores" hidden><div class="chore-overlay-head"><div><small>DIGITALOXIDE · FAMILY CHORES</small><h2>Today’s chores</h2></div><button id="choreBoardClose" type="button">↩ Dashboard</button></div><p id="choreBoardProgress"></p><div id="choreBoardList" class="chore-board"></div><form id="chorePinForm" hidden><h3 id="chorePinTitle"></h3><label for="choreBoardPin">Personal PIN</label><input id="choreBoardPin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" required autocomplete="off"><button>Confirm complete</button><button id="chorePinCancel" type="button">Cancel</button><p id="choreBoardStatus" role="status"></p></form></div><div id="sportsNotice" role="status" aria-live="polite" hidden></div><div id="plexOverlay" hidden><div class="plex-header"><span>PLEX · NOW PLAYING</span><button id="plexDismiss" type="button">Dashboard</button></div><div class="plex-content"></div></div><script src="dashboard-time.js"></script><script src="dashboard-layout.js?v=7"></script>
+<div id="choresOverlay" role="dialog" aria-label="Family chores" hidden><div class="chore-overlay-head"><div><small>DIGITALOXIDE · FAMILY CHORES</small><h2>Today’s chores</h2></div><button id="choreBoardClose" type="button">↩ Dashboard</button></div><p id="choreBoardProgress"></p><div id="choreBoardList" class="chore-board"></div><form id="chorePinForm" hidden><h3 id="chorePinTitle"></h3><label for="choreBoardPin">Personal PIN</label><input id="choreBoardPin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" required autocomplete="off"><button>Confirm complete</button><button id="chorePinCancel" type="button">Cancel</button><p id="choreBoardStatus" role="status"></p></form></div><div id="sportsNotice" role="status" aria-live="polite" hidden></div><div id="plexOverlay" hidden><div class="plex-header"><span>PLEX · NOW PLAYING</span><button id="plexDismiss" type="button">Dashboard</button></div><div class="plex-content"></div></div><script src="dashboard-time.js"></script><script src="dashboard-layout.js?v=8"></script>
 <script src="display-heartbeat.js?v=64"></script>
 <script>
 (function(){

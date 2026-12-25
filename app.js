@@ -15,7 +15,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -41,6 +41,7 @@ function migrateSportsLayout(config){
 migrateSportsLayout(s);
 const displayClock=DashboardTime.create();
 const homeOSPrefs=DashboardTime.devicePreferences(location.search,previewRequested);
+document.documentElement.classList.toggle("home-os-display",homeOSPrefs.enabled);
 displayClock.setZone(homeOSPrefs.zone||(dedicatedDisplay?s.cachedEffectiveTimeZone:'local'));
 const dashboardNow=()=>new Date(displayClock.now());
 const dashboardEpoch=()=>displayClock.now();
@@ -103,7 +104,7 @@ const sharedFields=[
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
- 'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames',
+ 'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
  'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
@@ -299,6 +300,10 @@ function tickerMoney(value,currency){
 function tickerMarketLabel(state){
  return ({REGULAR:'Market open',PRE:'Pre-market',PREPRE:'Pre-market',POST:'After hours',POSTPOST:'After hours',CLOSED:'Market closed'})[String(state||'').toUpperCase()]||'Status unavailable';
 }
+function stockLogoHTML(q){
+ if(s.stockLogos===false||q.logoAvailable!==true||!q.symbol)return '';
+ return '<img class="stock-company-logo" data-stock-logo alt="" src="/api/calendar/public/stock-logo?symbol='+encodeURIComponent(q.symbol)+'" decoding="async">';
+}
 function tickerCard(q){
  const detailed=s.stockTickerStyle!=='compact',price=tickerNumber(q.price),prev=tickerNumber(q.previous);
  const change=price!==null&&prev!==null&&prev>0?price-prev:null;
@@ -312,7 +317,7 @@ function tickerCard(q){
  const timestamp=quoteDate?(localDayKey(quoteDate)!==localDayKey(dashboardNow())?displayFormat(quoteDate,{month:'short',day:'numeric'})+' ':'')+displayFormat(quoteDate,{hour:'numeric',minute:'2-digit'}):'';
  const status=q.stale?'Saved quote':price===null?'Unavailable':tickerMarketLabel(q.state);
  return '<article class="ticker-card'+(detailed?'':' compact')+'">'+
-  '<div class="ticker-name"><b>'+esc(q.symbol||'—')+'</b>'+(s.stockTickerNames!==false&&q.name&&q.name!==q.symbol?'<span>'+esc(q.name)+'</span>':'')+'</div>'+
+  '<div class="ticker-name">'+stockLogoHTML(q)+'<b>'+esc(q.symbol||'—')+'</b>'+(s.stockTickerNames!==false&&q.name&&q.name!==q.symbol?'<span>'+esc(q.name)+'</span>':'')+'</div>'+
   '<div class="ticker-main"><div class="ticker-price-line"><b>'+esc(tickerMoney(price,q.currency))+'</b><span class="ticker-change stock-'+trend+'">'+esc(movement)+'</span></div>'+
   (detailed&&s.stockTickerCharts!==false?stockSparkline(q.chart,trend,q.symbol,q.chartDay):'')+'</div>'+
   (stats.length?'<div class="ticker-stats">'+stats.map(([label,v])=>'<span>'+label+' <b>'+esc(tickerMoney(v,q.currency))+'</b></span>').join('')+'</div>':'')+
@@ -324,7 +329,7 @@ function tickerPageCount(viewport){
  const width=viewport?.clientWidth||window.innerWidth||320;
  const detailed=s.stockTickerStyle!=='compact';
  const cardWidth=detailed?Math.max(218,Math.min(320,window.innerWidth*.17)):Math.max(155,Math.min(230,window.innerWidth*.12));
- return Math.max(1,Math.floor(width/cardWidth));
+ return Math.max(1,Math.floor(width/(cardWidth*DashboardLayout.readabilityScale(s,4,"Stocks"))));
 }
 function measureTicker(){
  cancelAnimationFrame(tickerMeasureFrame);
@@ -357,6 +362,7 @@ function renderBrowserBottomStrip(){
  applySlotAppearance(node,4);
  const quotes=marketData?.quotes||[];
  const widgets=DashboardLayout.bottomWidgets(s),mode=widgets[bottomStripFace%widgets.length];
+ node.style.setProperty("--readability-scale",String(DashboardLayout.readabilityScale(s,4,mode)));
  const headerMode=DashboardLayout.headerMode(s,mode);node.dataset.headerMode=headerMode;node.setAttribute('aria-label',mode==='facts'?'Random facts':mode==='news'?'News':'Market watch');
  const headerText=(title,icon)=>headerMode==='icon'?icon:headerMode==='full'&&s.cardHeaderMode==='custom'?icon+' '+title:title;
  node.classList.toggle('has-fact',mode==='facts');
@@ -370,7 +376,7 @@ function renderBrowserBottomStrip(){
  if(mode==='stocks'){
   const paged=tickerIsPaged();
   const visible=paged?quotes.slice(tickerPageStart,tickerPageStart+tickerPageSize):quotes;
-  const signature=JSON.stringify([mode,headerMode,quotes,marketError,s.stockTickerStyle,s.stockTickerMovement,s.stockTickerSpeed,s.stockTickerCharts,s.stockTickerOpen,s.stockTickerRange,s.stockTickerNames,paged,paged?tickerPageStart:0,paged?tickerPageSize:0]);
+  const signature=JSON.stringify([mode,headerMode,quotes,marketError,s.stockTickerStyle,s.stockTickerMovement,s.stockTickerSpeed,s.stockTickerCharts,s.stockTickerOpen,s.stockTickerRange,s.stockTickerNames,s.stockLogos,s.stockLogoSize,DashboardLayout.readabilityScale(s,4,"Stocks"),paged,paged?tickerPageStart:0,paged?tickerPageSize:0]);
   if(node.classList.contains('has-stock-ticker')&&signature===tickerSignature)return;
   tickerSignature=signature;node.classList.add('has-stock-ticker');
   const states=[...new Set(quotes.filter(q=>q.price!=null&&!q.stale).map(q=>tickerMarketLabel(q.state)))];
@@ -404,7 +410,7 @@ function fitBottomFact(){
   node.style.setProperty('--bottom-fact-font',size+'px');
   return Math.ceil(fact.getBoundingClientRect().height)<=availableHeight&&fact.scrollWidth<=width+1;
  };
- let high=Math.min(42,Math.max(20,width/20)),low=0;
+ let high=Math.min(42,Math.max(20,width/20))*Number(node.style.getPropertyValue("--readability-scale")||1),low=0;
  if(fits(high))low=high;
  else for(let n=0;n<8;n++){
   const mid=(low+high)/2;
@@ -1224,7 +1230,11 @@ function render(){
  refreshPlexOverlay();updatePlexTiming();
  tick();updatePhotoSlide();scheduleGridLayout();
 }
-function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||s.dashboardTextColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8')}
+function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||s.dashboardTextColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8');
+ const name=el.dataset.widget==='Weather'?(String(s.weatherRotateInterval)==='0'||weatherSlide===1?'7-Day Forecast':"Today's Weather"):el.dataset.widget;
+ el.style.setProperty('--readability-scale',String(DashboardLayout.readabilityScale(s,index,name)));
+ el.style.setProperty('--stock-logo-scale',String(DashboardLayout.stockLogoScale(s)));
+}
 function applyBrowserCardHeader(card,name){
  if(!name)return; // Keep the setup guidance in an empty slot.
  const widget=name==='Weather'?(String(s.weatherRotateInterval)==='0'||weatherSlide===1?'7-Day Forecast':"Today's Weather"):name;
@@ -1348,7 +1358,7 @@ function browserCardHTML(name){
 }
 function fitHeaderlessClock(card,content){
  content.style.removeProperty('--clock-headerless-size');
- if(card.dataset.headerMode!=='hidden'||window.innerWidth<=760||window.innerHeight<=540)return;
+ if((card.dataset.headerMode!=='hidden'&&Number(card.style.getPropertyValue('--readability-scale')||1)===1)||window.innerWidth<=760||window.innerHeight<=540)return;
  const face=content.querySelector('.clock-card-face'),main=content.querySelector('.clock-main'),time=content.querySelector('#time'),date=content.querySelector('#date');
  if(!face||!main||!time||!date||!main.clientWidth||!content.clientHeight)return;
  const normal=parseFloat(getComputedStyle(time).fontSize)||24;
@@ -1356,7 +1366,7 @@ function fitHeaderlessClock(card,content){
   content.style.setProperty('--clock-headerless-size',size+'px');
   return time.getBoundingClientRect().width<=main.clientWidth-2&&time.getBoundingClientRect().height+date.getBoundingClientRect().height+5<=main.clientHeight&&face.scrollHeight<=content.clientHeight+1;
  };
- let high=Math.min(normal*1.24,160),low=0;
+ let high=Math.min(normal*(card.dataset.headerMode==='hidden'?1.24:1),200),low=0;
  if(fits(high))low=high;
  else for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
  if(low>0)content.style.setProperty('--clock-headerless-size',Math.floor(low*100)/100+'px');
@@ -1387,7 +1397,7 @@ function fitBrowserCards(){
      content.style.setProperty('--tv-weather-font',size+'px');
      return Math.ceil(inner.getBoundingClientRect().height)<=height-1&&inner.scrollHeight<=height-1&&inner.scrollWidth<=width+1;
     };
-    let high=Math.min(24,Math.max(12,width/22)),low=0;
+    let high=Math.min(24,Math.max(12,width/22))*Number(card.style.getPropertyValue('--readability-scale')||1),low=0;
     if(fits(high))low=high;
     else for(let n=0;n<8;n++){
      const mid=(low+high)/2;
@@ -1522,7 +1532,7 @@ if(n==='Stocks'){
  const visible=Array.from({length:Math.min(count,quotes.length)},(_,i)=>quotes[(stockSlideIndex+i)%quotes.length]);
  const footer=quotes.length>count?'<div class="stock-rotation"><span>Showing '+(stockSlideIndex%quotes.length+1)+'–'+((stockSlideIndex+visible.length-1)%quotes.length+1)+' of '+quotes.length+'</span><div class="stock-rotation-actions"><button type="button" data-stock-step="-1" title="Previous stocks" aria-label="Previous stocks">‹</button><button type="button" data-stock-step="1" title="Next stocks" aria-label="Next stocks">›</button></div></div>':'';
  return '<div class="stock-list">'+visible.map(q=>{
-  if(q.price==null)return '<div class="stock-entry"><div class="stock-line"><strong>'+esc(q.symbol)+'</strong><span class="status">'+esc(q.error||'Unavailable')+'</span></div></div>';
+  if(q.price==null)return '<div class="stock-entry"><div class="stock-line"><div class="stock-identity">'+stockLogoHTML(q)+'<strong>'+esc(q.symbol)+'</strong></div><span class="status">'+esc(q.error||'Unavailable')+'</span></div></div>';
   const delta=q.previous?100*(q.price-q.previous)/q.previous:null,trend=delta===null?'neutral':delta>=0?'up':'down';
   const digits=q.price>=100?2:3,state=String(q.state||'UNKNOWN').toUpperCase();
   const marketLabel=state==='REGULAR'?'Market open':state==='PRE'?'Pre-market':state==='POST'?'After hours':state==='CLOSED'?'Market closed':q.marketTime?'Last quote':'Status unavailable';
@@ -1531,7 +1541,7 @@ if(n==='Stocks'){
   const changeFromOpen=hasOpening?(q.price-opening)/opening*100:null;
   const formatPrice=v=>(q.currency==='USD'?'$':'')+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:digits});
   const opened=hasOpening?'<div class="stock-open-row"><span>Session open <strong>'+esc(formatPrice(opening))+'</strong></span><span class="stock-'+(changeFromOpen>=0?'up':'down')+'">'+(changeFromOpen>=0?'+':'')+changeFromOpen.toFixed(2)+'% from open</span></div>':'<div class="stock-open-row"><span>Session opening price unavailable</span></div>';
-  return '<div class="stock-entry"><div class="stock-line"><div><strong>'+esc(q.symbol)+'</strong><small>'+esc(q.name||'')+'</small></div><div class="stock-price"><strong>'+esc(formatPrice(q.price))+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'% vs previous close')+'</small></div></div>'+opened+
+  return '<div class="stock-entry"><div class="stock-line"><div class="stock-identity">'+stockLogoHTML(q)+'<div><strong>'+esc(q.symbol)+'</strong>'+(s.stockTickerNames!==false&&q.name&&q.name!==q.symbol?'<small>'+esc(q.name)+'</small>':'')+'</div></div><div class="stock-price"><strong>'+esc(formatPrice(q.price))+'</strong><small class="stock-'+trend+'">'+(delta===null?'—':(delta>=0?'+':'')+delta.toFixed(2)+'% vs previous close')+'</small></div></div>'+opened+
   '<div class="stock-market-row"><small class="market-status'+(state==='REGULAR'?' market-open':'')+'">'+esc(marketLabel)+'</small><small>'+esc(q.stale?'Saved quote':q.chartDay?'Session '+q.chartDay:'Quote may be delayed')+'</small></div>'+
   (s.showStockCharts!==false?stockSparkline(q.chart,trend,q.symbol,q.chartDay):'')+'</div>';
  }).join('')+'</div>'+footer+'<p class="status stock-disclaimer">'+esc(marketError||'Prices may be delayed · Not for trading decisions')+'</p>';
@@ -1705,7 +1715,7 @@ function stockSparkline(values,trend,symbol,day){
 function replaceWidgetOnly(name,relayout=true){
  const card=Array.from($('grid')?.children||[]).find(c=>c.dataset.widget===name);
  if(!card)return;
- if(browserFourCardActive())applyBrowserCardHeader(card,name);
+ if(browserFourCardActive()){applySlotAppearance(card,Number(card.dataset.tvSlot)||0);applyBrowserCardHeader(card,name)}
  const content=card.querySelector('.widget-content');
  if(content){const next=browserFourCardActive()?browserCardHTML(name):widget(name);if(content.innerHTML!==next)content.innerHTML=next}
  if(relayout)scheduleGridLayout();
@@ -2532,7 +2542,7 @@ if(homeOSPrefs.enabled){
 $('settings').onclick=openDashboardSettings;
 $('syncStatus').onclick=()=>{tab='Dashboard Sync';openDashboardSettings()};
 $('close').onclick=()=>settingsDialog.close();
-$('night').onclick=()=>document.body.classList.toggle('dim');
+$('night').onclick=()=>{document.body.classList.toggle('dim');scheduleGridLayout()};
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Fullscreen unavailable')}};
 async function calendarAPI(route,opts={}){const r=await fetch('/api/calendar'+route,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(syncAccountId&&syncRole==='admin'?{'X-Digitaloxide-Account':syncAccountId}:{})},cache:'no-store',...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Calendar API error '+r.status);return d}
 async function refreshEcoFlow(force=false){
@@ -2721,3 +2731,6 @@ $('chorePinForm').onsubmit=async e=>{e.preventDefault();if(choreBoardSaving||!ch
  finally{choreBoardSaving=false}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('choresOverlay').hidden){closeChoreBoard();e.preventDefault()}});
 setInterval(refreshChoreBoard,10000);setInterval(choreBoardTick,1000);refreshChoreBoard();
+
+// Failed issuer images never replace the stock symbol.
+document.addEventListener("error",event=>{if(event.target?.matches?.("[data-stock-logo]"))event.target.hidden=true},true);
