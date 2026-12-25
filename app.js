@@ -15,7 +15,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,services:'Photos|https://photos.digitaloxide.online\nBooks|https://book.digitaloxide.online\nMealie|https://mealie.digitaloxide.online\nTasks|https://todo.digitaloxide.online\nDokploy|https://dokploy.digitaloxide.online\nVault|https://password.digitaloxide.online',events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -105,7 +105,7 @@ const sharedFields=[
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
- 'photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
+ 'photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1406,7 +1406,7 @@ function browserCardHTML(name){
  if(DashboardLayout.familyWidgets.includes(name))return familyHTML(name);
  if(name==='Plex Now Playing'||name==='Now Playing'&&s.plexMode==='card')return plexMediaHTML();
  const content=widget(name);
- return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
+ return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)||content.startsWith('<div class="tv-forecast-cards"')?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
 }
 function fitHeaderlessClock(card,content){
  content.style.removeProperty('--clock-headerless-size');
@@ -1424,13 +1424,54 @@ function fitHeaderlessClock(card,content){
  if(low>0)content.style.setProperty('--clock-headerless-size',Math.floor(low*100)/100+'px');
  else content.style.removeProperty('--clock-headerless-size');
 }
+// Fit the actual seven-day boxes, not a scaled table. Measure both the
+// allocated card and its day cells so no temperature, icon or alert is clipped.
+let forecastObserved=[];
+const forecastObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>scheduleGridLayout()):null;
+function fitForecastCards(card,content,forecast){
+ const width=content.clientWidth,height=content.clientHeight;
+ if(!width)return;
+ const fixed=adaptiveFixedLayout();
+ const columns=!fixed&&width<420?4:7;
+ forecast.style.setProperty('--forecast-columns',String(columns));
+ forecast.style.height=fixed&&height?height+'px':'';
+ forecast.classList.toggle('forecast-fixed',fixed&&height>0);
+ const scale=Number(card.style.getPropertyValue('--readability-scale'))||1;
+ const preferred=Math.min(32,Math.max(10,width/(columns*4.5)))*scale;
+ const days=Array.from(forecast.querySelectorAll('.tv-forecast-card'));
+ const range=document.createRange();
+ const fits=size=>{
+  forecast.style.setProperty('--forecast-font',size+'px');
+  const outer=forecast.getBoundingClientRect();
+  if(forecast.scrollWidth>width+1||fixed&&height&&forecast.scrollHeight>height+1)return false;
+  const within=(node,box)=>{
+   range.selectNodeContents(node);
+   const rect=range.getBoundingClientRect();
+   return rect.left>=box.left-.5&&rect.right<=box.right+.5&&(!fixed||!height||rect.top>=box.top-.5&&rect.bottom<=box.bottom+.5);
+  };
+  if(!Array.from(forecast.children).every(node=>node.classList.contains('tv-forecast-grid')||within(node,outer)))return false;
+  return days.every(day=>{
+   const box=day.getBoundingClientRect();
+   return day.scrollWidth<=day.clientWidth+1&&(!fixed||!height||day.scrollHeight<=day.clientHeight+1&&box.top>=outer.top-.5&&box.bottom<=outer.bottom+.5)&&Array.from(day.children).every(node=>within(node,box));
+  });
+ };
+ let low=0,high=preferred;
+ if(fits(high))low=high;
+ else for(let n=0;n<12;n++){
+  const mid=(low+high)/2;
+  if(fits(mid))low=mid;else high=mid;
+ }
+ forecast.style.setProperty('--forecast-font',Math.max(.1,Math.floor(low*100)/100)+'px');
+}
 function fitBrowserCards(){
  if(!browserFourCardActive())return;
  const grid=$('grid');
- const fixed=window.innerWidth>980&&window.innerHeight>540;
+ const fixed=window.innerWidth>980&&window.innerHeight>540,forecastTargets=[];
  for(const card of grid.querySelectorAll('.browser-four-card')){
   const content=card.querySelector('.widget-content');if(!content)continue;
   if(card.dataset.widget==='Clock')fitHeaderlessClock(card,content);
+  const forecast=content.querySelector('.tv-forecast-cards');
+  if(forecast){fitForecastCards(card,content,forecast);if(adaptiveFixedLayout())forecastTargets.push(content)}
   const inner=content.querySelector('.tv-content-fit');
   const current=!!inner&&inner.classList.contains('tv-current-fit');
   content.classList.toggle('tv-current-content',current);
@@ -1475,13 +1516,34 @@ function fitBrowserCards(){
    if(size!==calendarPageSize){calendarPageSize=size;calendarPage=0;calendarPageLast=Date.now();replaceWidgetOnly('Calendar',false)}
   }
  }
+ if(forecastObserver){
+  for(const target of forecastObserved)if(!forecastTargets.includes(target))forecastObserver.unobserve(target);
+  for(const target of forecastTargets)if(!forecastObserved.includes(target))forecastObserver.observe(target);
+  forecastObserved=forecastTargets;
+ }
 }
+if(document.fonts?.ready)document.fonts.ready.then(scheduleGridLayout);
 function compactWeatherHTML(name){
  const c=weather.current||{},d=weather.daily||{};
  const number=(value,suffix='')=>value!=null&&Number.isFinite(Number(value))?Math.round(Number(value))+suffix:'—';
  const time=value=>displayClock.weatherTime(value,{hour:'numeric',minute:'2-digit'});
  const weekly=name==='7-Day Forecast'||(name==='Weather'&&(String(s.weatherRotateInterval)==='0'||weatherSlide===1));
  const alert=weather.alert&&weather.alert!=='No active NWS alerts'&&weather.alert!=='Weather alerts unavailable'?'<p class="tv-weather-alert" role="status">'+esc(weather.alert)+'</p>':'';
+ if(weekly&&s.forecastLayout==='cards'){
+  const today=/^\d{4}-\d{2}-\d{2}/.test(c.time||'')?c.time.slice(0,10):localDayKey(dashboardNow());
+  const days=(d.time||[]).slice(0,7).map((day,i)=>{
+   const label=new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
+   const code=d.weather_code?.[i],high=number(d.temperature_2m_max?.[i],'°'),low=number(d.temperature_2m_min?.[i],'°'),rain=number(d.precipitation_probability_max?.[i],'%');
+   return '<div class="tv-forecast-card'+(day===today?' is-today':'')+'"'+(day===today?' aria-current="date"':'')+'>'+
+    '<strong class="tv-forecast-day-label">'+esc(label)+'</strong>'+
+    '<span class="tv-forecast-icon" role="img" aria-label="'+esc(code==null?'Conditions unavailable':weatherDescription(code))+'">'+(code==null?'—':ico(code))+'</span>'+
+    '<strong class="tv-forecast-high" aria-label="High '+high+'">'+high+'</strong>'+
+    '<span class="tv-forecast-low" aria-label="Low '+low+'">'+low+'</span>'+
+    '<span class="tv-forecast-rain" aria-label="Rain chance '+rain+'">'+rain+'</span></div>';
+  }).join('');
+  return '<div class="tv-forecast-cards"><div class="tv-forecast-location">'+esc(s.place.name)+'</div>'+
+   (days?'<div class="tv-forecast-grid">'+days+'</div>':'<p class="tv-forecast-unavailable">Forecast unavailable</p>')+alert+'</div>';
+ }
  if(weekly)return '<div class="tv-weather-week"><div class="tv-weather-location">'+esc(s.place.name)+'</div>'+
  '<div class="tv-weather-week-head"><span>Day</span><span></span><span>High</span><span>Low</span><span>Rain</span></div>'+
  (d.time||[]).slice(0,7).map((day,i)=>'<div class="tv-weather-day"><strong>'+esc(new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'}))+'</strong><span>'+ (d.weather_code?.[i]!=null?ico(d.weather_code[i]):'—')+'</span><strong>'+number(d.temperature_2m_max?.[i],'°')+'</strong><span>'+number(d.temperature_2m_min?.[i],'°')+'</span><span>'+number(d.precipitation_probability_max?.[i],'%')+'</span></div>').join('')+'</div>'+alert;
@@ -2403,7 +2465,7 @@ const p=$('panel');
 if(tab==='Dashboard Sync')p.innerHTML=sharedSyncPanel();
 if(tab==='General')p.innerHTML=field('name','Your name')+select('theme','Theme',[['dark','Dark'],['light','Light'],['auto','System']])+'<div class="entry"><label><input type="checkbox" data-key="displayMode" '+(s.displayMode?'checked':'')+'> Display-only mode (wall screen / no touch)</label><p class="status">Hide Clock mode, Radar & forecast, Open MyVoyageBoard, and footer weather links. Active weather alerts still appear. You can turn this off in Settings.</p></div>';
 if(tab==='Smart Experience')p.innerHTML=smartExperienceSettings();
-if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+select('weatherRotateInterval','Alternate Today and 7-day forecast every',[['0','Off — show 7-day forecast'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div><p class="status">The weather tile changes views without refreshing the dashboard. This setting synchronizes to paired TVs.</p>';
+if(tab==='Weather')p.innerHTML=field('zip','City or US ZIP code')+select('unit','Temperature',[['F','Fahrenheit'],['C','Celsius']])+select('forecastLayout','7-day forecast layout',[['list','Vertical list'],['cards','Horizontal day cards']])+select('weatherRotateInterval','Alternate Today and 7-day forecast every',[['0','Off — show 7-day forecast'],['10','10 seconds'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']])+'<p><button id="lookup">Find location</button></p><div id="matches"></div><p class="status">The weather tile changes views without refreshing the dashboard. This setting synchronizes to paired TVs.</p>';
 if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['24','24 hour']])+'<label><input type="checkbox" data-key="seconds" '+(s.seconds?'checked':'')+'> Show seconds</label>';
 if(tab==='Calendars'){
 let top='<div class="entry"><label><input type="checkbox" data-key="midnightAsAllDay" '+(s.midnightAsAllDay!==false?'checked':'')+'> Show midnight calendar entries as “All day”</label><p class="status">Useful for imported cruise itineraries. Turn off if you have genuine 12:00 AM appointments. Events marked all-day by the provider always display as all-day.</p></div>'+
