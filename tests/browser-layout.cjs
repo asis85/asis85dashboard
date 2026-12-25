@@ -13,7 +13,7 @@ const user={id:'admin',username:'test-admin',role:'system-admin'};
 const testTime=new Date('2026-12-16T16:00:00Z');
 const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*60*1000).toISOString()}];
 const config={zip:'10001',place:{name:'New York, New York',lat:40.75,lon:-73.99},dashboardTitle:'Example Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Example User',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
-const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR'}));
+const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR',name:'Example '+symbol,logoAvailable:true,chart:[98,99,100+i]}));
 let savedSettings,previewSettings,pairedRequest,plexPlayback=null,pairedNight=false;
 let choresFixture={day:'2026-12-16',members:[],tasks:[],schedule:null};
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
@@ -33,7 +33,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    let body={};
    if(p==='/status')body={authenticated:role==='admin',configured:true,user,connected:[]};
    else if(p==='/account/time-zone')body={timeZone:'local',timeZones:['America/Los_Angeles','America/New_York'],serverTime:+testTime};
-   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:false}}:{})};
+   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:timeFixture?.showNightButton===true}}:{})};
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{})};
@@ -49,6 +49,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
    else if(p==='/display/devices')body={devices:[]};
    else if(p==='/display/pair/approve'){pairedRequest=route.request().postDataJSON();body={device:{name:pairedRequest.name,profileId:pairedRequest.profileId,profileName:profile.name}};}
+   else if(p==='/public/stock-logo')return route.fulfill({contentType:'image/png',body:Buffer.from(publisherLogo.split(',')[1],'base64')});
    else if(p==='/public/stocks')body={quotes};
    else if(p==='/public/facts')body={facts:[{text:'Filtered fact',source:'FactFacts'},{text:'Example fact',source:'Useless Facts'}]};
    return route.fulfill({json:body});
@@ -124,7 +125,7 @@ function landscape(bounds){
   const mobile=await layoutBounds(page);assert.equal(mobile.cards[0].x,mobile.cards[1].x);assert.ok(mobile.strip.y>=mobile.cards[3].bottom);assert.ok(mobile.page[0]<=390);
   await page.setViewportSize({width:1920,height:1080});
   await page.evaluate(()=>{
-   s.stockTickerMovement='scroll';s.bottomStripMode='stocks';
+   s.stockTickerMovement='scroll';s.stockTickerStyle='detailed';s.bottomStripMode='stocks';
    marketData={quotes:[marketData.quotes[0]]};renderBrowserBottomStrip();
   });
   const track=page.locator('.ticker-track.ticker-moving');
@@ -134,6 +135,14 @@ function landscape(bounds){
    return {count:style.animationIterationCount,distance:parseFloat(style.getPropertyValue('--ticker-distance')),copies:el.querySelectorAll('.ticker-copy').length};
   });
   assert.equal(animation.count,'infinite');
+  await page.locator('.ticker-card .stock-company-logo').first().waitFor();
+  await page.waitForFunction(()=>document.querySelector('.ticker-card .stock-company-logo')?.naturalWidth>0);
+  assert.ok(await page.locator('.ticker-card .stock-sparkline').count()>0);
+  await page.evaluate(()=>{s.stockLogos=false;renderBrowserBottomStrip()});
+  assert.equal(await page.locator('.ticker-card .stock-company-logo').count(),0);
+  assert.ok(await page.locator('.ticker-card .stock-sparkline').count()>0);
+  await page.evaluate(()=>{s.stockLogos=true;renderBrowserBottomStrip()});
+
   assert.ok(animation.distance<0&&animation.copies>1);
   await page.evaluate(()=>{s.bottomStripEnabled=false;render()});
   assert.equal(await page.locator('#browserBottomStrip').count(),0);
@@ -225,6 +234,15 @@ function landscape(bounds){
   await weatherPage.evaluate(()=>{s.tvBrowserSlots[1].widgets=['7-Day Forecast'];render()});
   await weatherPage.locator('.tv-weather-week .tv-weather-day').first().waitFor();
   assert.equal(await weatherPage.locator('.tv-weather-day').count(),7);
+  await weatherPage.setViewportSize({width:1280,height:720});
+  const defaultForecast=await weatherPage.locator('.tv-weather-day').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  await weatherPage.evaluate(()=>{s.viewingDistance='room';s.viewingScreenInches=14;render()});
+  await weatherPage.waitForFunction(()=>Number(document.querySelector('[data-widget="7-Day Forecast"]').style.getPropertyValue('--readability-scale'))===1.41);
+  const enlargedForecast=await weatherPage.locator('.tv-weather-day').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  assert.ok(enlargedForecast>defaultForecast*1.35);
+  assert.equal(await weatherPage.locator('.tv-weather-day').count(),7);
+  await weatherPage.evaluate(()=>{s.viewingDistance='standard';s.viewingScreenInches=0;render()});
+
   console.log('Weather: horizontal-only and vertical-only resize, centered temperature, full-width equal metrics without transforms, alerts, rotation and all fifth-card heights passed.');
   const shortFact='A day on Venus lasts longer than a Venusian year.';
   const longFact='This is a deliberately long display fixture. '.repeat(5).trim();
@@ -335,7 +353,7 @@ function landscape(bounds){
   const groupCard=(group,id)=>admin.locator('[data-settings-grid="'+group+'"] [data-settings-choice="'+id+'"]');
   const backToGroup=group=>admin.locator('[data-settings-back="'+group+'"]').click();
   const openGroup=group=>admin.locator('[data-profile-tab="'+group+'"]').click();
-  assert.equal(await admin.locator('[data-settings-grid="appearance"] .widget-choice').count(),6);
+  assert.equal(await admin.locator('[data-settings-grid="appearance"] .widget-choice').count(),7);
   assert.equal(await admin.locator('[data-settings-panel]:visible').count(),0);
   const previousDirty=await admin.locator('#profileDirty').innerText();
   await groupCard('appearance','branding').click();
@@ -344,6 +362,26 @@ function landscape(bounds){
   await backToGroup('appearance');
   assert.equal(await groupCard('appearance','branding').evaluate(el=>el===document.activeElement),true);
   assert.equal(await admin.locator('#profileDirty').innerText(),previousDirty);
+  await groupCard('appearance','readability').click();
+  await admin.locator('#profileViewingDistance').selectOption('custom');
+  await admin.locator('#profileViewingFeet').fill('7');
+  await admin.locator('#profileViewingInches').fill('14');
+  await admin.locator('#profileViewingInches').press('Tab');
+  assert.equal(await admin.evaluate(()=>profileDraft.settings.viewingDistance),'custom');
+  assert.equal(await admin.evaluate(()=>profileDraft.settings.viewingScreenInches),14);
+  await backToGroup('appearance');
+  await groupCard('appearance','cards').click();
+  await admin.locator('#profileAppearanceSlot').selectOption('4');
+  await admin.locator('#cardSlotFontScale').selectOption('150');
+  assert.equal(await admin.evaluate(()=>profileDraft.settings.cardAppearance['4'].fontScale),150);
+  await admin.locator('#cardSlotFontScale').selectOption('');
+  await backToGroup('appearance');
+  await groupCard('appearance','readability').click();
+  await admin.locator('#profileViewingDistance').selectOption('standard');
+  await admin.locator('#profileViewingInches').fill('0');
+  await admin.locator('#profileViewingInches').press('Tab');
+  await backToGroup('appearance');
+
   await openGroup('smart');
   assert.equal(await admin.locator('[data-settings-grid="smart"] .widget-choice').count(),5);
   const originalPriority=await admin.locator('#profileTakeoverPriority').inputValue();
@@ -679,13 +717,24 @@ function landscape(bounds){
    window.dxNativeOps=[];
    Object.defineProperty(window.chrome|| (window.chrome={}), 'runtime', {configurable:true,value:{sendMessage:(id,message,reply)=>{window.dxNativeOps.push(message.op);reply({ok:true});}}});
   });
-  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');timeFixture.showSettingsButton=true;
+  timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');timeFixture.showSettingsButton=true;timeFixture.showNightButton=true;
   await osPage.goto(base+'/?dxos=1&dxos_tz=America%2FNew_York&dxos_clock=24');
   await osPage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('22:56'));
   assert.equal(await osPage.locator('#homeOSSettings').evaluate(el=>el.hidden),false);
   assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
   assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Los_Angeles');
   assert.notEqual(await osPage.evaluate(()=>s.format),'24');
+  for(const [width,height] of [[1280,720],[1920,1080],[1024,600]]){
+   await osPage.setViewportSize({width,height});
+   await osPage.locator('#night').click();
+   const viewport=await osPage.evaluate(()=>({dim:document.body.classList.contains('dim'),filter:getComputedStyle(document.body).filter,rootOverflow:getComputedStyle(document.documentElement).overflow,bodyOverflow:getComputedStyle(document.body).overflow,
+    width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,innerWidth,innerHeight}));
+   assert.ok(viewport.dim&&viewport.filter==='none'&&viewport.rootOverflow==='hidden'&&viewport.bodyOverflow==='hidden',JSON.stringify(viewport));
+   assert.ok(viewport.width<=width+1&&viewport.height<=height+1,JSON.stringify(viewport));
+   await osPage.locator('#night').click();
+  }
+  await osPage.setViewportSize({width:1280,height:720});
+
   timeFixture.zone='America/Chicago';
   await osPage.evaluate(()=>refreshSharedSync());
   assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
@@ -714,7 +763,7 @@ function landscape(bounds){
   await osPage.locator('#homeOSSettings').click();
   await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
-  console.log('Home OS: top Settings opens native device settings, device-only clock format/time zone, profile inheritance cache and ordinary web behavior passed.');
+  console.log('Home OS: night mode viewport containment, scrollable full-screen Settings, native device handoff, and profile time-zone inheritance passed.');
   // Home OS pairing is mandatory even if the first request fails. Normal browsers
   // still offer Cancel, and approved pairing keeps the same persistent token flow.
   for(const required of [true,false]){
