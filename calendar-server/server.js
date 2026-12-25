@@ -1467,7 +1467,7 @@ const dashboardConfigKeys=new Set([
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1516,6 +1516,7 @@ function sanitizeDashboardConfig(input){
  for(const [key,value] of Object.entries(input)){
   if(!dashboardConfigKeys.has(key))continue;
   validateNewsSetting(key,value);
+  if(key==='forecastLayout'&&!['list','cards'].includes(value))throw Error('Invalid 7-day forecast layout');
   if(key==='timeZone'&&!validTimeZone(value,true))throw Error('Invalid dashboard time zone');
   if(key==='sportsBranding'&&!['full','subtle','neutral'].includes(value))throw Error('Invalid sports branding mode');
   if(key==='sportsBrandLogos'&&typeof value!=='boolean')throw Error('Invalid sports logo preference');

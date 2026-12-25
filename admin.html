@@ -265,7 +265,7 @@ body.profile-preview-open{overflow:hidden}
 .profile-card-value{font-size:calc(clamp(10px,3.1cqw,24px)*var(--readability-scale,1))}
 .profile-card-detail,.profile-sample-bottom>span{font-size:calc(clamp(8px,1.45cqw,14px)*var(--readability-scale,1))}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.8.2</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.8.3</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -408,6 +408,8 @@ body.profile-preview-open{overflow:hidden}
 <div class="actions"><button type="button" id="profileGeoLookup">Find location</button></div><div id="profileGeoResults" role="status"></div>
 <p class="subtle" id="profileWeatherPlace"></p>
 <label for="profileWeatherUnit">Temperature</label><select id="profileWeatherUnit"><option value="F">Fahrenheit</option><option value="C">Celsius</option></select>
+<label for="profileForecastLayout">7-day forecast layout</label><select id="profileForecastLayout"><option value="list">Vertical list</option><option value="cards">Horizontal day cards</option></select>
+<p class="subtle">Day cards show larger highs, weather icons, lows and rain chances side by side. Narrow phone layouts use two rows.</p>
 <label for="profileWeatherRotate">Classic / native weather rotation</label><select id="profileWeatherRotate"><option value="0">Off — 7-day only</option><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select>
 <p class="subtle">Web displays use the per-card rotation under Layout. Local news follows this weather location unless overridden.</p></section>
 <section class="profile-detail" data-widget-panel="photos" hidden><h3>Photos</h3><label for="profilePhotoAlbum">iCloud Shared Album Public Website URL</label><input id="profilePhotoAlbum" placeholder="https://www.icloud.com/sharedalbum/…" autocomplete="off"><label for="profilePhotoInterval">Change photo every</label><select id="profilePhotoInterval"><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></section>
@@ -546,4 +548,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=8"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=57"></script></body></html>
+</main><script src="/dashboard-layout.js?v=8"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=58"></script></body></html>

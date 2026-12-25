@@ -502,6 +502,7 @@ function cloneProfileConfig(source){
  initial.familyMessagesSkipEmpty=initial.familyMessagesSkipEmpty!==false;
  initial.packageTrackingSkipEmpty=initial.packageTrackingSkipEmpty!==false;
  initial.weatherRotateInterval=String(initial.weatherRotateInterval??'20');
+ initial.forecastLayout=initial.forecastLayout==='cards'?'cards':'list';
  for(const key of ['clockInfoLeft','clockInfoRight'])initial[key]=clockInfoOptions.some(([v])=>v===initial[key])?initial[key]:'none';
  for(const [key,choices,fallback] of [['eventReminderLead',reminderLeadOptions,'30'],['eventReminderSeconds',reminderDurationOptions,'15'],['eventReminderStyle',reminderStyleOptions,'full']])initial[key]=choices.some(([v])=>v===initial[key])?initial[key]:fallback;
  for(const key of ['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat','experienceMorning'])initial[key]=initial[key]===true;
@@ -723,7 +724,7 @@ const widgetDefinitions=[
 ];
 let activeWidget='';
 const widgetFields=[
- ['profileWeatherUnit','unit','F'],['profileWeatherRotate','weatherRotateInterval','20'],
+ ['profileWeatherUnit','unit','F'],['profileWeatherRotate','weatherRotateInterval','20'],['profileForecastLayout','forecastLayout','list'],
  ['profilePhotoAlbum','photoAlbum',''],['profilePhotoInterval','photoInterval','20'],
  ['profileStockCount','stockDisplayCount','2'],['profileStockCharts','showStockCharts',true],
  ['profileClockSeconds','seconds',true],['profileMidnightAllDay','midnightAsAllDay',true],

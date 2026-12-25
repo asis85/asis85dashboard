@@ -704,6 +704,22 @@ body.browser-apple-tv .browser-bottom-strip .ticker-heading>small{font-size:clam
 .tv-weather-day>:first-child,.tv-weather-week-head>:first-child{text-align:left}
 .tv-weather-day>:nth-child(4){color:var(--muted)}
 .tv-weather-day>:last-child{color:var(--accent)}
+/* Responsive day cards retain all seven days and the full weather alert. */
+.tv-forecast-cards{display:flex;flex-direction:column;gap:.32em;width:100%;min-width:0;box-sizing:border-box;font-size:16px;font-size:var(--forecast-font,16px);line-height:1.45;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.tv-forecast-cards.forecast-fixed{min-height:0}
+.tv-forecast-location{flex:none;font-size:1.1em;font-weight:500;overflow-wrap:anywhere}
+.tv-forecast-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-columns:repeat(var(--forecast-columns,7),minmax(0,1fr));gap:.26em;min-width:0}
+.forecast-fixed .tv-forecast-grid{flex:1 1 0;min-height:0}
+.tv-forecast-card{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;min-height:0;gap:.12em;padding:.24em .1em;border:1px solid var(--line);border-radius:.55em;background:rgba(128,157,182,.09);box-sizing:border-box;text-align:center}
+.tv-forecast-card.is-today{border-color:var(--accent);background:rgba(56,189,248,.12)}
+.tv-forecast-card>*{flex:none;white-space:nowrap;line-height:1.43}
+.tv-forecast-day-label{font-size:1em;font-weight:700}
+.tv-forecast-icon{font-size:1.85em}
+.tv-forecast-high{font-size:1.8em;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.tv-forecast-low{font-size:1.2em;opacity:.75;font-variant-numeric:tabular-nums}
+.tv-forecast-rain{font-size:.94em;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.tv-forecast-cards>.tv-weather-alert{flex:none;font-size:.8em;line-height:1.45;overflow-wrap:anywhere;margin:0!important}
+.tv-forecast-unavailable{margin:0}
 .tv-weather-today p{margin:.25em 0!important}
 .tv-weather-today .weather-insights{margin:.55em 0 0}
 .tv-weather-today .weather-insights>div{padding:.38em .15em}
