@@ -87,7 +87,7 @@ const cache=scopedCache('cache'),ecoCache=scopedCache('ecoCache');
 for(const p of Object.keys(providers)){providers[p].id=database.settings[p]?.id||process.env[p==='google'?'GOOGLE_CLIENT_ID':'MICROSOFT_CLIENT_ID']||'';providers[p].secret=database.settings[p]?.secret||process.env[p==='google'?'GOOGLE_CLIENT_SECRET':'MICROSOFT_CLIENT_SECRET']||''}
 const ready=()=>Boolean(base.startsWith('https://')&&Object.keys(database.users).length);
 function persist(){cache.time=0;cache.events=[];cache.errors={};cache.snapshot=null;tenantRuntime().familyCache=null;writeDatabase()}
-function writeDatabase(){const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(database),{mode:0o600});fs.renameSync(tmp,storeFile)}
+function writeDatabase(next=database){const tmp=storeFile+'.tmp';fs.writeFileSync(tmp,encrypt(next),{mode:0o600});fs.renameSync(tmp,storeFile)}
 const digest=x=>crypto.createHash('sha256').update(x).digest('hex');
 const equal=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(x=>x.length===2));
@@ -179,12 +179,39 @@ app.post('/logout',(req,res)=>{
  res.clearCookie('dxcalendar',{path:'/api/calendar',httpOnly:true,secure:true,sameSite:'lax'}).json({ok:true});
 });
 app.get('/users',systemGuard,(_req,res)=>res.json({users:Object.values(database.users).map(publicUser)}));
+// Only a system administrator can permanently delete another household.
+// Re-authenticate and confirm the current username; never delete the caller.
+app.delete('/users/:id',systemGuard,(req,res)=>{
+ const id=String(req.params.id||''),target=own(database.users,id)?database.users[id]:null;
+ if(!target)return res.status(404).json({error:'User not found'});
+ if(target.id===req.account.id)return res.status(409).json({error:'You cannot delete your own account'});
+ if(target.role==='system-admin'&&Object.values(database.users).filter(u=>u.role==='system-admin').length<=1)return res.status(409).json({error:'At least one system administrator must remain'});
+ if(req.body?.confirmUsername!==target.username)return res.status(400).json({error:'Enter the exact username to confirm deletion'});
+ const r=rate(req);if(r.blocked)return res.status(429).json({error:'Try later'});
+ if(!checkPassword(req.account,req.body?.password)){bad(r);return res.status(401).json({error:'Incorrect current administrator password'})}
+ attempts.delete(r.ip);
+ const users={...database.users};delete users[id];
+ const revoked=new Set(Object.keys(database.sessions).filter(key=>database.sessions[key].userId===id));
+ const sessions=Object.fromEntries(Object.entries(database.sessions).filter(([key])=>!revoked.has(key)));
+ const invites=Object.fromEntries(Object.entries(database.invites).filter(([,invite])=>invite.issuedBy!==id));
+ const next={...database,users,sessions,invites};
+ // Commit atomically before switching the live database. A failed disk write
+ // must not leave an apparently deleted account which returns after reboot.
+ try{writeDatabase(next)}catch(error){console.error('User deletion could not be saved:',error.message);return res.status(503).json({error:'Could not save deletion. No account was removed.'})}
+ database=next;
+ for(const [nonce,rec] of pending)if(revoked.has(digest(rec.session||'')))pending.delete(nonce);
+ const devices=target.tenant.displayDevices||{};
+ for(const [pairId,pair] of pairingRequests)if(pair.approved&&own(devices,pair.deviceId))pairingRequests.delete(pairId);
+ for(const deviceId of Object.keys(devices))displayHeartbeats.delete(deviceId);
+ runtime.delete(target.tenant);
+ res.json({ok:true,deletedId:id});
+});
 app.post('/invites',systemGuard,(req,res)=>{
  const role=req.body?.role==='system-admin'?'system-admin':'user';
  for(const [id,invite] of Object.entries(database.invites))if(invite.expires<=Date.now())delete database.invites[id];
  if(Object.keys(database.invites).length>=100)return res.status(409).json({error:'Too many outstanding invitations'});
  const code=crypto.randomBytes(32).toString('hex'),expires=Date.now()+7*86400000;
- database.invites[digest(code)]={role,expires};persist();
+ database.invites[digest(code)]={role,expires,issuedBy:req.account.id};persist();
  res.status(201).json({code,expires,role});
 });
 app.post('/register',(req,res)=>{
@@ -1472,7 +1499,7 @@ const dashboardConfigKeys=new Set([
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
  'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','showUSHolidays',
- 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','services',
+ 'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ]);
@@ -1484,9 +1511,18 @@ function displayAccess(req){
   &&typeof expected==='string'&&equal(crypto.createHash('sha256').update(supplied).digest('hex'),expected);
 }
 function dashboardRole(req){return logged(req)?'admin':displayAccess(req)?'display':'none'}
+// Retire shortcut-link tiles without changing any other slot, account integration, or profile.
+function withoutServices(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))return input;
+ const out={...input};delete out.services;
+ for(const key of ['widgets','hidden'])if(Array.isArray(out[key]))out[key]=out[key].filter(w=>w!=='Services');
+ for(const key of ['tvSlots','tvBrowserSlots'])if(Array.isArray(out[key]))out[key]=out[key].map(slot=>slot&&Array.isArray(slot.widgets)?{...slot,widgets:slot.widgets.filter(w=>w!=='Services')}:slot);
+ for(const key of ['tileSizes','widgetHeaders'])if(out[key]&&typeof out[key]==='object'&&!Array.isArray(out[key])){out[key]={...out[key]};delete out[key].Services}
+ return out;
+}
 function upgradeSportsSettings(input){
- if(!input||typeof input!=='object')return input;
- const out={...input};
+ if(!input||typeof input!=='object'||Array.isArray(input))return input;
+ const out=withoutServices(input);
  if(Array.isArray(out.widgets)){
   const index=out.widgets.indexOf('NFL');
   out.widgets=out.widgets.filter(n=>n!=='NFL');
@@ -1559,7 +1595,7 @@ function sanitizeDashboardConfig(input){
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardHeaderMode'&&!['full','hidden','icon','custom'].includes(value))throw Error('Invalid card header mode');
   if(key==='widgetHeaders'){
-   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services','Household Messages','Package Tracking','Chores'];
+   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Household Messages','Package Tracking','Chores'];
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([widget,mode])=>!widgets.includes(widget)||!['full','title','icon','hidden'].includes(mode)))throw Error('Invalid widget header settings');
   }
   if(key==='cardAppearance'){
@@ -1584,7 +1620,7 @@ function sanitizeDashboardConfig(input){
   if(key==='stockTickerSpeed'&&!['slow','medium','fast'].includes(value))throw Error('Invalid stock ticker speed');
   if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
   if(key==='tvSlots'||key==='tvBrowserSlots'){
-   const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services']);
+   const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports']);
    if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News');allowed.add('Household Messages');allowed.add('Package Tracking');allowed.add('Chores')}
    if(!Array.isArray(value)||value.length!==4||
       value.some((slot,i)=>!slot||typeof slot!=='object'||Array.isArray(slot)||
@@ -1631,7 +1667,7 @@ function deviceEffectiveControls(device){
 function publicDashboardProfile(profile){
  const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
  return {id:profile.id,name:profile.name,description:profile.description||'',
-  settings:profile.settings,effectiveTimeZone:effectiveTimeZone(profile.settings),appearance:profile.appearance,
+  settings:withoutServices(profile.settings),effectiveTimeZone:effectiveTimeZone(profile.settings),appearance:profile.appearance,
   revision:profile.revision,updatedAt:profile.updatedAt,
   assignedDevices:usedBy.map(d=>({id:d.id,name:d.name}))};
 }
