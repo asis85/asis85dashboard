@@ -290,8 +290,73 @@ body.profile-preview-open{overflow:hidden}
 .device-feedback{color:var(--text);font-size:13px;min-height:18px}
 .screen-schedule-settings>button{margin-top:6px}
 @media(max-width:520px){.device-dialog-header,.device-dialog-body,.device-dialog-footer{padding:12px}.device-tabs{padding:0 12px 10px}.device-tabs button{padding:7px 9px}.reset-policy-card{align-items:stretch;flex-direction:column}}
+
+/* v4.9 — shared full-page settings workspace */
+:root{--admin-header-height:82px;--workspace-panel:#102238;--workspace-radius:14px}
+main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
+.admin-header{position:sticky;top:0;z-index:15;min-height:var(--admin-header-height);padding:13px 0;margin-bottom:22px;background:#071523f5;backdrop-filter:blur(18px)}
+.admin-header h1{font-size:clamp(23px,2.7vw,32px)}
+.admin-header .row{gap:12px}
+.admin-header a{font-size:13px}
+.admin-header button{font-size:13px;padding:8px 12px}
+.admin-shell{gap:24px;grid-template-columns:228px minmax(0,1fr)}
+.admin-sidebar{top:calc(var(--admin-header-height) + 14px);max-height:calc(100dvh - var(--admin-header-height) - 24px);overflow:auto;border-radius:var(--workspace-radius);padding:10px}
+.admin-sidebar .nav-group{padding:14px 12px 5px}
+.admin-sidebar button{min-height:44px}
+.admin-sidebar .draft-link{color:#ffd090;border:1px solid #725b3f;font-size:12px;margin-top:10px}
+.workspace-head{margin:0 0 18px;align-items:center;flex-wrap:wrap;gap:12px}
+.workspace-head h2{font-size:clamp(24px,2.5vw,32px);line-height:1.16;overflow-wrap:anywhere}
+.workspace-head p{font-size:14px}
+.workspace .card,.workspace-panel>.card,.device-detail{background:var(--workspace-panel);border:1px solid var(--line);border-radius:var(--workspace-radius);padding:20px;min-width:0}
+.workspace-panel{display:grid;gap:14px}
+.workspace-tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:#0b1b2e;border-radius:12px;padding:7px;margin:0 0 16px}
+.workspace-tabs button{border:1px solid transparent;background:transparent;color:var(--muted);padding:9px 12px;min-height:40px;font-size:13px;border-radius:8px}
+.workspace-tabs button:is([aria-pressed="true"],.active){background:#075b99;border-color:#38bdf8;color:#fff}
+.workspace-tabs button:hover{border-color:#388ab6;color:#fff}
+.workspace-save{position:sticky;bottom:12px;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:#102238f7;border:1px solid #345574;border-radius:12px;box-shadow:0 5px 20px #0005;margin:16px 0 0;backdrop-filter:blur(10px)}
+.workspace-save button{flex:none;min-width:132px}
+.profile-save-footer #profileSave{flex:none;padding:10px 18px}
+.back-link{background:transparent;border:0;color:#9ad7fa;padding:4px 0;margin:0 0 8px;font-size:13px;font-weight:700;text-align:left}
+.back-link:hover{color:#fff}
+.directory-list{display:grid;gap:9px}
+.directory-row{display:flex;justify-content:space-between;align-items:center;width:100%;gap:14px;text-align:left;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#102238}
+.directory-row strong,.directory-row small{display:block;overflow-wrap:anywhere}
+.directory-row small{font-weight:400;margin-top:3px}
+.directory-row .directory-edit{color:#9ad7fa;font-size:13px;flex:none}
+.override-directory{margin-top:20px}
+.override-directory summary{cursor:pointer;color:var(--text);font-weight:650}
+.override-directory .directory-list{margin-top:14px}
+.device-detail{padding:0!important;border:0!important;background:transparent!important}
+.device-detail .workspace-head{padding:0}
+.device-detail .workspace-tabs{padding:7px;margin:0 0 16px}
+.device-detail .device-panel{padding:20px;border:1px solid var(--line);border-radius:var(--workspace-radius);background:var(--workspace-panel)}
+.device-detail .device-panel>h3{font-size:18px}
+.device-detail .device-panel label{font-size:14px}
+.device-detail .device-label{max-width:600px}
+.device-detail .device-actions{display:flex;gap:14px;flex-wrap:wrap}
+.device-detail .device-actions label{display:flex;gap:7px;align-items:center;margin:6px 0}
+.device-detail .device-maintenance{margin-top:24px}
+.device-detail .local-profile-list{max-height:none;overflow:visible}
+.device-detail .tv-appearance{margin:16px 0;max-width:690px}
+.device-detail .reset-policy-card{max-width:800px}
+.display-row .display-gear{font-size:13px;padding:9px 12px}
+.display-list .device{background:#0c1c2e;border-radius:12px}
+.profile-toolbar{padding:14px 16px!important;gap:8px}.profile-toolbar .profile-top{align-items:end}.profile-toolbar .actions{flex-wrap:wrap;justify-content:flex-start;gap:6px}.profile-toolbar label{margin-top:0}.profile-toolbar input,.profile-toolbar select{padding:9px 12px}.profile-toolbar #profileScopeHint{margin:0}.device-detail .device-label{display:block;margin-top:6px;width:100%}
+.profile-studio{gap:14px;grid-template-columns:minmax(310px,1fr) minmax(0,1.15fr)}
+.profile-preview-card{top:calc(var(--admin-header-height) + 12px);max-height:calc(100dvh - var(--admin-header-height) - 104px)}
+.profile-preview-card>#profileDiagram{overflow:visible}
+#profileSaveHint{overflow-wrap:anywhere}
+#page-services .workspace-head+.workspace-tabs{margin-bottom:16px}
+#page-services #serviceDetails .card{margin:0 0 14px}
+#page-account .card,#page-users .card,#page-pair .card,#page-chores .card{max-width:100%;margin:0 0 14px}
+#page-account form,#page-pair form,#page-users form,#page-chores .chore-admin-form{max-width:660px}
+#message{position:static;max-width:none;margin:0 0 14px;min-height:0;border-radius:10px}
+#choreAdminStatus:empty{display:none}
+@media(max-width:1120px){.admin-shell{grid-template-columns:200px minmax(0,1fr);gap:16px}.profile-studio{grid-template-columns:1fr}.profile-preview-card{position:static;max-height:none}}
+@media(max-width:780px){:root{--admin-header-height:68px}main{padding:0 12px 32px}.admin-header{position:relative;padding:9px 0;min-height:68px;margin-bottom:12px;gap:8px}.admin-header small{font-size:8px}.admin-header a{font-size:11px}.admin-header button{padding:6px 9px;font-size:12px}.admin-shell{display:block}.admin-sidebar{position:static;max-height:none}.mobile-menu{padding:10px 12px}.workspace .card,.device-detail .device-panel{padding:15px}.workspace-tabs{padding:5px;gap:3px}.workspace-tabs button{min-height:39px;padding:8px 9px}.workspace-save{bottom:6px;padding:9px 12px}.workspace-save button{min-width:0}.workspace-save .subtle{font-size:11px}.profile-studio .card{padding:14px}.display-row{grid-template-columns:auto 23px minmax(0,1fr) auto;gap:8px}.display-row>.pill{grid-column:4;grid-row:1}.display-row .display-gear{grid-column:4;grid-row:2}.display-row .device-profile{grid-column:2/4;grid-row:2}.display-row .device-profile button{padding:8px}.display-row .device-profile select{font-size:12px;padding:8px}.display-row .display-identity{grid-column:3}.display-row .device-name{font-size:14px}.device{padding:12px}.display-counts{gap:7px}.display-counts>div{padding:10px;font-size:12px}.display-counts strong{font-size:25px}.directory-row{padding:13px}.device-detail .reset-policy-card{padding:12px}}
+@media(max-height:520px){.admin-header{position:relative}.admin-sidebar{top:10px;max-height:none}.profile-preview-card{max-height:none}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.8.5</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.9.0</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -315,7 +380,7 @@ body.profile-preview-open{overflow:hidden}
 <button type="button" data-page="services"><span class="nav-ico">▣</span> Connected Services</button>
 <button type="button" data-page="chores"><span class="nav-ico">✓</span> Family &amp; Chores</button>
 <div class="nav-group">Account</div><button type="button" data-page="account">My account</button><button type="button" data-page="users" id="usersNav" hidden>Users &amp; invitations</button>
-<div class="sidebar-foot">Choose a section to work on. Your other settings stay hidden until needed.</div>
+<button type="button" id="resumeProfileDraft" class="draft-link" hidden>Unsaved profile · resume editing</button>
 </nav>
 <div class="admin-main">
 <section class="workspace" id="page-overview">
@@ -337,39 +402,42 @@ body.profile-preview-open{overflow:hidden}
 <section class="workspace" id="page-chores" hidden>
 <div class="workspace-head"><div><h2>Family &amp; Chores</h2><p>Manage family members, recurring chores and scheduled display boards.</p></div><a href="/chores" target="_blank" rel="noopener">Open child portal</a></div>
 <p id="choreAdminStatus" role="status"></p>
-<div class="chore-admin-grid">
-<div class="panel"><h3>Household members</h3><form id="choreMemberForm" class="chore-admin-form"><label>Name<input id="choreMemberName" required maxlength="40"></label><label>Color<input id="choreMemberColor" type="color" value="#56d6ed"></label><label>Personal PIN (6–10 digits)<input id="choreMemberPin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" required autocomplete="new-password"></label><button>Add member</button></form><div class="chore-admin-list" id="choreMembers"></div></div>
-<div class="panel"><h3>Create a chore</h3><form id="choreTaskForm" class="chore-admin-form"><label>Chore name<input id="choreTitle" maxlength="100" required></label><label>Start date<input id="choreStart" type="date" required></label><label>Due time<input id="choreTime" type="time" required value="17:00"></label><label>Repeat<select id="choreFrequency"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="once">One time</option></select></label><fieldset id="choreWeekdays" hidden><legend>Repeat on</legend><div class="chore-member-options"><label><input type="checkbox" value="0">Sun</label><label><input type="checkbox" value="1">Mon</label><label><input type="checkbox" value="2">Tue</label><label><input type="checkbox" value="3">Wed</label><label><input type="checkbox" value="4">Thu</label><label><input type="checkbox" value="5">Fri</label><label><input type="checkbox" value="6">Sat</label></div></fieldset><label id="choreMonthField" hidden>Day of month<input id="choreMonthDay" type="number" min="1" max="31" value="1"></label><label>Assignment<select id="choreAssignment"><option value="each">Each selected member</option><option value="rotate">Rotate selected members every week</option></select></label><fieldset><legend>Assign to</legend><div id="choreAssignees" class="chore-member-options"></div></fieldset><label>Points<input id="chorePoints" type="number" min="0" max="1000" value="5" required></label><label><input type="checkbox" id="choreApproval">Require parent approval</label><button>Create chore</button></form></div>
-<div class="panel"><h3>Scheduled full-screen chores</h3><form id="choreScheduleForm" class="chore-admin-form"><label><input type="checkbox" id="choreScheduleEnabled">Enable on paired displays</label><label>Household time zone<input id="choreZone" list="choreZones" required><datalist id="choreZones"><option value="America/Los_Angeles"><option value="America/Denver"><option value="America/Chicago"><option value="America/New_York"><option value="UTC"></datalist></label><label>Times (24-hour, comma separated)<input id="choreTimes" value="17:00" required></label><label>Show for (minutes)<input id="choreMinutes" type="number" min="1" max="15" required value="2"></label><p class="subtle">The automatic board only appears during these windows, when no live takeover or settings screen is active.</p><button>Save schedule</button></form></div>
-</div>
-<h3>Chores</h3><div id="choreAdminTasks" class="chore-admin-list"></div><h3>Recent completion history &amp; approvals</h3><div id="choreRecords" class="chore-admin-list"></div>
+<nav class="workspace-tabs" aria-label="Chores sections"><button type="button" data-workspace-tab="members">People</button><button type="button" data-workspace-tab="tasks">Chores</button><button type="button" data-workspace-tab="schedule">Schedule</button><button type="button" data-workspace-tab="history">History & approvals</button></nav>
+<div class="workspace-panel" data-workspace-panel="members">
+<div class="card"><h3>Household members</h3><form id="choreMemberForm" class="chore-admin-form"><label>Name<input id="choreMemberName" required maxlength="40"></label><label>Color<input id="choreMemberColor" type="color" value="#56d6ed"></label><label>Personal PIN (6–10 digits)<input id="choreMemberPin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" required autocomplete="new-password"></label><button class="primary">Add member</button></form></div><div class="card"><h3>Members</h3><div class="chore-admin-list" id="choreMembers"></div></div></div>
+<div class="workspace-panel" data-workspace-panel="tasks" hidden><div class="card"><h3>Create a chore</h3><form id="choreTaskForm" class="chore-admin-form"><label>Chore name<input id="choreTitle" maxlength="100" required></label><label>Start date<input id="choreStart" type="date" required></label><label>Due time<input id="choreTime" type="time" required value="17:00"></label><label>Repeat<select id="choreFrequency"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="once">One time</option></select></label><fieldset id="choreWeekdays" hidden><legend>Repeat on</legend><div class="chore-member-options"><label><input type="checkbox" value="0">Sun</label><label><input type="checkbox" value="1">Mon</label><label><input type="checkbox" value="2">Tue</label><label><input type="checkbox" value="3">Wed</label><label><input type="checkbox" value="4">Thu</label><label><input type="checkbox" value="5">Fri</label><label><input type="checkbox" value="6">Sat</label></div></fieldset><label id="choreMonthField" hidden>Day of month<input id="choreMonthDay" type="number" min="1" max="31" value="1"></label><label>Assignment<select id="choreAssignment"><option value="each">Each selected member</option><option value="rotate">Rotate selected members every week</option></select></label><fieldset><legend>Assign to</legend><div id="choreAssignees" class="chore-member-options"></div></fieldset><label>Points<input id="chorePoints" type="number" min="0" max="1000" value="5" required></label><label><input type="checkbox" id="choreApproval">Require parent approval</label><button class="primary">Create chore</button></form></div><div class="card"><h3>Active chores</h3><div id="choreAdminTasks" class="chore-admin-list"></div></div></div>
+<div class="workspace-panel" data-workspace-panel="schedule" hidden><div class="card"><h3>Scheduled full-screen chores</h3><form id="choreScheduleForm" class="chore-admin-form"><label><input type="checkbox" id="choreScheduleEnabled">Enable on paired displays</label><label>Household time zone<input id="choreZone" list="choreZones" required><datalist id="choreZones"><option value="America/Los_Angeles"><option value="America/Denver"><option value="America/Chicago"><option value="America/New_York"><option value="UTC"></datalist></label><label>Times (24-hour, comma separated)<input id="choreTimes" value="17:00" required></label><label>Show for (minutes)<input id="choreMinutes" type="number" min="1" max="15" required value="2"></label><p class="subtle">The automatic board only appears during these windows, when no live takeover or settings screen is active.</p><button class="primary">Save schedule</button></form></div></div>
+<div class="workspace-panel" data-workspace-panel="history" hidden><div class="card"><h3>Recent completion history &amp; approvals</h3><div id="choreRecords" class="chore-admin-list"></div></div></div>
 </section>
 <section class="workspace" id="page-account" hidden><div class="workspace-head"><div><h2>My account</h2><p>Change your sign-in username. Your display greeting is in Dashboard Profiles → Appearance.</p></div></div>
-<div class="card"><form id="accountForm"><label for="accountUsername">Username</label><input id="accountUsername" required minlength="3" maxlength="40" autocomplete="username"><label for="accountPassword">Current password</label><input id="accountPassword" type="password" required autocomplete="current-password"><div class="actions"><button class="primary" type="submit">Save username</button></div></form></div><div class="card"><h3>Date &amp; time</h3><form id="accountTimeZoneForm"><label for="accountTimeZone">Account time zone</label><select id="accountTimeZone" disabled><option value="local">Device local time (existing behavior)</option></select><p class="subtle">All displays inherit this time zone unless their dashboard profile overrides it. Daylight saving adjusts automatically.</p><div class="actions"><button id="accountTimeZoneSave" class="primary" type="submit" disabled>Save time zone</button><span id="accountTimeZoneStatus" role="status" class="subtle"></span></div></form></div></section>
+<nav class="workspace-tabs" aria-label="Account sections"><button type="button" data-workspace-tab="general">General</button><button type="button" data-workspace-tab="time">Date &amp; time</button></nav><div class="card workspace-panel" data-workspace-panel="general"><h3>Account details</h3><form id="accountForm"><label for="accountUsername">Username</label><input id="accountUsername" required minlength="3" maxlength="40" autocomplete="username"><label for="accountPassword">Current password</label><input id="accountPassword" type="password" required autocomplete="current-password"><div class="actions"><button class="primary" type="submit">Save username</button></div></form></div><div class="card workspace-panel" data-workspace-panel="time" hidden><h3>Date &amp; time</h3><form id="accountTimeZoneForm"><label for="accountTimeZone">Account time zone</label><select id="accountTimeZone" disabled><option value="local">Device local time (existing behavior)</option></select><p class="subtle">All displays inherit this time zone unless their dashboard profile overrides it. Daylight saving adjusts automatically.</p><div class="actions"><button id="accountTimeZoneSave" class="primary" type="submit" disabled>Save time zone</button><span id="accountTimeZoneStatus" role="status" class="subtle"></span></div></form></div></section>
 <section class="workspace" id="page-users" hidden><div class="workspace-head"><div><h2>Users &amp; invitations</h2><p>Registration is invite-only. Invitations expire after seven days and can be used once.</p></div></div>
-<div class="card"><h3>Invite a user</h3><form id="inviteForm"><label for="inviteRole">Role</label><select id="inviteRole"><option value="user">Standard user</option><option value="system-admin">System administrator</option></select><div class="actions"><button type="submit" class="primary">Generate invitation</button></div></form><div id="inviteResult" hidden><label for="inviteCode">Share this code privately</label><input id="inviteCode" readonly><button id="copyInvite" type="button">Copy code</button></div></div>
-<div class="card"><h3>Accounts</h3><div id="userList"></div></div></section>
+<nav class="workspace-tabs" aria-label="Users sections"><button type="button" data-workspace-tab="accounts">Accounts</button><button type="button" data-workspace-tab="invites">Invitations</button></nav><div class="card workspace-panel" data-workspace-panel="invites" hidden><h3>Invite a user</h3><form id="inviteForm"><label for="inviteRole">Role</label><select id="inviteRole"><option value="user">Standard user</option><option value="system-admin">System administrator</option></select><div class="actions"><button type="submit" class="primary">Generate invitation</button></div></form><div id="inviteResult" hidden><label for="inviteCode">Share this code privately</label><input id="inviteCode" readonly><button id="copyInvite" type="button">Copy code</button></div></div>
+<div class="card workspace-panel" data-workspace-panel="accounts"><h3>Accounts</h3><div id="userList"></div></div></section>
 <section class="workspace" id="page-displays" hidden>
-<div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Home OS, Apple TV, iPad, or browser display individually.</p></div><button id="refreshDevices">Refresh displays</button></div>
+<div id="displayListView"><div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Home OS, Apple TV, iPad, or browser display individually.</p></div><button id="refreshDevices">Refresh displays</button></div>
 <div id="displayCounts" class="display-counts"></div>
-<section class="card full"><div class="display-filters"><input id="displaySearch" placeholder="Search displays" aria-label="Search displays"><select id="displayStatus" aria-label="Status"><option value="">All statuses</option><option value="online">Online</option><option value="offline">Offline</option></select><select id="displayPlatform" aria-label="Platform"><option value="">All platforms</option><option>Apple TV</option><option>iPad</option><option>Home OS</option><option>Browser</option><option>Other</option></select><select id="displaySort" aria-label="Sort"><option value="online">Online first</option><option value="name">Name</option><option value="recent">Last seen</option></select></div><div class="display-bulk"><label><input type="checkbox" id="displaySelectAll"> Select visible</label><select id="displayBulkProfile" aria-label="Bulk profile"></select><button id="displayBulkApply" type="button">Apply to selected</button></div><div id="devices"></div></section>
+<section class="card full"><div class="display-filters"><input id="displaySearch" placeholder="Search displays" aria-label="Search displays"><select id="displayStatus" aria-label="Status"><option value="">All statuses</option><option value="online">Online</option><option value="offline">Offline</option></select><select id="displayPlatform" aria-label="Platform"><option value="">All platforms</option><option>Apple TV</option><option>iPad</option><option>Home OS</option><option>Browser</option><option>Other</option></select><select id="displaySort" aria-label="Sort"><option value="online">Online first</option><option value="name">Name</option><option value="recent">Last seen</option></select></div><div class="display-bulk"><label><input type="checkbox" id="displaySelectAll"> Select visible</label><select id="displayBulkProfile" aria-label="Bulk profile"></select><button id="displayBulkApply" type="button">Apply to selected</button></div><div id="devices"></div></section></div>
+<div id="displayDetailView" hidden></div>
 </section>
 <section class="workspace" id="page-profiles" hidden>
-<div class="workspace-head"><div><h2>Dashboard profiles</h2><p>Build a layout, preview it, then assign it to your displays.</p></div><span class="pill" id="profileDirty">New profile</span></div>
+<div id="profileDirectory" hidden><div class="workspace-head"><div><h2>Dashboard profiles</h2><p>Choose a dashboard to edit or create a new one.</p></div><button type="button" class="primary" id="profileDirectoryNew">＋ New profile</button></div><div id="profileDirectoryList" class="directory-list"></div><details class="card override-directory"><summary>Individual display dashboards</summary><div id="profileOverrideList" class="directory-list"></div></details></div>
+<div id="profileEditorView"><div class="workspace-head"><div><button type="button" class="back-link" id="profileDirectoryBack">← All profiles</button><h2>Dashboard profiles</h2><p>Build a layout, preview it, then assign it to your displays.</p></div><span class="pill" id="profileDirty">New profile</span></div>
 <div class="profile-toolbar card full">
 <div class="profile-top">
 <div><label for="profileSelect">Dashboard destination</label><select id="profileSelect" aria-label="Choose a dashboard profile or display"><option value="">New profile</option></select></div>
-<div class="actions"><button type="button" id="profileNew">＋ New</button><button type="button" id="profileDuplicate">Duplicate</button><button type="button" id="profileDelete" class="danger">Delete</button></div>
+<div class="actions"><button type="button" id="profileNew">＋ New</button><button type="button" id="profileDuplicate">Duplicate</button><button type="button" id="profileDelete" class="danger">Delete</button><button type="button" id="profileCopyCurrent">Import existing settings</button></div>
 </div>
 <div class="profile-top">
 <div><label for="profileName">Profile name</label><input id="profileName" maxlength="60" placeholder="Living Room" required></div>
 <div><label for="profileDesc">Description (optional)</label><input id="profileDesc" maxlength="240" placeholder="Main TV"></div>
 </div>
-<p class="subtle" id="profileScopeHint" hidden></p><div class="profile-import"><button type="button" id="profileCopyCurrent">Import existing settings</button></div>
+<p class="subtle" id="profileScopeHint" hidden></p>
 </div>
+<nav id="profileTabs" class="profile-tabs workspace-tabs" aria-label="Profile settings"><button type="button" data-profile-tab="layout">Layout</button><button type="button" data-profile-tab="appearance">Appearance</button><button type="button" data-profile-tab="widgets">Widgets</button><button type="button" data-profile-tab="experience">Smart Experience</button><button type="button" data-profile-tab="smart">Smart Takeover</button><button type="button" data-profile-tab="displays">Displays</button></nav>
 <div class="profile-studio">
 <section class="card profile-controls">
-<nav id="profileTabs" class="profile-tabs" aria-label="Profile settings"><button type="button" data-profile-tab="layout">Layout</button><button type="button" data-profile-tab="appearance">Appearance</button><button type="button" data-profile-tab="widgets">Widgets</button><button type="button" data-profile-tab="experience">Smart Experience</button><button type="button" data-profile-tab="smart">Smart Takeover</button><button type="button" data-profile-tab="displays">Displays</button></nav>
+
 <div data-profile-panel="layout"><h2>Layout &amp; cards</h2>
 <label for="profileLayoutMode">Dashboard layout</label><select id="profileLayoutMode"><option value="five">Five cards · Full-width bottom card</option><option value="four">Four cards</option></select>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
@@ -520,18 +588,19 @@ body.profile-preview-open{overflow:hidden}
 <p class="subtle" id="profilePreviewHint">Select a card to edit it. Open the live TV preview to see actual data.</p>
 </div>
 <div class="profile-preview-actions"><button type="button" id="profilePreviewFull" class="primary">⛶ Open live TV preview</button><button type="button" id="profileOpenLive">↗ New tab</button></div>
-<div class="profile-save-footer" id="profileSaveFooter"><button type="button" id="profileSave" class="primary">Save dashboard profile</button></div>
+
 <div class="profile-assign" id="profileAssignmentSummary" hidden><div class="row"><span id="profileAssignedCount" class="subtle"></span><button type="button" id="profileAssignmentOpen">Manage assigned displays</button></div></div>
 </section>
-</div></section>
+</div><div class="profile-save-footer workspace-save" id="profileSaveFooter"><span class="subtle" id="profileSaveHint" aria-live="polite"></span><button type="button" id="profileSave" class="primary">Save dashboard profile</button></div></div></section>
 <section class="workspace" id="page-services" hidden>
 <div class="workspace-head"><div><h2>Connected Services</h2><p>Manage connections for your account. Choose how their content appears in Dashboard Profiles.</p></div></div>
+<nav class="workspace-tabs" aria-label="Connected services sections" id="serviceTabs"><button type="button" data-service-section="">All services</button><button type="button" data-service-section="plex">Plex &amp; webhooks</button><button type="button" data-service-section="calendars">Calendars</button><button type="button" data-service-section="voyage">MyVoyageBoard</button></nav>
 <div id="serviceGrid" class="service-grid">
 <article class="card service-card"><span class="tile-icon">▣</span><h3>Plex &amp; webhooks</h3><p>Playback events, media server and artwork.</p><span class="pill" id="servicePlexStatus" role="status">Checking…</span><button type="button" data-service="plex">Manage Plex</button></article>
 <article class="card service-card"><span class="tile-icon">▤</span><h3>Calendars</h3><p>Apple iCloud, Google and Microsoft Outlook.</p><span class="pill" id="serviceCalendarStatus" role="status">Checking…</span><button type="button" data-service="calendars">Manage calendars</button></article>
 <article class="card service-card"><span class="tile-icon">⚓</span><h3>MyVoyageBoard</h3><p>Voyage countdown and existing read-only feed.</p><span class="pill">Display-side setup</span><button type="button" data-service="voyage">Manage voyage</button></article>
 </div>
-<div id="serviceDetails" hidden><button type="button" id="serviceBack">← All connected services</button>
+<div id="serviceDetails" hidden><button type="button" id="serviceBack" class="back-link">← All connected services</button>
 <div data-service-panel="plex" hidden>
 <div class="workspace-head"><div><h2>Plex &amp; webhooks</h2><p>Connect Plex playback to your dashboard profiles.</p></div></div>
 <section class="card full"><h2>Incoming Plex webhook</h2><p id="plexConnectionStatus" aria-live="polite">Loading…</p>
@@ -574,4 +643,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=8"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=60"></script></body></html>
+</main><script src="/dashboard-layout.js?v=8"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=61"></script></body></html>
