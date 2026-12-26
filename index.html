@@ -518,6 +518,13 @@ background:repeating-linear-gradient(90deg,transparent 0,transparent calc(10% - 
 #gameTakeover .experience-score-line small{color:#fff;text-align:center;overflow-wrap:anywhere}
 #gameTakeover .game-team-record{display:block;color:var(--team-accent);font-size:clamp(13px,2vh,23px);font-weight:650;font-variant-numeric:tabular-nums;margin-top:4px}
 #gameTakeover .experience-score-line strong{font-size:clamp(38px,13vh,155px);grid-column:2}
+#gameTakeover .experience-score-line .game-team-score{font-size:clamp(30px,min(13vh,11vw),155px)}
+#gameTakeover .game-team-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;width:100%;min-width:0;text-align:center}
+#gameTakeover .game-score-number{grid-column:2}
+#gameTakeover .game-score-possession-slot{grid-column:3;display:flex;align-items:center;justify-content:flex-start;min-width:0;padding-left:.07em}
+#gameTakeover .nfl-possession-ball{font-size:.36em;line-height:1;filter:drop-shadow(0 2px 3px #0009)}
+.nfl-score .nfl-possession-ball,.favorite-game .nfl-possession-ball{display:inline-block;font-size:.55em;vertical-align:middle;line-height:1;margin-left:.15em;opacity:1;filter:drop-shadow(0 1px 2px #0009)}
+.nfl-score strong:has(.nfl-possession-ball){white-space:nowrap}
 #gameTakeover .game-team-logo,#gameTakeover .game-team-code{grid-row:1 / 3;grid-column:1;width:clamp(40px,min(17vh,18vw),184px);height:clamp(40px,min(17vh,18vw),184px);object-fit:contain}
 #gameTakeover .game-team-code{display:grid;place-items:center;color:var(--team-accent);font-weight:900;font-size:clamp(14px,3vw,38px)}
 #gameTakeover .game-team-code[hidden],#gameTakeover .game-team-logo[hidden]{display:none}

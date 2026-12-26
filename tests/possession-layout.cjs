@@ -1,0 +1,101 @@
+// Exercise Game Day in Chromium, with a real turnover and a provider fallback.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const base='http://possession.test';
+const config={name:'Example home',theme:'dark',sportsNFL:false,sportsMLB:false,widgets:['Clock','Sports'],hidden:[],experienceGameDay:false};
+const competitors=[
+ {team:{id:'14',abbreviation:'LAR'},homeAway:'away'},
+ {team:{id:'26',abbreviation:'SEA'},homeAway:'home'}
+];
+const summary={header:{competitions:[{competitors,status:{type:{state:'in'},period:2,displayClock:'15:00'}}]},drives:{current:{team:{id:'14'},isComplete:true,result:'Punt',plays:[]}}};
+let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24'};
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/*',async route=>{
+   const url=new URL(route.request().url());
+   if(url.hostname==='site.api.espn.com'&&url.pathname.endsWith('/summary'))return route.fulfill({json:summary});
+   if(url.hostname==='sports.core.api.espn.com'&&url.pathname.endsWith('/situation'))return route.fulfill({json:core});
+   if(url.origin!==base)return route.fulfill({status:503,json:{}});
+   if(url.pathname.startsWith('/api/calendar/')){
+    const endpoint=url.pathname.slice('/api/calendar'.length);
+    if(endpoint==='/public/nfl/live')return detailFixture?route.fulfill({json:detailFixture}):route.fulfill({status:502,json:{}});
+    if(endpoint==='/status')return route.fulfill({json:{authenticated:true,configured:true,user:{id:'example',username:'Example home',role:'system-admin'},connected:[]}});
+    if(endpoint==='/dashboard-sync/status')return route.fulfill({json:{role:'admin',initialized:true,revision:1,accountId:'example'}});
+    if(endpoint==='/dashboard-sync/settings')return route.fulfill({json:{initialized:true,revision:1,settings:config}});
+    return route.fulfill({json:{}});
+   }
+   const file=path.resolve(__dirname,'..',url.pathname==='/'?'index.html':url.pathname.slice(1));
+   if(!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404});
+   return route.fulfill({path:file,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':undefined});
+  });
+  await page.goto(base+'/?dxos=1');
+  await page.waitForFunction(()=>typeof refreshGameTakeover==='function'&&document.getElementById('greeting').textContent.includes('Example home'));
+  await page.evaluate(()=>{
+   s.sportsNFL=true;s.experienceGameDay=true;s.sportsBranding='full';s.sportsBrandLogos=false;s.sportsDisplayMode='single';
+   const game={id:'123',teams:[{abbr:'LAR',name:'Los Angeles Rams',home:false,score:7,record:'8-6'},{abbr:'SEA',name:'Seattle Seahawks',home:true,score:3,record:'9-5'}],status:{state:'live',detail:'15:00 - 2nd',period:2}};
+   nflData={team:'SEA',teamName:'Seattle Seahawks',game};favoriteFeeds.nfl=[nflData];
+   nflLiveDetail={eventId:'123',live:true,updatedAt:Date.now(),possession:'LAR',period:2,clock:'15:00',downDistance:'3rd & 17',fieldPosition:'LAR 24',field:{away:'LAR',home:'SEA',yards:24,firstDownYards:41,spot:'LAR 24',possession:'LAR'}};
+   refreshGameTakeover('nfl:123');
+  });
+  const overlay=page.locator('#gameTakeover'),ball=overlay.locator('.nfl-possession-ball');
+  const scorePanels=overlay.locator('.experience-score-line>div');
+  async function possession(team){
+   assert.equal(await ball.count(),team?1:0);
+   if(team){
+    assert.equal(await ball.getAttribute('aria-label'),team+' has possession');
+    assert.equal(await ball.evaluate(el=>el.closest('strong').classList.contains('game-team-score')),true);
+   }
+  }
+  await possession('Los Angeles Rams');
+  assert.equal(await overlay.locator('.nfl-field-ball').count(),1);
+  assert.equal(await overlay.locator('.nfl-field-firstdown').evaluate(el=>el.style.left),'41%');
+  const before=await scorePanels.first().locator('.game-score-number').boundingBox();
+  await page.evaluate(()=>{nflLiveDetail.possession='SEA';nflLiveDetail.field.possession='SEA';nflLiveDetail.field.firstDownYards=14;refreshGameTakeover('nfl:123')});
+  await possession('Seattle Seahawks');
+  assert.equal(await overlay.locator('.nfl-field-firstdown').evaluate(el=>el.style.left),'14%');
+  const after=await scorePanels.first().locator('.game-score-number').boundingBox();
+  assert.ok(Math.abs(before.x-after.x)<1,'score must not shift when the football moves');
+  for(const [width,height] of [[1920,1080],[1280,720],[1024,600],[800,480],[390,844]]){
+   await page.setViewportSize({width,height});
+   const geometry=await overlay.evaluate(el=>{
+    const containing=el.querySelector('.nfl-possession-ball').closest('.experience-score-line>div');
+    const rect=containing.getBoundingClientRect();
+    const indicator=containing.querySelector('.nfl-possession-ball').getBoundingClientRect();
+    const numbers=[...el.querySelectorAll('.game-score-number')].map(e=>e.getBoundingClientRect());
+    return {within:indicator.left>=rect.left-1&&indicator.right<=rect.right+1&&indicator.top>=rect.top-1&&indicator.bottom<=rect.bottom+1,overflow:el.scrollWidth>el.clientWidth+1,numbers:numbers.map(r=>r.width)};
+   });
+   assert.ok(geometry.within&&!geometry.overflow,JSON.stringify({width,height,geometry}));
+  }
+  await page.setViewportSize({width:1280,height:720});
+  for(const invalid of [{stale:true},{updatedAt:0},{eventId:'999'},{possession:'XYZ'},{possession:''}]){
+   await page.evaluate(invalid=>{nflLiveDetail={...nflLiveDetail,stale:false,eventId:'123',possession:'SEA',updatedAt:Date.now(),...invalid};refreshGameTakeover('nfl:123')},invalid);
+   await possession(null);
+  }
+  // Simulate direct ESPN fallback after the calendar VPS route fails. LAR's
+  // territory is not the same as possession; a completed drive is not current.
+  await page.evaluate(async()=>{nflLiveDetail=null;nflLiveBusy=false;await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
+  await possession('Seattle Seahawks');
+  assert.equal(await page.evaluate(()=>nflLiveDetail.eventId),'123');
+  assert.equal(await page.evaluate(()=>nflLiveDetail.field.possession),'SEA');
+  assert.equal(await page.evaluate(()=>nflLiveDetail.field.firstDownYards),14);
+  core={downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24'};
+  await page.evaluate(async()=>{await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
+  await possession(null);
+  detailFixture={eventId:'123',live:true,possession:'LAR',updatedAt:Date.now(),field:{away:'LAR',home:'SEA',yards:24,firstDownYards:34,spot:'LAR 24',possession:'LAR'}};
+  await page.evaluate(async()=>{await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
+  await possession('Los Angeles Rams');
+  // The same source also drives the Sports tile and multi-game scoreboard.
+  const compact=await page.evaluate(()=>{sportsLeague='nfl';return widget('Sports')});
+  assert.match(compact,/Los Angeles Rams has possession/);
+  assert.doesNotMatch(compact,/Seattle Seahawks has possession/);
+  const multi=await page.evaluate(()=>favoriteScoreboardHTML());
+  assert.match(multi,/Los Angeles Rams has possession/);
+  assert.deepEqual(errors,[]);
+  console.log('Possession: away/home turnover, responsive score alignment, field/first down, freshness, event isolation and ESPN fallback passed.');
+ }finally{await browser.close()}
+})().catch(error=>{console.error(error);process.exitCode=1});
