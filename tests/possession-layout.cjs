@@ -124,6 +124,54 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   assert.doesNotMatch(compact,/nfl-game-metrics|nfl-field-arrow/);
   const multi=await page.evaluate(()=>favoriteScoreboardHTML());
   assert.match(multi,/Los Angeles Rams has possession/);
+  // Actual header shortcuts: use the same dismissal and coordinator as the kiosk.
+  const sports=page.locator('#resumeSports'),movie=page.locator('#resumeMovie'),plex=page.locator('#plexOverlay');
+  assert.equal(await sports.isVisible(),false);
+  assert.equal(await movie.isVisible(),false);
+  await page.locator('#gameDismiss').click();
+  assert.equal(await overlay.isVisible(),false);
+  assert.equal(await sports.isVisible(),true);
+  await page.evaluate(()=>updateTakeovers());
+  assert.equal(await overlay.isVisible(),false,'dismissal must survive the refresh tick');
+  await sports.click();
+  assert.equal(await overlay.isVisible(),true);
+  assert.equal(await sports.isVisible(),false);
+  await page.keyboard.press('Escape');
+  assert.equal(await sports.isVisible(),true);
+  // Plex starts while sports is dismissed. Both shortcuts are independently restored.
+  await page.evaluate(()=>{
+   s.plexMode='full';s.takeoverPriority='plex';plexScope=plexScopeKey();
+   plexPlayback={title:'Example movie',player:'Living room',status:'playing'};plexLastSuccess=Date.now();
+   updateTakeovers();
+  });
+  await plex.waitFor({state:'visible'});
+  await page.locator('#plexDismiss').click();
+  assert.equal(await plex.isVisible(),false);
+  assert.equal(await sports.isVisible(),true);
+  assert.equal(await movie.isVisible(),true);
+  for(const [width,height] of [[1280,720],[800,480],[390,844]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await page.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'header must not overflow');
+  }
+  await page.setViewportSize({width:1280,height:720});
+  await movie.click();
+  assert.equal(await plex.isVisible(),true);
+  await page.keyboard.press('Escape');
+  assert.equal(await movie.isVisible(),true);
+  await sports.click();
+  assert.equal(await overlay.isVisible(),true);
+  // A new playback is not dismissed; explicit Sports resume holds until
+  // dismissed or ended even when the configured Plex priority would win.
+  await page.evaluate(()=>{plexPlayback={...plexPlayback,title:'Next movie'};updateTakeovers()});
+  assert.equal(await overlay.isVisible(),true);
+  assert.equal(await plex.isVisible(),false);
+  assert.equal(await movie.evaluate(el=>el.hidden),true);
+  await page.evaluate(()=>{nflData.game.status.state='final';updateTakeovers()});
+  assert.equal(await plex.isVisible(),true);
+  await page.locator('#plexDismiss').click();
+  assert.equal(await sports.isVisible(),false);
+  await page.evaluate(()=>{plexPlayback=null;updateTakeovers()});
+  assert.equal(await movie.isVisible(),false);
   assert.deepEqual(errors,[]);
   console.log('Possession: away/home turnover, responsive score alignment, field/first down, freshness, event isolation and ESPN fallback passed.');
  }finally{await browser.close()}
