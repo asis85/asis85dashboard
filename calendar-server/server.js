@@ -1878,6 +1878,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Device not found'});
  const input=req.body||{};
+ if(input.factoryResetLocked!==undefined&&typeof input.factoryResetLocked!=='boolean')return res.status(400).json({error:'Invalid factory reset lock'});
  if(input.allowLocalProfileSwitch!==undefined&&typeof input.allowLocalProfileSwitch!=='boolean')return res.status(400).json({error:'Invalid profile switch toggle'});
  if(input.localProfileIds!==undefined&&input.localProfileIds!==null&&(!Array.isArray(input.localProfileIds)||input.localProfileIds.length>100||input.localProfileIds.some(id=>typeof id!=='string'||(id!=='master'&&!Object.hasOwn(state.dashboardProfiles,id)))))return res.status(400).json({error:'Invalid allowed profiles'});
  if(input.name!==undefined){
@@ -1903,6 +1904,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
   if(input[key])device.controls[key]=input[key].toUpperCase();
   else delete device.controls[key];
  }
+ if(input.factoryResetLocked!==undefined)device.controls.factoryResetLocked=input.factoryResetLocked;
  if(input.allowLocalProfileSwitch!==undefined)device.controls.allowLocalProfileSwitch=input.allowLocalProfileSwitch;
  if(input.localProfileIds!==undefined){if(input.localProfileIds===null)delete device.controls.localProfileIds;else device.controls.localProfileIds=[...new Set(input.localProfileIds)]}
  if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
@@ -1958,6 +1960,13 @@ function scopedDashboardDocument(req){
  return {...master,effectiveTimeZone:accountTimeZone(),revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
   syncTag:'master:'+(req.owner?.id||'none')+':'+(Number(master.revision)||0)};
 }
+// Read-only policy: only an authenticated individual display can query its
+// own lock. Account cookies, legacy shared display keys, and IDs are insufficient.
+app.get('/dashboard-sync/factory-reset-policy',(req,res)=>{
+ const device=deviceFromRequest(req);
+ if(!device)return res.status(401).json({error:'Paired display required'});
+ res.json({locked:device.controls?.factoryResetLocked===true});
+});
 app.get('/dashboard-sync/status',(req,res)=>{
  const role=dashboardRole(req),document=scopedDashboardDocument(req),device=deviceFromRequest(req);
  if(document.error)return res.status(document.error).json({error:document.message});

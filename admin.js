@@ -158,6 +158,7 @@ function deviceCard(d){
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
  '<label class="check"><input type="checkbox" data-tv-option="allowLocalProfileSwitch" '+(d.controls?.allowLocalProfileSwitch===true?'checked':'')+'> Allow this screen to change its own profile</label><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label><div class="local-profile-list">'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div>'+
+ (platform==='Home OS'||d.controls?.factoryResetLocked===true?'<div class="tv-layout-options"><h3>Device security</h3><label class="check"><input type="checkbox" data-factory-reset-lock '+(d.controls?.factoryResetLocked===true?'checked':'')+'> Lock Factory Reset</label><p class="subtle">Prevents local factory reset on Home OS v1.6.4 and newer. Other settings are unaffected. A paired display must verify this policy online before resetting. Save device to apply.</p></div>':'')+
  screenScheduleCard(d)+'<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh display</button><button data-device="remove" class="danger">Remove</button></div></dialog></div>';
 }
 const selectedDisplays=new Set();
@@ -176,7 +177,7 @@ function renderDevices(){
 }
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
-$('devices').addEventListener('change',e=>{if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
+$('devices').addEventListener('change',e=>{if(e.target.matches('[data-factory-reset-lock]'))e.target.dataset.changed='1';if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts and color overrides will be replaced.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 async function loadDevices(){
  try{
@@ -221,6 +222,7 @@ $('devices').onclick=async e=>{
     allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
     localProfileIds:card.querySelector('[data-profile-restrict]').checked?[...card.querySelectorAll('[data-allowed-profile]:checked')].map(el=>el.value):null,
     name:cleanName(card.querySelector('.device-label').value),
+    factoryResetLocked:card.querySelector('[data-factory-reset-lock]')?.dataset.changed==='1'?card.querySelector('[data-factory-reset-lock]').checked:undefined,
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
     nightClock:card.querySelector('[data-device-option="nightClock"]').checked,
     compactSpacing:card.querySelector('[data-tv-option="compactSpacing"]').checked,
