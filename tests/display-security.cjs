@@ -13,6 +13,9 @@ const displays=[
  {id:'tablet',name:'Tablet',client:'apple-ipados-native',online:false,controls:{}}
 ];
 const writes=[];
+let users=[{id:'owner',username:'Example owner',role:'system-admin'},{id:'guest',username:'Example guest',role:'user'}];
+let existingCalendar=false,deleteFailure=true;
+const deletionPassword=require('node:crypto').randomBytes(20).toString('hex');
 let failNext=false;
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
@@ -31,7 +34,14 @@ let failNext=false;
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
     else if(p==='/integrations/package-tracking')body={providers:{}};
-    else if(p==='/users')body={users:[{username:'Example owner',role:'system-admin'}]};
+    else if(p==='/users')body={users};
+    else if(p==='/users/guest'&&method==='DELETE'){
+     const payload=route.request().postDataJSON();writes.push({userDelete:payload.confirmUsername});
+     assert.equal(payload.password,deletionPassword);
+     if(deleteFailure){deleteFailure=false;return route.fulfill({status:401,json:{error:'Incorrect current administrator password'}})}
+     users=users.filter(u=>u.id!=='guest');body={ok:true,deletedId:'guest'};
+    }
+    else if(p==='/calendars')body=existingCalendar?{google:{calendars:[{id:'existing',name:'Existing calendar'}],selected:['existing']}}:{};
     else if(p==='/chores/admin')body={members:[],tasks:[],records:[],schedule:{enabled:false,zone:'America/Los_Angeles',times:['17:00'],minutes:2},board:{day:'2026-12-25'}};
     else if(p.startsWith('/display/devices/')&&method==='PATCH'){
      const d=displays.find(x=>p==='/display/devices/'+x.id),patch=route.request().postDataJSON();
@@ -155,6 +165,11 @@ let failNext=false;
   if(process.env.DX_ADMIN_SCREENSHOTS)await page.screenshot({path:'/tmp/dx49-directory.png'});
   await page.locator('#profileDirectoryList [data-open-profile="'+profileId+'"]').click();
   await page.locator('#profileEditorView').waitFor();
+  assert.equal(await page.locator('[data-tv-widget="Services"]').count(),0);
+  assert.deepEqual(await page.evaluate(()=>DashboardLayout.browserSlots({tvBrowserSlots:[{id:0,widgets:['Clock','Services'],seconds:30},{id:1,widgets:['Services'],seconds:30},{id:2,widgets:['Calendar'],seconds:30},{id:3,widgets:['Photos'],seconds:30}]}).map(s=>s.widgets)),[['Clock'],[],['Calendar'],['Photos']]);
+  await page.locator('[data-profile-tab="widgets"]').click();
+  assert.equal(await page.locator('[data-widget-choice="links"]').count(),0);
+  await page.locator('[data-profile-tab="layout"]').click();
   if(process.env.DX_ADMIN_SCREENSHOTS)await page.screenshot({path:'/tmp/dx49-profile.png'});
   await page.locator('#profileName').fill('Pending layout name');
   await nav.locator('[data-page="displays"]').click();
@@ -177,11 +192,48 @@ let failNext=false;
     assert.equal(await page.locator('#page-'+section+' [data-workspace-panel]:visible').count(),1);
    }
   }
+  await page.locator('[data-workspace-tab="accounts"]').click();
+  await page.locator('[data-delete-user="guest"]').waitFor();
+  assert.equal(await page.locator('[data-delete-user="owner"]').count(),0);
+  await page.locator('[data-delete-user="guest"]').click();
+  const deleteDialog=page.locator('#deleteUserDialog');
+  await deleteDialog.waitFor();
+  assert.equal(await page.locator('#deleteUserSubmit').isEnabled(),false);
+  await page.locator('#deleteUserConfirm').fill('Wrong name');
+  await page.locator('#deleteUserPassword').fill(deletionPassword);
+  assert.equal(await page.locator('#deleteUserSubmit').isEnabled(),false);
+  await page.locator('#deleteUserCancel').click();
+  assert.equal(writes.filter(w=>w.userDelete).length,0);
+  await page.locator('[data-delete-user="guest"]').click();
+  await page.locator('#deleteUserConfirm').fill('Example guest');
+  await page.locator('#deleteUserPassword').fill(deletionPassword);
+  await page.locator('#deleteUserSubmit').click();
+  await page.locator('#deleteUserStatus').filter({hasText:'Incorrect current administrator password'}).waitFor();
+  assert.equal(await page.locator('#deleteUserPassword').inputValue(),'');
+  assert.equal(users.length,2);
+  await page.locator('#deleteUserPassword').fill(deletionPassword);
+  await page.locator('#deleteUserSubmit').click();
+  await deleteDialog.waitFor({state:'hidden'});
+  await page.locator('[data-delete-user="guest"]').waitFor({state:'detached'});
+  assert.equal(users.length,1);
+  assert.equal(writes.filter(w=>w.userDelete).length,2);
   await nav.locator('[data-page="services"]').click();
   for(const tab of ['plex','calendars','voyage']){
    await page.locator('[data-service-section="'+tab+'"]').click();
    assert.equal(await page.locator('[data-service-panel="'+tab+'"]').isVisible(),true);
   }
+  await page.locator('[data-service-section="calendars"]').click();
+  await page.locator('[data-calendar-provider="icloud"]').waitFor();
+  assert.equal(await page.locator('[data-calendar-provider="google"],[data-calendar-provider="microsoft"]').count(),0);
+  assert.equal(await page.getByRole('heading',{name:'Smart Package Tracking'}).count(),0);
+  existingCalendar=true;
+  await page.locator('[data-calendar-action="refresh"]').click();
+  const existing=page.locator('details').filter({has:page.locator('summary',{hasText:'Existing calendar connections'})});
+  await existing.waitFor();
+  assert.equal(await existing.locator('[data-calendar-provider="google"]').isVisible(),false);
+  await existing.locator('summary').click();
+  assert.equal(await existing.locator('[data-calendar-action="disconnect"][data-provider="google"]').isVisible(),true);
+  assert.equal(await existing.locator('[data-calendar-client="google"]').count(),0);
   await page.locator('[data-service-section=""]').click();
   assert.equal(await page.locator('#serviceGrid').isVisible(),true);
   // Deep link and back/forward navigation restore the exact display and tab.
@@ -192,6 +244,6 @@ let failNext=false;
   await hall.locator('[data-device-panel="security"]').waitFor();
   assert.match(page.url(),/#displays\/hall\/security$/);
   assert.deepEqual(errors,[]);
-  console.log('Unified Admin: display security, separate saves, draft navigation, routeable workspace tabs, profile directory, mobile layout and screen schedule passed.');
+  console.log('Unified Admin: display security, separate saves, draft navigation, routeable workspace tabs, profile directory, mobile layout, confirmed user deletion, deferred integrations and screen schedule passed.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
