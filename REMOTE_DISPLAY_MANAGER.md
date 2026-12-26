@@ -298,3 +298,15 @@ Dashboard Profiles → Smart Takeover → Live sports: select full favorite-team
 ### v4.7.2 Game Day full-screen and season records
 
 Game Day displays each team's reported overall win–loss (and optional ties) record independently, including when the favorite team plays away. The API preserves the records from the ESPN matchup and existing standings snapshot; the paired relay sanitizes records. If unavailable, the record is omitted rather than guessed. Browser scoreboards use the available width, larger logo marks and a taller field; native build 27 adds adaptive viewport sizing, larger team marks and field artwork (subject to the existing profile opt-in). The first-down indicator, notifications, rotations and user-specific configuration remain unchanged.
+
+### Factory Reset lock (Home OS v1.6.4+)
+
+In Admin → Connected displays, open a Home OS display's gear, check **Lock
+Factory Reset** under Device security, and select **Save device**. This
+per-display policy is independent of dashboard profiles. It does not disable
+Wi-Fi, normal settings, reboot, or updates, and cannot initiate a remote erase.
+The root-owned Home OS reset helper requests the policy using the individual
+paired display credential immediately before accepting a confirmed local reset.
+An offline paired display, revoked token, or unrecognized response fails closed
+until the display reconnects and Admin authorizes it. Older Home OS releases
+do not enforce this setting. Unpaired displays may reset locally.
