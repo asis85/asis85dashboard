@@ -1117,7 +1117,7 @@ function maybeShowEventReminder(){
  if(s.eventReminderSound)playReminderSound();
 }
 // A single arbitration state owns both full-screen experiences.
-let takeoverChoice='',takeoverElapsed=0,takeoverTick=0,takeoverFirst='',takeoverScope='';
+let takeoverChoice='',takeoverElapsed=0,takeoverTick=0,takeoverFirst='',takeoverScope='',takeoverManual='';
 function takeoverBlocked(){
  return $('choresOverlay')?.hidden===false||document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay'].some(id=>$(id)?.hidden===false);
 }
@@ -1126,16 +1126,23 @@ function takeoverCandidates(){
  const live=s.experienceGameDay?allFavoriteGames().filter(x=>x.data.game?.status?.state==='live'&&!x.data.stale):[];
  for(const key of dismissedGames)if(!live.some(x=>x.key===key))dismissedGames.delete(key);
  const games=live.filter(x=>!dismissedGames.has(x.key)).map(x=>x.key);
- const plex=s.plexMode==='full'&&plexActive()&&plexTakeoverKey()!==plexDismissed;
- return {games,plex};
+ const playbackKey=plexTakeoverKey();
+ if(plexDismissed&&playbackKey!==plexDismissed)plexDismissed='';
+ const activePlex=s.plexMode==='full'&&plexActive();
+ const plex=activePlex&&playbackKey!==plexDismissed;
+ return {games,plex,resumeGames:live.filter(x=>dismissedGames.has(x.key)).map(x=>x.key),resumePlex:!!activePlex&&playbackKey===plexDismissed};
 }
 function coordinateTakeover(now=Date.now()){
- const {games,plex}=takeoverCandidates(),pool=[...(plex?['plex']:[]),...games],priority=s.takeoverPriority||'plex';
+ const candidates=takeoverCandidates(),{games,plex}=candidates,pool=[...(plex?['plex']:[]),...games],priority=s.takeoverPriority||'plex';
  const scope=JSON.stringify([syncConfigTag,priority,s.takeoverPlexSeconds,s.takeoverSportsSeconds]);
- if(scope!==takeoverScope){takeoverScope=scope;takeoverChoice='';takeoverElapsed=0;takeoverFirst='';takeoverTick=now}
+ if(scope!==takeoverScope){takeoverScope=scope;takeoverChoice='';takeoverElapsed=0;takeoverFirst='';takeoverManual='';takeoverTick=now}
+ updateResumeButtons(candidates);
  const dt=Math.max(0,Math.min(1500,now-takeoverTick));takeoverTick=now;
+ if(!pool.includes(takeoverManual))takeoverManual='';
+
  if(takeoverBlocked())return '';
  if(!pool.length){takeoverChoice='';takeoverFirst='';takeoverElapsed=0;return ''}
+ if(takeoverManual){takeoverChoice=takeoverManual;return takeoverChoice}
  if(!pool.includes(takeoverFirst))takeoverFirst=pool[0];
  const sportsOnly=games.length>0&&(!plex||priority==='sports');
  let next=takeoverChoice;
@@ -1149,6 +1156,25 @@ function coordinateTakeover(now=Date.now()){
   }else takeoverElapsed=0;
  }else{next=priority==='first'?takeoverFirst:plex?'plex':games[0];takeoverElapsed=0}
  takeoverChoice=next||'';return takeoverChoice;
+}
+function updateResumeButtons(candidates=takeoverCandidates()){
+ const sports=$('resumeSports'),movie=$('resumeMovie');
+ if(sports)sports.hidden=!candidates.resumeGames.length;
+ if(movie)movie.hidden=!candidates.resumePlex;
+}
+function resumeTakeover(kind){
+ const candidates=takeoverCandidates();
+ if(takeoverBlocked())return;
+ // Synchronize scope before recording a manual choice, so the next tick
+ // cannot overwrite it with the automatic priority.
+ coordinateTakeover();
+ const key=kind==='plex'?(candidates.resumePlex?'plex':''):
+  candidates.resumeGames.includes(gameTakeoverClosed)?gameTakeoverClosed:candidates.resumeGames[0];
+ if(!key)return;
+ if(key==='plex')plexDismissed='';else dismissedGames.delete(key);
+ takeoverChoice=key;takeoverElapsed=0;takeoverTick=Date.now();
+ takeoverManual=s.takeoverPriority==='rotate'?'':key;
+ updateTakeovers();
 }
 function updateTakeovers(){
  const choice=coordinateTakeover();
@@ -2889,12 +2915,14 @@ setInterval(()=>{
  const next=pool[(index+1)%pool.length];sportsLeague=next.league;if(next.league==='nfl'){nflData=next.data;refreshNFLLiveDetail()}else{mlbData=next.data;refreshMLBLiveDetail()}replaceWidgetOnly('Sports',false);
 },1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 $('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss'){hideMorningBriefing();refreshGameTakeover()}});
-$('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;dismissedGames.add(activeGameKey);$('gameTakeover').hidden=true}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('gameTakeover').hidden){$('gameDismiss')?.click();e.preventDefault()}});
+$('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;if(activeGameKey)dismissedGames.add(activeGameKey);takeoverManual='';$('gameTakeover').hidden=true;updateResumeButtons()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('gameTakeover').hidden){$('gameDismiss')?.click();e.preventDefault()}else if(e.key==='Escape'&&!$('plexOverlay').hidden){$('plexDismiss').click();e.preventDefault()}});
 $('eventReminderOverlay').addEventListener('click',e=>{if(e.target.id==='reminderDismiss')hideEventReminder()});
 setInterval(maybeShowEventReminder,1000);
 setInterval(refreshPlex,5000);setInterval(()=>{updateTakeovers();updatePlexTiming();refreshSportsNotice()},1000);
-$('plexDismiss').onclick=()=>{if(plexPlayback)plexDismissed=JSON.stringify([plexPlayback.title,plexPlayback.episode,plexPlayback.player]);refreshPlexOverlay()};
+$('plexDismiss').onclick=()=>{if(plexPlayback)plexDismissed=plexTakeoverKey();takeoverManual='';$('plexOverlay').hidden=true;updateResumeButtons()};
+$('resumeSports').onclick=()=>resumeTakeover('sports');
+$('resumeMovie').onclick=()=>resumeTakeover('plex');
 setInterval(()=>{maybeShowMorningBriefing();updateTakeovers()},10000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 // Private household chores live only in memory, scoped to the current identity.
