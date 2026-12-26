@@ -4,7 +4,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
 const bottomChoices={stocks:['stocks'],facts:['facts'],both:['stocks','facts'],news:['news'],'stocks-news':['stocks','news'],'facts-news':['facts','news'],all:['stocks','news','facts']};
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
-const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports'];
 let account=null,authMode='login';
 let accountTimeZone='local',availableZones=[],timeZoneReady=false;
 const adminClock=DashboardTime.create();
@@ -112,10 +112,40 @@ $('accountTimeZoneForm').onsubmit=async e=>{
 };
 $('profileTimeZone').onchange=e=>{if(!profileDraft||activeProfileId===defaultProfileId)return;profileDraft.settings.timeZone=e.target.value;renderTimeZoneSettings();markProfileChanged()};
 $('profileAccountTimeLink').onclick=()=>navigate('account','time');
+let userDirectory=[],deleteUserTarget=null,deleteUserBusy=false;
 async function loadUsers(){
- try{const data=await api('/users');$('userList').innerHTML=data.users.map(u=>'<div class="row"><strong>'+esc(u.username)+'</strong><span class="pill">'+(u.role==='system-admin'?'System administrator':'Standard user')+'</span></div>').join('')}
- catch(e){message('Unable to load users: '+e.message)}
+ try{
+  const data=await api('/users');userDirectory=Array.isArray(data.users)?data.users:[];
+  $('userList').innerHTML=userDirectory.map(u=>'<div class="user-account-row"><div><strong>'+esc(u.username)+'</strong><small>'+(u.role==='system-admin'?'System administrator':'Standard user')+'</small></div>'+
+   (u.id===account.id?'<span class="pill">Your account</span>':'<button type="button" class="danger" data-delete-user="'+esc(u.id)+'" aria-label="Delete '+esc(u.username)+'">Delete user</button>')+'</div>').join('')||'<p>No users found.</p>';
+ }catch(e){message('Unable to load users: '+e.message)}
 }
+function updateDeleteUserButton(){
+ $('deleteUserSubmit').disabled=deleteUserBusy||!deleteUserTarget||$('deleteUserConfirm').value!==deleteUserTarget.username||!$('deleteUserPassword').value;
+}
+$('userList').onclick=e=>{
+ const button=e.target.closest('[data-delete-user]');if(!button||deleteUserBusy)return;
+ const target=userDirectory.find(u=>u.id===button.dataset.deleteUser);if(!target||target.id===account.id)return;
+ deleteUserTarget=target;$('deleteUserForm').reset();
+ $('deleteUserWarning').textContent='Permanently delete '+target.username+'?';
+ $('deleteUserStatus').textContent='';updateDeleteUserButton();$('deleteUserDialog').showModal();$('deleteUserConfirm').focus();
+};
+$('deleteUserForm').addEventListener('input',updateDeleteUserButton);
+$('deleteUserDialog').addEventListener('cancel',e=>{if(deleteUserBusy)e.preventDefault()});
+$('deleteUserDialog').addEventListener('close',()=>{deleteUserTarget=null;$('deleteUserForm').reset();$('deleteUserStatus').textContent='';updateDeleteUserButton()});
+$('deleteUserCancel').onclick=()=>{if(!deleteUserBusy)$('deleteUserDialog').close()};
+$('deleteUserForm').onsubmit=async e=>{
+ e.preventDefault();
+ if(deleteUserBusy||!deleteUserTarget||$('deleteUserSubmit').disabled)return;
+ const target=deleteUserTarget,password=$('deleteUserPassword').value;
+ deleteUserBusy=true;$('deleteUserPassword').value='';$('deleteUserCancel').disabled=true;updateDeleteUserButton();$('deleteUserStatus').textContent='Deleting…';
+ try{
+  const result=await api('/users/'+encodeURIComponent(target.id),{method:'DELETE',body:{confirmUsername:$('deleteUserConfirm').value,password}});
+  if(result.deletedId!==target.id)throw Error('The server did not confirm the deletion. Refresh the user list to check.');
+  $('deleteUserDialog').close();message('Deleted '+target.username+' and their Digitaloxide household data.');await loadUsers();
+ }catch(error){$('deleteUserStatus').textContent=error.message}
+ finally{deleteUserBusy=false;$('deleteUserCancel').disabled=false;updateDeleteUserButton()}
+};
 $('inviteForm').onsubmit=async e=>{
  e.preventDefault();
  try{const result=await api('/invites',{method:'POST',body:{role:$('inviteRole').value}});$('inviteCode').value=result.code;$('inviteResult').hidden=false;message('Invitation created. Share it privately.')}
@@ -408,6 +438,8 @@ function calendarOAuthSetup(provider,label,app,available){
   '<label>Application client secret</label><input data-calendar-secret="'+provider+'" type="password" autocomplete="new-password" placeholder="'+(app.hasSecret?'Saved — leave blank to keep':'Required for setup')+'">'+
   '<button type="button" data-calendar-action="configure" data-provider="'+provider+'">Save app configuration</button></details>';
 }
+// Temporarily hide new OAuth and carrier setup. Existing connections remain manageable.
+const adminIntegrations={google:false,microsoft:false,packageTracking:false};
 function calendarProviderHTML(provider,label,subtitle){
  const info=calendarLists[provider],connected=Boolean(info),isOAuth=provider!=='icloud';
  const app=calendarApps[provider]||{},available=Boolean(calendarState?.available?.[provider]);
@@ -440,7 +472,7 @@ function calendarProviderHTML(provider,label,subtitle){
   html+='<p class="subtle">Sign in with your '+(provider==='google'?'Google':'Microsoft')+' account, approve read-only calendar access, then choose how each calendar is used.</p><div class="actions">'+connectLink()+'</div>';
   if(!available)html+='<p class="subtle">A system administrator must complete the one-time provider setup before you can connect.</p>';
  }
- if(isOAuth)html+=calendarOAuthSetup(provider,label,app,available);
+ if(isOAuth&&adminIntegrations[provider])html+=calendarOAuthSetup(provider,label,app,available);
  return html+'</div>';
 }
 function calendarAdminHTML(){
@@ -448,7 +480,7 @@ function calendarAdminHTML(){
  const errors=Object.keys(calendarEventsStatus?.errors||{});
  const familyErrors=Object.keys(familyCalendarStatus?.errors||{});
  const familyCount=Object.values(calendarLists).reduce((n,info)=>n+(info.selected||[]).filter(id=>(info.familyCalendarIds||[]).includes(id)).length,0);
- let html='<h3>Calendar Connect</h3><p class="subtle">Connect Google Calendar, Microsoft Outlook or iCloud once. Read-only calendar access is shared with your authorized displays.</p>'+
+ let html='<h3>Calendar Connect</h3><p class="subtle">Connect Apple iCloud Calendar. Read-only calendar access is shared with your authorized displays.</p>'+
  '<div class="calendar-purpose-guide"><div><strong>Standard calendar</strong><p class="subtle">Appointments, next events, birthdays and calendar reminders.</p></div>'+
  '<div><strong>Smart Family Calendar</strong><p class="subtle">Only feeds Smart Family widgets. Never included in appointments, next events, birthdays or regular calendar reminders.</p></div></div>';
  html+='<div class="actions"><button type="button" data-calendar-action="refresh">Refresh calendars &amp; events</button></div>';
@@ -458,16 +490,18 @@ function calendarAdminHTML(){
  (errors.length?'<p class="subtle">Standard calendar warning: '+esc(errors.join(', '))+'</p>':'')+'</div>';
  if(calendarError)html+='<p role="alert">'+esc(calendarError)+'</p>';
  if(!calendarState&&!calendarBusy)html+='<p class="subtle">Calendar data has not loaded yet. Select Refresh calendars &amp; events.</p>';
- html+=calendarProviderHTML('google','Google Calendar','Google Workspace and personal Gmail')+
-  calendarProviderHTML('microsoft','Microsoft Outlook','Outlook.com, Microsoft 365 and Hotmail')+
-  calendarProviderHTML('icloud','Apple iCloud','CalDAV · iCloud Calendar');
+ html+=calendarProviderHTML('icloud','Apple iCloud','CalDAV · iCloud Calendar');
+ const oauthProviders=[['google','Google Calendar','Google Workspace and personal Gmail'],['microsoft','Microsoft Outlook','Outlook.com, Microsoft 365 and Hotmail']];
+ for(const [provider,label,subtitle] of oauthProviders)if(adminIntegrations[provider])html+=calendarProviderHTML(provider,label,subtitle);
+ const existing=oauthProviders.filter(([provider])=>!adminIntegrations[provider]&&calendarLists[provider]);
+ if(existing.length)html+='<details class="calendar-details"><summary>Existing calendar connections</summary>'+existing.map(([provider,label,subtitle])=>calendarProviderHTML(provider,label,subtitle)).join('')+'</details>';
  html+='<div class="calendar-provider"><h3>Smart Family feed</h3><p class="subtle">'+familyCount+' selected family calendar'+(familyCount===1?'':'s')+'</p>';
  if(familyCalendarStatus&&!familyErrors.length){
   html+='<p><strong>'+Number(familyCalendarStatus.messages?.length||0)+'</strong> message entries · <strong>'+Number(familyCalendarStatus.trackingCandidates?.length||0)+'</strong> tracking candidates</p>';
  }else if(familyErrors.length)html+='<p class="subtle">Family feed warning: '+esc(familyErrors.join(', '))+'</p>';
  else html+='<p class="subtle">Family feed status unavailable.</p>';
  html+='<p class="subtle">Create a shared family calendar in your calendar app. Messages use event titles, descriptions, and start/end times. Enter a tracking number by itself in the event title or description to show it in the Package Tracking widget, rather than Household Messages. For ambiguous numeric numbers, also add a separate line such as Carrier: FedEx. Amazon TBA numbers are recognized but live Amazon status is not available.</p></div>';
- return html+packageTrackingHTML();
+ return html+(adminIntegrations.packageTracking?packageTrackingHTML():'');
 }
 function packageTrackingHTML(){
  if(!packageSettings)return '<div class="calendar-provider"><h3>Smart Package Tracking</h3><p class="subtle">Tracking settings unavailable. Refresh after deploying the Calendar service.</p></div>';
@@ -566,6 +600,9 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
 }
 function cloneProfileConfig(source){
  const initial=source&&typeof source==='object'?JSON.parse(JSON.stringify(source)):{};
+ delete initial.services;
+ if(initial.tileSizes&&typeof initial.tileSizes==='object')delete initial.tileSizes.Services;
+ if(initial.widgetHeaders&&typeof initial.widgetHeaders==='object')delete initial.widgetHeaders.Services;
  const order=Array.isArray(initial.widgets)?initial.widgets.map(x=>x==='NFL'?'Sports':x).filter(x=>names.includes(x)):[];
  initial.widgets=[...new Set([...order,...names])];
  initial.dashboardTitle=typeof initial.dashboardTitle==='string'&&initial.dashboardTitle.trim()?initial.dashboardTitle:'Digitaloxide';
@@ -661,7 +698,6 @@ function profileSample(widget){
   'Stocks':['↗','AAPL · NCLH','Market overview'],
   'MyVoyageBoard':['⚓','Next Voyage','Cruise countdown'],
   'Home Energy':['⚡','Home Energy','Solar & battery'],
-  'Services':['▣','Services','Online status'],
   'Birthdays & Holidays':['🎂','Special Days','Upcoming events']
  };
  return samples[widget]||['◻',widget,''];
@@ -821,7 +857,7 @@ const widgetDefinitions=[
  ['calendar','▤','Calendar',['Calendar']],['clock','◷','Clock',['Clock']],
  ['voyage','⚓','MyVoyageBoard',['MyVoyageBoard']],['birthdays','🎂','Birthdays & Holidays',['Birthdays & Holidays']],
  ['facts','✧','Random facts',['facts']],['playing','♫','Now Playing',['Now Playing']],
- ['energy','⚡','Home Energy',['Home Energy']],['links','▣','Services widget',['Services']],
+ ['energy','⚡','Home Energy',['Home Energy']],
  ['family','▤','Household Messages',['Household Messages']],['packages','📦','Package Tracking',['Package Tracking']]
 ];
 let activeWidget='';
@@ -833,7 +869,7 @@ const widgetFields=[
  ['profileHolidays','showUSHolidays',true],['profileBirthdays','showBirthdayEvents',true],
  ['profileVoyageName','voyageName',''],['profileVoyageDate','voyageDate',''],['profileVoyageShip','voyageShip',''],['profileVoyagePort','voyagePort',''],
  ['profileEnergyCapacity','energyCapacity','5'],['profileEnergyPercent','energyPercent',''],['profileEnergyLoad','energyLoad',''],['profileEnergySolar','energySolar',''],
- ['profileServiceLinks','services',''],['profileFamilySkip','familyMessagesSkipEmpty',true],['profilePackageSkip','packageTrackingSkipEmpty',true]
+ ['profileFamilySkip','familyMessagesSkipEmpty',true],['profilePackageSkip','packageTrackingSkipEmpty',true]
 ];
 function renderWidgetFields(){
  const settings=profileDraft.settings;
