@@ -983,6 +983,26 @@ function nflPossession(competition,currentDrive,coreSituation,summary){
  }
  return {team:'',source:'unavailable'};
 }
+function nflReportedInt(value,min,max){
+ if(typeof value!=='number'&&(typeof value!=='string'||!/^[-]?\d+$/.test(value.trim())))return null;
+ const n=Number(value);return Number.isInteger(n)&&n>=min&&n<=max?n:null;
+}
+function nflDriveNumbers(d){
+ const desc=String(d?.description||d?.summary||'');
+ const totals=desc.match(/\b(\d+)\s+plays?\s*,\s*(-?\d+)\s+yards?\b/i);
+ return {
+  plays:nflReportedInt(d?.offensivePlays??d?.playCount??(Array.isArray(d?.plays)?null:d?.plays),0,200)??nflReportedInt(totals?.[1],0,200)??(Array.isArray(d?.plays)?nflReportedInt(d.plays.length,0,200):null),
+  yards:nflReportedInt(d?.yards,-100,100)??nflReportedInt(totals?.[2],-100,100)
+ };
+}
+function nflCurrentDrive(competition,drive,possession){
+ if(!possession||!drive||nflPossession({competitors:competition.competitors},drive,null,null).team!==possession)return null;
+ return {team:possession,description:String(drive.description||drive.summary||'').slice(0,120),...nflDriveNumbers(drive),result:String(drive.result||'').slice(0,80)};
+}
+function nflStatusLabel(status){
+ const name=String(status?.type?.name||status?.type?.description||'').toUpperCase();
+ return /HALFTIME/.test(name)?'Halftime':/END_PERIOD|END_QUARTER/.test(name)?'End of Q'+String(Number(status?.period)||'?'):/OVERTIME/.test(name)?'Overtime':/FINAL/.test(name)?'Final':String(status?.type?.detail||status?.type?.shortDetail||'').slice(0,90);
+}
 // Renderable field coordinates are absolute from the AWAY team's own goal
 // line (0) toward the HOME goal line (100). Only labeled team yardlines or
 // midfield are accepted. Never use an unlabeled numeric yardline.
@@ -1056,26 +1076,10 @@ app.get('/public/nfl/live',async(req,res)=>{
    /two.point|2.point/.test(scoringDescription)?'two_point':'';
   const playTeamID=String(lastScoring?.team?.id||'');
   const scoreTeam=competitors.find(c=>String(c.team?.id||c.id)===playTeamID)?.team?.abbreviation||'';
-  const driveTeamID=String(currentDrive?.team?.id||'');
-  const driveTeam=competitors.find(c=>String(c.team?.id||c.id)===driveTeamID)?.team?.abbreviation||'';
-  const drivePlays=Array.isArray(currentDrive?.plays)?currentDrive.plays:[];
-  const driveSummary=String(currentDrive?.description||currentDrive?.summary||'').slice(0,120);
-  const drive={
-   team:possession||String(driveTeam||'').toUpperCase(),
-   description:driveSummary,
-   plays:drivePlays.length,
-   result:String(currentDrive?.result||'').slice(0,80)
-  };
-  const periodName=String(competition.status?.type?.name||competition.status?.type?.description||'').toUpperCase();
-  const statusDetail=String(competition.status?.type?.detail||competition.status?.type?.shortDetail||'').slice(0,90);
-  const statusLabel=/HALFTIME/.test(periodName)?'Halftime':
-   /END_PERIOD|END_QUARTER/.test(periodName)?('End of Q'+String(Number(competition.status?.period)||'?')):
-   /OVERTIME/.test(periodName)?'Overtime':
-   /FINAL/.test(periodName)?'Final':statusDetail;
-  // A real 40/25-second NFL play clock is not part of ESPN's ordinary game
-  // summary. Only expose a value when the upstream explicitly supplies one.
-  const playClockRaw=coreSituation?.playClock??competition.situation?.playClock;
-  const playClock=Number.isInteger(Number(playClockRaw))&&playClockRaw!==undefined&&playClockRaw!==null&&Number(playClockRaw)>=0&&Number(playClockRaw)<=40?Number(playClockRaw):null;
+  const drive=nflCurrentDrive(competition,currentDrive,possession);
+  const statusLabel=nflStatusLabel(competition.status);
+  // Only expose a real, explicitly reported play-clock snapshot.
+  const playClock=nflReportedInt(coreSituation?.playClock??competition.situation?.playClock,0,40);
   const raw=competition.status||summary?.header?.competitions?.[0]?.status||{};
   const state=String(raw.type?.state||'pre');
   const live=state==='in';
