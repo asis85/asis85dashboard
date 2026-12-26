@@ -39,7 +39,7 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
    s.sportsNFL=true;s.experienceGameDay=true;s.sportsBranding='full';s.sportsBrandLogos=false;s.sportsDisplayMode='single';
    const game={id:'123',teams:[{abbr:'LAR',name:'Los Angeles Rams',home:false,score:7,record:'8-6'},{abbr:'SEA',name:'Seattle Seahawks',home:true,score:3,record:'9-5'}],status:{state:'live',detail:'15:00 - 2nd',period:2}};
    nflData={team:'SEA',teamName:'Seattle Seahawks',game};favoriteFeeds.nfl=[nflData];
-   nflLiveDetail={eventId:'123',live:true,updatedAt:Date.now(),possession:'LAR',period:2,clock:'15:00',downDistance:'3rd & 17',fieldPosition:'LAR 24',field:{away:'LAR',home:'SEA',yards:24,firstDownYards:41,spot:'LAR 24',possession:'LAR'}};
+   nflLiveDetail={eventId:'123',live:true,updatedAt:Date.now(),possession:'LAR',period:2,clock:'15:00',playClock:24,drive:{team:'LAR',description:'6 plays, 42 yards, 2:09',plays:6},lastPlay:'A completed pass for seven yards to midfield. The next play is reported by the live feed.',downDistance:'3rd & 17',fieldPosition:'LAR 24',field:{away:'LAR',home:'SEA',yards:24,firstDownYards:41,spot:'LAR 24',possession:'LAR'}};
    refreshGameTakeover('nfl:123');
   });
   const overlay=page.locator('#gameTakeover'),ball=overlay.locator('.nfl-possession-ball');
@@ -54,27 +54,45 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   await possession('Los Angeles Rams');
   assert.equal(await overlay.locator('.nfl-field-ball').count(),1);
   assert.equal(await overlay.locator('.nfl-field-firstdown').evaluate(el=>el.style.left),'41%');
+  assert.deepEqual(await overlay.locator('.nfl-metric-value').allTextContents(),['15:00','3rd & 17','LAR']);
+  assert.match(await overlay.locator('.nfl-metric-note').first().textContent(),/Play clock: 24/);
+  assert.match(await overlay.locator('.nfl-metric-note').last().textContent(),/6 plays · 42 yds/);
+  assert.equal(await overlay.locator('.nfl-field-arrow').getAttribute('data-direction'),'right');
+  assert.equal(await overlay.locator('.nfl-red-zone').count(),0);
+  assert.match(await overlay.locator('.nfl-last-play').textContent(),/completed pass/);
   const before=await scorePanels.first().locator('.game-score-number').boundingBox();
   await page.evaluate(()=>{nflLiveDetail.possession='SEA';nflLiveDetail.field.possession='SEA';nflLiveDetail.field.firstDownYards=14;refreshGameTakeover('nfl:123')});
   await possession('Seattle Seahawks');
   assert.equal(await overlay.locator('.nfl-field-firstdown').evaluate(el=>el.style.left),'14%');
+  assert.equal(await overlay.locator('.nfl-field-arrow').getAttribute('data-direction'),'left');
+  assert.equal(await overlay.locator('.nfl-metric-note').last().textContent(),'Drive not reported');
+  // Both attacking red zones, including exact 20-yard boundary.
+  await page.evaluate(()=>{nflLiveDetail.field={...nflLiveDetail.field,yards:20,spot:'LAR 20'};nflLiveDetail.fieldPosition='LAR 20';refreshGameTakeover('nfl:123')});
+  assert.equal(await overlay.locator('.nfl-red-zone-left').count(),1);
+  assert.match(await overlay.locator('.nfl-metric-redzone').textContent(),/RED ZONE/);
+  await page.evaluate(()=>{nflLiveDetail.possession='LAR';nflLiveDetail.field={...nflLiveDetail.field,possession:'LAR',yards:80,spot:'SEA 20'};nflLiveDetail.fieldPosition='SEA 20';refreshGameTakeover('nfl:123')});
+  assert.equal(await overlay.locator('.nfl-red-zone-right').count(),1);
+  await page.evaluate(()=>{nflLiveDetail.possession='SEA';nflLiveDetail.field={...nflLiveDetail.field,possession:'SEA',yards:24,spot:'LAR 24',firstDownYards:14};nflLiveDetail.fieldPosition='LAR 24';nflLiveDetail.drive={team:'SEA',plays:4,yards:32};refreshGameTakeover('nfl:123')});
   const after=await scorePanels.first().locator('.game-score-number').boundingBox();
   assert.ok(Math.abs(before.x-after.x)<1,'score must not shift when the football moves');
-  for(const [width,height] of [[1920,1080],[1280,720],[1024,600],[800,480],[390,844]]){
+  for(const [width,height] of [[1920,1080],[1280,720],[1700,680],[1024,600],[800,480],[390,844]]){
    await page.setViewportSize({width,height});
    const geometry=await overlay.evaluate(el=>{
     const containing=el.querySelector('.nfl-possession-ball').closest('.experience-score-line>div');
     const rect=containing.getBoundingClientRect();
     const indicator=containing.querySelector('.nfl-possession-ball').getBoundingClientRect();
     const numbers=[...el.querySelectorAll('.game-score-number')].map(e=>e.getBoundingClientRect());
-    return {within:indicator.left>=rect.left-1&&indicator.right<=rect.right+1&&indicator.top>=rect.top-1&&indicator.bottom<=rect.bottom+1,overflow:el.scrollWidth>el.clientWidth+1,numbers:numbers.map(r=>r.width)};
+    return {within:indicator.left>=rect.left-1&&indicator.right<=rect.right+1&&indicator.top>=rect.top-1&&indicator.bottom<=rect.bottom+1,overflow:el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1,field:el.querySelector('.nfl-field-layout').getBoundingClientRect().height,lastPlay:el.querySelector('.nfl-last-play').getBoundingClientRect().bottom,numbers:numbers.map(r=>r.width)};
    });
-   assert.ok(geometry.within&&!geometry.overflow,JSON.stringify({width,height,geometry}));
+   assert.ok(geometry.within&&!geometry.overflow&&geometry.field>=85&&geometry.lastPlay<=height+1,JSON.stringify({width,height,geometry}));
   }
   await page.setViewportSize({width:1280,height:720});
   for(const invalid of [{stale:true},{updatedAt:0},{eventId:'999'},{possession:'XYZ'},{possession:''}]){
    await page.evaluate(invalid=>{nflLiveDetail={...nflLiveDetail,stale:false,eventId:'123',possession:'SEA',updatedAt:Date.now(),...invalid};refreshGameTakeover('nfl:123')},invalid);
    await possession(null);
+   assert.equal(await overlay.locator('.nfl-field-arrow').count(),0);
+   assert.equal(await overlay.locator('.nfl-red-zone').count(),0);
+   assert.equal(await overlay.locator('.nfl-metric-value').last().textContent(),'—');
   }
   // Simulate direct ESPN fallback after the calendar VPS route fails. LAR's
   // territory is not the same as possession; a completed drive is not current.
@@ -83,16 +101,27 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   assert.equal(await page.evaluate(()=>nflLiveDetail.eventId),'123');
   assert.equal(await page.evaluate(()=>nflLiveDetail.field.possession),'SEA');
   assert.equal(await page.evaluate(()=>nflLiveDetail.field.firstDownYards),14);
+  assert.equal(await overlay.locator('.nfl-metric-note').last().textContent(),'Drive not reported');
+  summary.drives.current={team:{id:'26'},description:'3 plays, 21 yards, 1:04',plays:[{}, {}, {}]};
+  core.playClock='18';
+  await page.evaluate(async()=>{await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
+  assert.match(await overlay.locator('.nfl-metric-note').last().textContent(),/3 plays · 21 yds/);
+  assert.match(await overlay.locator('.nfl-metric-note').first().textContent(),/Play clock: 18/);
+  summary.drives.current.isComplete=true;
   core={downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24'};
   await page.evaluate(async()=>{await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
   await possession(null);
   detailFixture={eventId:'123',live:true,possession:'LAR',updatedAt:Date.now(),field:{away:'LAR',home:'SEA',yards:24,firstDownYards:34,spot:'LAR 24',possession:'LAR'}};
   await page.evaluate(async()=>{await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
   await possession('Los Angeles Rams');
+  await page.evaluate(()=>{nflLiveDetail.statusLabel='Halftime';nflLiveDetail.clock='0:00';nflLiveDetail.playClock=null;refreshGameTakeover('nfl:123')});
+  assert.match(await overlay.locator('.nfl-metric-note').first().textContent(),/Halftime/);
+  assert.doesNotMatch(await overlay.locator('.nfl-metric-note').first().textContent(),/Play clock:/);
   // The same source also drives the Sports tile and multi-game scoreboard.
   const compact=await page.evaluate(()=>{sportsLeague='nfl';return widget('Sports')});
   assert.match(compact,/Los Angeles Rams has possession/);
   assert.doesNotMatch(compact,/Seattle Seahawks has possession/);
+  assert.doesNotMatch(compact,/nfl-game-metrics|nfl-field-arrow/);
   const multi=await page.evaluate(()=>favoriteScoreboardHTML());
   assert.match(multi,/Los Angeles Rams has possession/);
   assert.deepEqual(errors,[]);

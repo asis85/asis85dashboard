@@ -1188,9 +1188,10 @@ function refreshGameTakeover(choice=coordinateTakeover()){
   const scoreMarkup=league==='nfl'?'<strong class="game-team-score"><span class="game-score-number">'+score+'</span><span class="game-score-possession-slot">'+nflPossessionBall(team,holder)+'</span></strong>':'<strong>'+score+'</strong>';
   return '<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+(record?'<span class="game-team-record" aria-label="Season record: '+esc(record)+'">'+esc(record)+'</span>':'')+'</small>'+scoreMarkup+'</div>';
  };
- const markup='<div class="experience-dialog experience-scoreboard" style="--game-accent:'+fav.accent+'"><div class="game-day-header"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div><button type="button" id="gameDismiss" aria-label="Return to dashboard" title="Return to dashboard">↩ Dashboard</button></div>'+
+ overlay.classList.toggle('game-takeover-nfl',league==='nfl');
+ const markup='<div class="experience-dialog experience-scoreboard'+(league==='nfl'?' game-day-nfl':'')+'" style="--game-accent:'+fav.accent+'"><div class="game-day-header"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div><button type="button" id="gameDismiss" aria-label="Return to dashboard" title="Return to dashboard">↩ Dashboard</button></div>'+
  '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+panel(away,awayTheme)+'<span>–</span>'+panel(home,homeTheme)+'</div>'+
- '<p>'+esc(detail)+'</p>'+(league==='nfl'?nflLiveHTML(mode==='full'?fav.logo:''):mlbLiveHTML())+'</div>';
+ (league==='nfl'?nflGameDayHTML(game,mode==='full'?fav.logo:''):'<p>'+esc(detail)+'</p>'+mlbLiveHTML())+'</div>';
  overlay.style.background=mode==='full'?'linear-gradient(150deg,'+fav.background+', #08121f 85%)':'';
  overlay.style.setProperty('--away-zone',awayTheme.panel);
  overlay.style.setProperty('--home-zone',homeTheme.panel);
@@ -1953,6 +1954,26 @@ function nflBrowserPossession(competition,currentDrive,coreSituation,summary){
  }
  return {team:'',source:'unavailable'};
 }
+function nflReportedInt(value,min,max){
+ if(typeof value!=='number'&&(typeof value!=='string'||!/^[-]?\d+$/.test(value.trim())))return null;
+ const n=Number(value);return Number.isInteger(n)&&n>=min&&n<=max?n:null;
+}
+function nflDriveNumbers(d){
+ const desc=String(d?.description||d?.summary||'');
+ const totals=desc.match(/\b(\d+)\s+plays?\s*,\s*(-?\d+)\s+yards?\b/i);
+ return {
+  plays:nflReportedInt(d?.offensivePlays??d?.playCount??(Array.isArray(d?.plays)?null:d?.plays),0,200)??nflReportedInt(totals?.[1],0,200)??(Array.isArray(d?.plays)?nflReportedInt(d.plays.length,0,200):null),
+  yards:nflReportedInt(d?.yards,-100,100)??nflReportedInt(totals?.[2],-100,100)
+ };
+}
+function nflCurrentDrive(competition,drive,possession){
+ if(!possession||!drive||nflBrowserPossession({competitors:competition.competitors},drive,null,null).team!==possession)return null;
+ return {team:possession,description:String(drive.description||drive.summary||'').slice(0,120),...nflDriveNumbers(drive),result:String(drive.result||'').slice(0,80)};
+}
+function nflStatusLabel(status){
+ const name=String(status?.type?.name||status?.type?.description||'').toUpperCase();
+ return /HALFTIME/.test(name)?'Halftime':/END_PERIOD|END_QUARTER/.test(name)?'End of Q'+String(Number(status?.period)||'?'):/OVERTIME/.test(name)?'Overtime':/FINAL/.test(name)?'Final':String(status?.type?.detail||status?.type?.shortDetail||'').slice(0,90);
+}
 async function refreshNFLLiveDetail(){
  const game=nflData?.game,id=String(game?.id||'');
  if(game?.status?.state!=='live'||!/^\d{1,15}$/.test(id)){
@@ -2003,6 +2024,8 @@ async function refreshNFLLiveDetail(){
     yards+(possession===away?1:-1)*Number(distanceMatch[1]):null;
    d={eventId:id,live:status?.type?.state==='in',period:status.period||0,clock:status.displayClock||'',
       possession, possessionSource:offense.source,
+      drive:nflCurrentDrive(c,body?.drives?.current,possession),statusLabel:nflStatusLabel(status),
+      playClock:nflReportedInt(core?.playClock??c.situation?.playClock,0,40),
       downDistance,fieldPosition:spot,lastPlay:last.text||'',updatedAt:Date.now(),
       field:yards===null?null:{away,home,yards,spot,possession,
        firstDownYards:target!==null&&target>0&&target<100?target:null,source:'browser fallback'}};
@@ -2016,14 +2039,15 @@ async function refreshNFLLiveDetail(){
 }
 // Field orientation is always away end zone (left) to home (right).
 // Only draw a ball or first-down marker when server-supplied positions validate.
-function nflFieldHTML(watermark){
- const d=nflLiveDetail,f=d?.field;
+function nflFieldHTML(watermark,enhanced=false){
+ const game=nflData?.game;
+ const d=enhanced&&nflLiveDetail?.eventId&&String(nflLiveDetail.eventId)!==String(game?.id)?null:nflLiveDetail,f=d?.field;
  const comp=nflData?.game?.teams||[];
  const away=f?.away||comp.find(t=>!t.home)?.abbr||'AWAY';
  const home=f?.home||comp.find(t=>t.home)?.abbr||'HOME';
  const cleanTeam=v=>String(v||'').toUpperCase().slice(0,4);
  const validField=f&&f.away===away&&f.home===home&&
-  Number.isFinite(Number(f.yards))&&Number(f.yards)>=0&&Number(f.yards)<=100;
+  nflReportedInt(f.yards,0,100)!==null;
  const yards=validField?Number(f.yards):null;
  const first=validField&&f.firstDownYards!=null&&Number.isFinite(Number(f.firstDownYards))?
   Number(f.firstDownYards):null;
@@ -2031,16 +2055,50 @@ function nflFieldHTML(watermark){
   '<span class="nfl-field-firstdown" style="left:'+first+'%" aria-hidden="true"></span>':'';
  const ball=yards!==null?
   '<span class="nfl-field-ball" style="left:'+yards+'%" aria-hidden="true">🏈</span>':'';
+ const advance=enhanced?nflFieldAdvance(game,d):null;
+ const zone=advance?.redZone?'<span class="nfl-red-zone nfl-red-zone-'+advance.direction+'" aria-hidden="true"></span>':'';
+ const arrow=advance?'<span class="nfl-field-arrow" data-direction="'+advance.direction+'" style="left:'+Math.max(10,Math.min(90,yards))+'%" aria-hidden="true"></span>':'';
  const spot=validField?'Ball at '+String(f.spot||'').toUpperCase():'Ball spot awaiting live data';
- return '<div class="nfl-field-widget" role="img" aria-label="'+esc('Football field: '+cleanTeam(away)+' left end zone, '+cleanTeam(home)+' right end zone. '+spot+(first!==null?', first down line marked':'') )+'">'+
+ return '<div class="nfl-field-widget" role="img" aria-label="'+esc('Football field: '+cleanTeam(away)+' left end zone, '+cleanTeam(home)+' right end zone. '+spot+(first!==null?', first down line marked':'')+(advance?', '+advance.team+' offense moving '+advance.direction+(advance.redZone?', red zone':''):''))+'">'+
   '<div class="nfl-field-layout">'+
   '<div class="nfl-field-endzone nfl-field-away"><strong>'+esc(cleanTeam(away))+'</strong></div>'+
   '<div class="nfl-field-play">'+(watermark?'<img class="game-field-watermark" src="'+esc(watermark)+'" alt="">':'')+
   '<div class="nfl-field-yards" aria-hidden="true"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div>'+
-  line+(yards!==null?'<span class="nfl-field-scrimmage" style="left:'+yards+'%" aria-hidden="true"></span>':'')+ball+
+  zone+line+(yards!==null?'<span class="nfl-field-scrimmage" style="left:'+yards+'%" aria-hidden="true"></span>':'')+ball+arrow+
   '</div><div class="nfl-field-endzone nfl-field-home"><strong>'+esc(cleanTeam(home))+'</strong></div>'+
   '</div><div class="nfl-field-caption"><span>'+esc(spot)+'</span>'+
   (first!==null?'<span>Yellow line: first down</span>':'<span>Updated with ESPN live plays</span>')+'</div></div>';
+}
+// The display always uses the away-to-home field orientation, not a real stadium direction.
+function nflFieldAdvance(game,d){
+ const team=nflScorePossession(game,d),f=d?.field;
+ const away=String(game?.teams?.find(t=>!t.home)?.abbr||'').toUpperCase();
+ const home=String(game?.teams?.find(t=>t.home)?.abbr||'').toUpperCase();
+ if(!team||!f||!away||!home||f.away!==away||f.home!==home||(f.possession&&f.possession!==team))return null;
+ const yards=nflReportedInt(f.yards,0,100);
+ if(yards===null)return null;
+ const direction=team===away?'right':'left';
+ const redZone=direction==='right'?yards>=80&&yards<100:yards>0&&yards<=20;
+ return {team,direction,redZone};
+}
+function nflGameDayHTML(game,watermark){
+ const d=nflLiveDetail?.live&&String(nflLiveDetail.eventId||'')===String(game.id)?nflLiveDetail:null;
+ const age=Date.now()-Number(d?.updatedAt);
+ const fresh=!!d&&!d.stale&&Number.isFinite(age)&&age>=-5000&&age<=45000;
+ const holder=nflScorePossession(game,d),advance=nflFieldAdvance(game,d);
+ const status=String((fresh?d?.statusLabel:'')||game.status?.detail||'');
+ const period=nflReportedInt((fresh?d?.period:null)||game.status?.period||d?.period,1,20);
+ const phase=/halftime/i.test(status)?'Halftime':/end of (?:q|quarter|period)/i.test(status)?status:/overtime/i.test(status)||period>4?'Overtime':period?'Q'+period:'In progress';
+ const reportedClock=(v)=>String(v||'').match(/^\d{1,2}:[0-5]\d(?=\s|$)/)?.[0]||'';
+ const clock=reportedClock(fresh?d?.clock:'')||reportedClock(game.status?.clock)||reportedClock(game.status?.detail)||reportedClock(d?.clock)||'—';
+ const playClock=fresh?nflReportedInt(d?.playClock,0,40):null;
+ const drive=holder&&d?.drive&&String(d.drive.team||'').toUpperCase()===holder&&!d.drive.isComplete&&(!d.drive.result||/^in progress$/i.test(String(d.drive.result)))?nflDriveNumbers(d.drive):null;
+ const totals=drive?[drive.plays!==null?drive.plays+(drive.plays===1?' play':' plays'):'',drive.yards!==null?drive.yards+' yds':''].filter(Boolean).join(' · '):'';
+ const metric=(label,value,note,extra='')=>'<section class="nfl-metric '+extra+'"><span class="nfl-metric-label">'+esc(label)+'</span><strong class="nfl-metric-value">'+esc(value)+'</strong><span class="nfl-metric-note">'+esc(note)+'</span></section>';
+ const clockNote=phase+' · '+(d?(fresh?'Last reported':'Delayed'):'Awaiting live details')+(playClock!==null?' · Play clock: '+playClock:'');
+ const downNote=(d?.fieldPosition?'Ball at '+d.fieldPosition:'Ball spot unavailable')+(advance?.redZone?' · RED ZONE':'');
+ return '<div class="nfl-game-metrics">'+metric('Game clock',clock,clockNote)+metric('Down & distance',d?.downDistance||'—',downNote,advance?.redZone?'nfl-metric-redzone':'')+metric('Possession / drive',holder||'—',totals||(holder?'Drive not reported':'Awaiting possession'))+'</div>'+
+ '<div class="nfl-live-details">'+nflFieldHTML(watermark,true)+(d?.lastPlay?'<p class="nfl-last-play" title="'+esc(d.lastPlay)+'">'+esc(d.lastPlay)+'</p>':'')+'</div>';
 }
 function nflLiveHTML(watermark){
  const d=nflLiveDetail;if(!d?.live)return '';
