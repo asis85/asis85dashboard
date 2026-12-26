@@ -2,7 +2,7 @@
    Keep this file ES5-compatible: older Samsung browsers load it directly. */
 (function(root){
  'use strict';
- var names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
+ var names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports'];
  var familyWidgets=['Household Messages','Package Tracking'];
  var primary=['Clock','Weather','Calendar','Photos'];
  var positions=['Top left','Top right','Bottom left','Bottom right'];
@@ -98,7 +98,7 @@
  // A header policy belongs to the widget, not its position, so rotation
  // and the fifth-card faces can each show the right heading. Old configs
  // (including native clients) keep precisely the previous default.
- var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Services','Chores'].concat(familyWidgets);
+ var headerWidgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Chores'].concat(familyWidgets);
  var headerModes=['full','title','icon','hidden'];
  function headerMode(config,widget){
   config=config||{};
