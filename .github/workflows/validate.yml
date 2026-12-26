@@ -29,6 +29,7 @@ jobs:
           node tests/browser-layout.cjs
           node tests/adaptive-text.cjs
           node tests/forecast-layout.cjs
+          node tests/possession-layout.cjs
       - name: Verify dependency imports
         run: node --input-type=module -e "import('./calendar-server/node_modules/ical.js/dist/ical.js').then(() => console.log('ical.js OK'))"
       - name: Validate Docker Compose

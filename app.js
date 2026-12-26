@@ -1154,6 +1154,20 @@ function updateTakeovers(){
  const choice=coordinateTakeover();
  refreshGameTakeover(choice);refreshPlexOverlay(choice);
 }
+// Possession belongs to the live event, not the yardline's territory.
+function nflScorePossession(game,detail,now=Date.now()){
+ if(game?.status?.state!=='live'||!game.id||!detail?.live||detail.stale===true||
+  String(detail.eventId||'')!==String(game.id))return '';
+ const age=now-Number(detail.updatedAt);
+ if(!Number.isFinite(age)||age< -5000||age>45000)return '';
+ const code=String(detail.possession||'').trim().toUpperCase();
+ const teams=(game.teams||[]).map(t=>String(t?.abbr||'').trim().toUpperCase());
+ return code&&teams.length===2&&teams[0]!==teams[1]&&teams.includes(code)?code:'';
+}
+function nflPossessionBall(team,holder){
+ if(!holder||String(team?.abbr||'').toUpperCase()!==holder)return '';
+ return '<span class="nfl-possession-ball" role="img" aria-label="'+esc((team.name||holder)+' has possession')+'" title="Has possession">🏈</span>';
+}
 function refreshGameTakeover(choice=coordinateTakeover()){
  const overlay=$('gameTakeover');if(!overlay)return;
  const item=allFavoriteGames().find(x=>x.key===choice&&x.data.game?.status?.state==='live');
@@ -1167,9 +1181,12 @@ function refreshGameTakeover(choice=coordinateTakeover()){
  const theme=t=>DashboardLayout.sportsTheme(league,t,mode,s.sportsBrandLogos,t?.abbr===data.team?data.logo:'');
  const fav=theme(favorite),awayTheme=theme(away),homeTheme=theme(home);
  const logo=t=>t.logo?'<img class="game-team-logo" src="'+esc(t.logo)+'" alt=""><span class="game-team-code" hidden>'+esc(t.code)+'</span>':'<span class="game-team-code">'+esc(t.code)+'</span>';
+ const holder=league==='nfl'?nflScorePossession(game,nflLiveDetail):'';
  const panel=(team,t)=>{
   const record=DashboardLayout.seasonRecord(team?.record)||(team?.abbr===data.team?DashboardLayout.seasonRecord(data.record):null);
-  return '<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+(record?'<span class="game-team-record" aria-label="Season record: '+esc(record)+'">'+esc(record)+'</span>':'')+'</small><strong>'+esc(team?.score??'—')+'</strong></div>';
+  const score=esc(team?.score??'—');
+  const scoreMarkup=league==='nfl'?'<strong class="game-team-score"><span class="game-score-number">'+score+'</span><span class="game-score-possession-slot">'+nflPossessionBall(team,holder)+'</span></strong>':'<strong>'+score+'</strong>';
+  return '<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+(record?'<span class="game-team-record" aria-label="Season record: '+esc(record)+'">'+esc(record)+'</span>':'')+'</small>'+scoreMarkup+'</div>';
  };
  const markup='<div class="experience-dialog experience-scoreboard" style="--game-accent:'+fav.accent+'"><div class="game-day-header"><div class="experience-eyebrow">● LIVE · '+league.toUpperCase()+' · GAME DAY</div><button type="button" id="gameDismiss" aria-label="Return to dashboard" title="Return to dashboard">↩ Dashboard</button></div>'+
  '<h2>'+esc(data.teamName||'Live sports')+'</h2><div class="experience-score-line">'+panel(away,awayTheme)+'<span>–</span>'+panel(home,homeTheme)+'</div>'+
@@ -1678,6 +1695,7 @@ if(n==='Sports'){
  if(g){
   const away=g.teams.find(t=>!t.home),home=g.teams.find(t=>t.home);
   const live=g.status.state==='live',final=g.status.state==='final',scheduled=g.status.state==='scheduled';
+  const holder=league==='nfl'?nflScorePossession(g,nflLiveDetail):'';
   const period=Number(g.status.period)||0;
   const periodText=league==='nfl'?(period>4?'OT':period>0?'Q'+period:'Game in progress'):(period>0?'Inning '+period:'Game in progress');
   const clock=league==='nfl'&&g.status.clock?' · '+g.status.clock:'';
@@ -1685,7 +1703,7 @@ if(n==='Sports'){
   out+='<div class="nfl-game '+(live?'nfl-game-live':final?'nfl-game-final':'nfl-game-next')+'">'+
    '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
    (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" data-sport="'+esc(league)+'" aria-live="off"></div>':'')+
-   '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+'</strong><span>@</span><strong>'+esc(home?.score??'–')+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
+   '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+nflPossessionBall(away,holder)+'</strong><span>@</span><strong>'+esc(home?.score??'–')+nflPossessionBall(home,holder)+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
    (live?(league==='nfl'?nflLiveHTML():mlbLiveHTML())+'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
  }else out+='<p class="status">'+(league==='mlb'?'No scheduled MLB game available. The season may be over; upcoming fixtures appear when the provider publishes them.':'No upcoming NFL game available from the current feed.')+'</p>';
  const actualError=error&&!/Browser fallback/.test(error);
@@ -1902,6 +1920,39 @@ async function nflBrowserFallback(chosen=String(s.nflTeam||'SEA').toUpperCase())
 }
 // Live NFL play details: reported game clock, down, distance, field position
 // and last play. Do not synthesize a ticking game clock between feed updates.
+function nflBrowserPossession(competition,currentDrive,coreSituation,summary){
+ const competitors=competition.competitors||[];
+ const resolve=raw=>{
+  if(raw==null)return '';
+  const values=typeof raw==='object'?[raw.abbreviation,raw.id,raw.team?.abbreviation,raw.team?.id,raw.$ref,raw.team?.$ref]:[raw];
+  for(const value of values){
+   if(typeof value!=='string'&&typeof value!=='number')continue;
+   const text=String(value).trim(),ref=text.match(/\/teams\/(\d+)(?:[/?#]|$)/i);
+   const key=(ref?ref[1]:text).toUpperCase();
+   if(!key)continue;
+   const match=competitors.find(c=>String(c.team?.abbreviation||'').toUpperCase()===key||
+    String(c.team?.id||c.id||'')===key);
+   if(match)return String(match.team?.abbreviation||'').toUpperCase();
+  }
+  return '';
+ };
+ const sources=[coreSituation,competition.situation,summary?.situation,summary?.header?.situation,
+  summary?.boxscore?.situation,summary?.gameInfo?.situation];
+ const declared=sources.flatMap(x=>[x?.possession,x?.possessionTeam,x?.possessionTeamId]).filter(x=>x!=null&&x!=='');
+ for(const raw of declared){
+  const team=resolve(raw);
+  if(team)return {team,source:'event situation'};
+ }
+ // A current, unfinished drive is a useful fallback only when the event
+ // has not explicitly supplied possession. Never borrow a previous drive
+ // or infer possession from the side of the field.
+ if(!declared.length&&currentDrive?.isComplete!==true&&
+  (!currentDrive?.result||/^in progress$/i.test(String(currentDrive.result)))){
+  const team=resolve(currentDrive?.team);
+  if(team)return {team,source:'current drive'};
+ }
+ return {team:'',source:'unavailable'};
+}
 async function refreshNFLLiveDetail(){
  const game=nflData?.game,id=String(game?.id||'');
  if(game?.status?.state!=='live'||!/^\d{1,15}$/.test(id)){
@@ -1945,20 +1996,22 @@ async function refreshNFLLiveDetail(){
     const m=spot.match(/^([A-Z]{2,4})\s+(\d{1,2})$/),n=m?Number(m[2]):NaN;
     if(Number.isInteger(n)&&n>=0&&n<=50)yards=m[1]===away?n:m[1]===home?100-n:null;
    }
-   const possession=String(body?.drives?.current?.team?.abbreviation||'').toUpperCase();
+   const offense=nflBrowserPossession(c,body?.drives?.current,core,body);
+   const possession=offense.team;
    const distanceMatch=downDistance.match(/\b(?:1st|2nd|3rd|4th)\s*&\s*(\d{1,2})\b/);
    const target=yards!==null&&[away,home].includes(possession)&&distanceMatch?
     yards+(possession===away?1:-1)*Number(distanceMatch[1]):null;
-   d={live:status?.type?.state==='in',period:status.period||0,clock:status.displayClock||'',
+   d={eventId:id,live:status?.type?.state==='in',period:status.period||0,clock:status.displayClock||'',
+      possession, possessionSource:offense.source,
       downDistance,fieldPosition:spot,lastPlay:last.text||'',updatedAt:Date.now(),
       field:yards===null?null:{away,home,yards,spot,possession,
        firstDownYards:target!==null&&target>0&&target<100?target:null,source:'browser fallback'}};
   }
-  if(nflData?.game?.id!==id)return;
-  nflLiveDetail=d?.live?d:null;
+  if(String(nflData?.game?.id||'')!==id)return;
+  nflLiveDetail=d?.live&&(!d.eventId||String(d.eventId)===id)?{...d,eventId:id}:null;
   replaceWidgetOnly('Sports',false);
   refreshGameTakeover();publishSportsRelay('nfl',true);
- }catch(error){if(nflLiveDetail)nflLiveDetail.stale=true}
+ }catch(error){if(nflLiveDetail&&String(nflData?.game?.id||'')===id){nflLiveDetail.stale=true;replaceWidgetOnly('Sports',false);refreshGameTakeover()}}
  finally{nflLiveBusy=false}
 }
 // Field orientation is always away end zone (left) to home (right).
@@ -2127,7 +2180,7 @@ function favoriteTeams(league){const a=s[league+'Teams'];return Array.isArray(a)
 function gamePriority(data){const g=data?.game;if(!g)return 4;if(g.status?.state==='live')return 0;const t=new Date(g.date).getTime();if(g.status?.state==='scheduled'&&t-Date.now()<=SPORT_LEAD_TIME)return 1;if(g.status?.state==='final'&&Date.now()-t<=SPORT_FINAL_GRACE)return 2;return 3}
 function allFavoriteGames(){const rows=[],seen=new Set();for(const league of ['nfl','mlb']){if(s['sports'+league.toUpperCase()]===false)continue;for(const data of favoriteFeeds[league].length?favoriteFeeds[league]:[league==='nfl'?nflData:mlbData]){if(!data)continue;const key=league+':'+(data.game?.id||data.teamName);if(seen.has(key))continue;seen.add(key);rows.push({league,data,key})}}return rows.sort((a,b)=>gamePriority(a.data)-gamePriority(b.data)||new Date(a.data.game?.date||0)-new Date(b.data.game?.date||0))}
 function activeFavoriteGames(){const rows=allFavoriteGames();return s.sportsAutoSeason===false?rows:rows.filter(x=>gamePriority(x.data)<3||x.data.stale||x.data.seasonKnown===false)}
-function favoriteScoreboardHTML(){const rows=activeFavoriteGames().filter(x=>x.data.game);if(!rows.length)return '<p class="status">No active selected games.</p>';const pages=Math.ceil(rows.length/3),page=sportsPage%pages;return '<div class="favorite-scoreboard">'+rows.slice(page*3,page*3+3).map(({league,data})=>{const g=data.game,away=g.teams?.find(t=>!t.home),home=g.teams?.find(t=>t.home);return '<div class="favorite-game"><small>'+league.toUpperCase()+' · '+esc(g.status?.detail||g.status?.state||'')+'</small><strong>'+esc(away?.abbr||away?.name||'Away')+' '+esc(away?.score??'—')+' <span>–</span> '+esc(home?.score??'—')+' '+esc(home?.abbr||home?.name||'Home')+'</strong></div>'}).join('')+'</div>'+(pages>1?'<div class="row"><small>Page '+(page+1)+' of '+pages+' · '+rows.length+' games</small><button type="button" data-sports-next>Next</button></div>':'')}
+function favoriteScoreboardHTML(){const rows=activeFavoriteGames().filter(x=>x.data.game);if(!rows.length)return '<p class="status">No active selected games.</p>';const pages=Math.ceil(rows.length/3),page=sportsPage%pages;return '<div class="favorite-scoreboard">'+rows.slice(page*3,page*3+3).map(({league,data})=>{const g=data.game,away=g.teams?.find(t=>!t.home),home=g.teams?.find(t=>t.home),holder=league==='nfl'?nflScorePossession(g,nflLiveDetail):'';return '<div class="favorite-game"><small>'+league.toUpperCase()+' · '+esc(g.status?.detail||g.status?.state||'')+'</small><strong>'+esc(away?.abbr||away?.name||'Away')+' '+esc(away?.score??'—')+nflPossessionBall(away,holder)+' <span>–</span> '+esc(home?.score??'—')+nflPossessionBall(home,holder)+' '+esc(home?.abbr||home?.name||'Home')+'</strong></div>'}).join('')+'</div>'+(pages>1?'<div class="row"><small>Page '+(page+1)+' of '+pages+' · '+rows.length+' games</small><button type="button" data-sports-next>Next</button></div>':'')}
 function chooseFavorite(league){const rows=allFavoriteGames().filter(x=>x.league===league);const current=league==='nfl'?nflData:mlbData;const active=rows.find(x=>x.key===activeGameKey&&x.data.game?.status?.state==='live');const previous=rows.find(x=>x.data.game?.id&&x.data.game.id===current?.game?.id);const data=(active||(previous&&gamePriority(previous.data)===gamePriority(rows[0]?.data)?previous:null)||rows[0])?.data||null;if(league==='nfl')nflData=data;else mlbData=data}
 // Baseline each game on first sight; only observed transitions produce notices.
 let sportsNoticeScope='',sportsNoticeQueue=[],sportsNoticeUntil=0;
