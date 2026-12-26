@@ -33,7 +33,8 @@ async function loadAccountTimeZone(){
 }
 
 let config=null,initialized=false,devices=[];
-let activePage='overview';
+let activePage='overview',activeRoute='#overview',activeDeviceId='',activeDeviceSection='device';
+const deviceDirty=new Set();let deviceBusy=false;
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
 let profileSelectedSlot=0;
 const profilePositions=DashboardLayout.positions,defaultProfileId='__default__';
@@ -110,7 +111,7 @@ $('accountTimeZoneForm').onsubmit=async e=>{
  finally{$('accountTimeZoneSave').disabled=false}
 };
 $('profileTimeZone').onchange=e=>{if(!profileDraft||activeProfileId===defaultProfileId)return;profileDraft.settings.timeZone=e.target.value;renderTimeZoneSettings();markProfileChanged()};
-$('profileAccountTimeLink').onclick=()=>navigate('account');
+$('profileAccountTimeLink').onclick=()=>navigate('account','time');
 async function loadUsers(){
  try{const data=await api('/users');$('userList').innerHTML=data.users.map(u=>'<div class="row"><strong>'+esc(u.username)+'</strong><span class="pill">'+(u.role==='system-admin'?'System administrator':'Standard user')+'</span></div>').join('')}
  catch(e){message('Unable to load users: '+e.message)}
@@ -138,7 +139,7 @@ function resetLockLabel(d){return d.controls?.factoryResetLocked===true?'Reset l
 function deviceSecurityCard(d){
  const locked=d.controls?.factoryResetLocked===true;
  return '<section class="device-panel" data-device-panel="security" hidden><h3>Factory Reset</h3>'+
- '<div class="reset-policy-card"><div><strong data-reset-status>'+ (locked?'Locked':'Unlocked') +'</strong><p class="subtle">This policy applies only to '+esc(d.name)+'.</p></div>'+
+ '<div class="reset-policy-card"><div><strong data-reset-status>'+ (locked?'Locked':'Unlocked') +'</strong><p class="subtle" data-device-security-name>This policy applies only to '+esc(d.name)+'.</p></div>'+
  '<button type="button" class="'+(locked?'':'primary')+'" data-device="save-factory-reset">'+(locked?'Unlock Factory Reset':'Lock Factory Reset')+'</button></div>'+
  '<p class="subtle">Home OS v1.6.4 and newer checks this policy online before a local factory reset. Other settings and dashboard profiles are unaffected. Changes save immediately.</p>'+
  (displayPlatform(d)!=='Home OS'?'<p class="subtle">This display is not currently identified as Home OS. The policy can still be saved, but only a compatible Home OS installation enforces it.</p>':'')+
@@ -147,14 +148,19 @@ function deviceSecurityCard(d){
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
  const platform=displayPlatform(d),source=d.customDashboard?'custom':d.profileId||'master';
- const tabs=[['device','Device'],['security','Security'],['appearance','Appearance'],['profiles','Profiles'],['schedule','Schedule']];
  return '<div class="device" data-id="'+esc(d.id)+'"><div class="display-row">'+
  '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱','Home OS':'▣',Other:'◇'}[platform])+'</span><div class="display-identity"><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small>'+
  '<button type="button" class="reset-lock-chip '+(d.controls?.factoryResetLocked===true?'locked':'')+'" data-device="manage-security" aria-label="Factory reset policy for '+esc(d.name)+': '+resetLockLabel(d)+'">'+resetLockLabel(d)+'</button></div>'+
- '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">⚙</button></div>'+
- '<dialog class="device-dialog" aria-label="Manage '+esc(d.name)+'"><div class="device-dialog-header"><div><h2>'+esc(d.name)+'</h2><small class="subtle">'+esc(platform)+' · '+(d.online?'Online':'Offline')+'</small></div><button type="button" data-device="close">Close</button></div>'+
- '<div class="device-tabs" role="group" aria-label="Display settings sections">'+tabs.map(([key,label])=>'<button type="button" data-device="section" data-device-section="'+key+'" aria-pressed="'+(key==='device')+'">'+label+'</button>').join('')+'</div>'+
- '<div class="device-dialog-body">'+
+ '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">Manage</button></div>'+
+ '</div>';
+}
+let deviceEditGeneration=0;
+const deviceSections=[['device','Device'],['security','Security'],['appearance','Appearance'],['profiles','Profiles'],['schedule','Schedule']];
+function deviceEditor(d){
+ const platform=displayPlatform(d);
+ return '<div class="device-detail" data-id="'+esc(d.id)+'"><div class="workspace-head"><div><button type="button" class="back-link" data-device="close">← All displays</button><h2 data-device-title>'+esc(d.name)+'</h2><p>'+esc(platform)+' · <span data-device-online>'+(d.online?'Online':'Offline')+'</span></p></div><span class="pill" data-device-dirty>Saved settings</span></div>'+
+ '<nav class="workspace-tabs device-tabs" aria-label="Display settings sections">'+deviceSections.map(([key,label])=>'<button type="button" data-device="section" data-device-section="'+key+'" aria-pressed="'+(key==='device')+'">'+label+'</button>').join('')+'</nav>'+
+ '<div class="device-editor-body">'+
  '<section class="device-panel" data-device-panel="device"><h3>Device settings</h3><label>Device name<input class="device-label" maxlength="60" value="'+esc(d.name)+'"></label><h4>Display options</h4><div class="device-actions">'+
  ['displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Wall mode','Clock only'][i]+'</label>').join('')+
  '</div><div class="device-actions device-maintenance"><button type="button" data-device="refresh">Refresh display</button><button type="button" data-device="remove" class="danger">Remove display</button></div></section>'+
@@ -177,19 +183,40 @@ function deviceCard(d){
  '<div data-local-profile-restrictions '+(d.controls?.allowLocalProfileSwitch===true?'':'hidden')+'><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label>'+
  '<div class="local-profile-list" '+(Array.isArray(d.controls?.localProfileIds)?'':'hidden')+'>'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div></section>'+
  '<section class="device-panel" data-device-panel="schedule" hidden>'+ (screenScheduleCard(d)||'<h3>Daily screen schedule</h3><p class="subtle">This feature requires a compatible Home OS display.</p>')+'</section></div>'+
- '<div class="device-dialog-footer" data-device-footer><button type="button" class="primary" data-device="save">Save device</button></div></dialog></div>';
+ '<div class="workspace-save" data-device-footer><span class="subtle" data-device-save-hint>Changes apply only to this display.</span><button type="button" class="primary" data-device="save">Save device</button></div></div>';
 }
 function showDeviceSection(card,section='device'){
- const dialog=card.querySelector('dialog');
- for(const pane of dialog.querySelectorAll('[data-device-panel]'))pane.hidden=pane.dataset.devicePanel!==section;
- for(const tab of dialog.querySelectorAll('[data-device-section]'))tab.setAttribute('aria-pressed',String(tab.dataset.deviceSection===section));
- dialog.querySelector('[data-device-footer]').hidden=['security','schedule'].includes(section);
- dialog.querySelector('.device-dialog-body').scrollTop=0;
+ activeDeviceSection=deviceSections.some(([key])=>key===section)?section:'device';
+ for(const pane of card.querySelectorAll('[data-device-panel]'))pane.hidden=pane.dataset.devicePanel!==activeDeviceSection;
+ for(const tab of card.querySelectorAll('[data-device-section]'))tab.setAttribute('aria-pressed',String(tab.dataset.deviceSection===activeDeviceSection));
+ card.querySelector('[data-device-footer]').hidden=['security','schedule'].includes(activeDeviceSection);
+ updateDeviceDirty();
 }
+function updateDeviceDirty(){
+ const status=$('displayDetailView').querySelector('[data-device-dirty]');
+ if(!status)return;
+ status.textContent=deviceDirty.size?'Unsaved changes':'Saved settings';
+ status.classList.toggle('unsaved',deviceDirty.size>0);
+ const hint=$('displayDetailView').querySelector('[data-device-save-hint]');
+ if(hint)hint.textContent=deviceDirty.has('settings')?'Unsaved device settings.':deviceDirty.has('schedule')?'Schedule changes must be saved in Schedule.':'Changes apply only to this display.';
+}
+function deviceRoute(setting){
+ const [raw,section]=String(setting||'').split('/');
+ let id='';try{id=decodeURIComponent(raw||'')}catch{}
+ return {id:devices.some(d=>d.id===id)?id:'',section:deviceSections.some(([key])=>key===section)?section:'device'};
+}
+function renderDisplayView(id,section){
+ const detail=$('displayDetailView'),device=devices.find(d=>d.id===id);
+ $('displayListView').hidden=Boolean(device);detail.hidden=!device;
+ if(!device){activeDeviceId='';deviceDirty.clear();detail.replaceChildren();return}
+ if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device)}
+ showDeviceSection(detail.firstElementChild,section);
+}
+function openDisplay(id,section='device'){navigate('displays',encodeURIComponent(id)+'/'+section)}
 function updateResetLockUI(card,d){
- const locked=d.controls?.factoryResetLocked===true,chip=card.querySelector('[data-device="manage-security"]'),button=card.querySelector('[data-device="save-factory-reset"]');
- chip.textContent=resetLockLabel(d);chip.classList.toggle('locked',locked);
- chip.setAttribute('aria-label','Factory reset policy for '+d.name+': '+resetLockLabel(d));
+ const locked=d.controls?.factoryResetLocked===true,button=card.querySelector('[data-device="save-factory-reset"]');
+ const row=[...$('devices').querySelectorAll('[data-id]')].find(el=>el.dataset.id===d.id),chip=row?.querySelector('[data-device="manage-security"]');
+ if(chip){chip.textContent=resetLockLabel(d);chip.classList.toggle('locked',locked);chip.setAttribute('aria-label','Factory reset policy for '+d.name+': '+resetLockLabel(d))}
  card.querySelector('[data-reset-status]').textContent=locked?'Locked':'Unlocked';
  button.textContent=locked?'Unlock Factory Reset':'Lock Factory Reset';button.classList.toggle('primary',!locked);
 }
@@ -209,25 +236,32 @@ function renderDevices(){
 }
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
-$('devices').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
+$('page-displays').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(!card)return;if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
+$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')){deviceEditGeneration++;deviceDirty.add(e.target.closest('[data-device-panel]')?.dataset.devicePanel==='schedule'?'schedule':'settings');updateDeviceDirty()}});
+$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')){deviceEditGeneration++;deviceDirty.add(e.target.closest('[data-device-panel]')?.dataset.devicePanel==='schedule'?'schedule':'settings');updateDeviceDirty()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts and color overrides will be replaced.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 async function loadDevices(){
  try{
   const data=await api('/display/devices');
   devices=data.devices||[];
-  renderDevices();
+  renderDevices();renderProfileDirectory();
+  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Online':'Offline';if(!deviceBusy){updateResetLockUI(detail,current)}}}}
   if(profileDraft&&$('profileAssignmentSection').hidden)renderProfileDevices();
   updateOverview();
  }catch(e){message('Could not load devices: '+e.message)}
 }
 $('refreshDevices').onclick=loadDevices;
-$('devices').onclick=async e=>{
+$('page-displays').onclick=async e=>{
  const button=e.target.closest('[data-device]');if(!button)return;
  const card=button.closest('[data-id]');if(!card)return;
  const id=card.dataset.id,action=button.dataset.device,old=devices.find(d=>d.id===id);
  if(!old)return;
- if(action==='manage'||action==='manage-security'){showDeviceSection(card,action==='manage-security'?'security':'device');card.querySelector('dialog').showModal();return}
- if(action==='section'){showDeviceSection(card,button.dataset.deviceSection);return}
+ if(action==='manage'||action==='manage-security'){openDisplay(id,action==='manage-security'?'security':'device');return}
+ if(action==='section'){openDisplay(id,button.dataset.deviceSection);return}
+ if(action==='close'){navigate('displays');return}
+ if(deviceBusy)return;
+ deviceBusy=true;
+ const saveGeneration=deviceEditGeneration;
  if(action==='save-factory-reset'){
   const locked=old.controls?.factoryResetLocked!==true,feedback=card.querySelector('[data-reset-feedback]');
   button.disabled=true;feedback.textContent='Saving…';
@@ -237,15 +271,15 @@ $('devices').onclick=async e=>{
    old.controls={...old.controls,factoryResetLocked:locked};
    updateResetLockUI(card,old);feedback.textContent=locked?'Factory Reset lock saved.':'Factory Reset unlocked.';
   }catch(error){feedback.textContent='Could not confirm the change: '+error.message+'. Refresh displays to check the saved policy.'}
-  finally{button.disabled=false}
+  finally{button.disabled=false;deviceBusy=false}
   return;
  }
- if(action==='close'){card.querySelector('dialog').close();return}
  try{
   if(action==='save-screen-schedule'){
    const schedule={enabled:card.querySelector('[data-screen-schedule-enabled]').checked,wake:card.querySelector('[data-screen-wake]').value,sleep:card.querySelector('[data-screen-sleep]').value,zone:card.querySelector('[data-screen-zone]').value};
    if(!schedule.wake||!schedule.sleep||schedule.wake===schedule.sleep)return message('Choose different wake and sleep times.');
    await api('/display/devices/'+encodeURIComponent(id)+'/screen-schedule',{method:'PUT',body:{revision:old.screenSchedule?.revision||0,schedule}});
+   if(saveGeneration===deviceEditGeneration)deviceDirty.delete('schedule');updateDeviceDirty();
    message('Saved screen schedule for '+old.name);await loadDevices();return;
   }
   if(action==='apply-profile'){
@@ -262,6 +296,7 @@ $('devices').onclick=async e=>{
   if(action==='remove'){
    if(!confirm('Remove '+old.name+'? The TV will need to be paired again.'))return;
    await api('/display/devices/'+encodeURIComponent(id),{method:'DELETE'});
+   deviceDirty.clear();deviceBusy=false;renderDisplayView('','device');navigate('displays');
   }else{
    const body=action==='refresh'?{refresh:true}:{
     allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
@@ -277,30 +312,35 @@ $('devices').onclick=async e=>{
     backgroundColor:card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed==='reset'?'':card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed?card.querySelector('[data-tv-color="backgroundColor"]').value:undefined,
     textColor:card.querySelector('[data-tv-color="textColor"]').dataset.changed==='reset'?'':card.querySelector('[data-tv-color="textColor"]').dataset.changed?card.querySelector('[data-tv-color="textColor"]').value:undefined
    };
-   await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
+   const result=await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
+   if(action==='save'){
+    if(saveGeneration===deviceEditGeneration){deviceDirty.delete('settings');card.querySelectorAll('[data-tv-color]').forEach(el=>delete el.dataset.changed)}updateDeviceDirty();
+    if(result.device?.name){card.querySelector('[data-device-title]').textContent=result.device.name;card.querySelector('[data-device-security-name]').textContent='This policy applies only to '+result.device.name+'.'}
+   }
   }
   message(action==='refresh'?'Refresh command sent to '+old.name:action==='remove'?'Display removed':'Saved '+old.name+' settings');
   await loadDevices();
  }catch(error){message('Device action failed: '+error.message)}
+ finally{deviceBusy=false}
 };
 // Update the visual preview locally; changes are not sent until Save device.
-$('devices').addEventListener('input',e=>{
+$('displayDetailView').addEventListener('input',e=>{
  if(!e.target.matches('[data-tv-color]'))return;
  e.target.dataset.changed='1';
- const box=e.target.closest('.device'),preview=box?.querySelector('.tv-color-preview');
+ const box=e.target.closest('[data-id]'),preview=box?.querySelector('.tv-color-preview');
  if(!preview)return;
  preview.style.background=box.querySelector('[data-tv-color="backgroundColor"]').value;
  preview.style.color=box.querySelector('[data-tv-color="textColor"]').value;
 });
-$('devices').addEventListener('click',e=>{
+$('displayDetailView').addEventListener('click',e=>{
  if(!e.target.matches('[data-tv-reset-colors]'))return;
- const card=e.target.closest('.device');
+ const card=e.target.closest('[data-id]');
  if(!card)return;
  card.querySelector('[data-tv-color="backgroundColor"]').value='#07111f';card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed='reset';
  card.querySelector('[data-tv-color="textColor"]').value='#edf6ff';card.querySelector('[data-tv-color="textColor"]').dataset.changed='reset';
  card.querySelector('.tv-color-preview').style.background='#07111f';
  card.querySelector('.tv-color-preview').style.color='#edf6ff';
- message('Default colors selected. Click Save device to apply.');
+ deviceEditGeneration++;deviceDirty.add('settings');updateDeviceDirty();message('Default colors selected. Click Save device to apply.');
 });
 function renderPairProfiles(){
  const select=$('pairProfile'),previous=select.value||'master';
@@ -631,13 +671,27 @@ async function loadProfiles(render=true){
   const data=await api('/dashboard-profiles');
   dashboardProfiles=Array.isArray(data.profiles)?data.profiles:[];
   profilesLoaded=true;renderPairProfiles();
-  if(!$('devices').querySelector('dialog[open]'))renderDevices();
+  renderDevices();renderProfileDirectory();
   if(activeProfileId&&activeProfileId!==defaultProfileId&&!deviceProfileId(activeProfileId)&&!dashboardProfiles.some(p=>p.id===activeProfileId)){
    activeProfileId='';profileDraft=emptyProfileDraft();profileChanged=false;
   }
   if(render)renderProfileStudio();
  }catch(error){message('Could not load dashboard profiles: '+error.message)}
 }
+function renderProfileDirectory(){
+ const list=$('profileDirectoryList');if(!list)return;
+ const make=(id,name,sub)=>'<button type="button" class="directory-row" data-open-profile="'+esc(id)+'"><span><strong>'+esc(name)+'</strong><small>'+esc(sub)+'</small></span><span class="directory-edit">Edit →</span></button>';
+ list.innerHTML=make(defaultProfileId,'Default Dashboard','Used by unassigned displays')+dashboardProfiles.map(p=>make(p.id,p.name,(p.description?p.description+' · ':'')+devices.filter(d=>d.profileId===p.id).length+' assigned displays')).join('');
+ $('profileOverrideList').innerHTML=devices.map(d=>make('device:'+d.id,d.name,d.customDashboard?'Custom dashboard':d.profileName||'Default Dashboard')).join('')||'<p>No paired displays.</p>';
+}
+async function openProfileDirectoryItem(id,forceNew=false){
+ if(!forceNew&&id===activeProfileId&&profileChanged){navigate('profiles');return}
+ if(await selectProfile(id)!==false)navigate('profiles');
+}
+$('profileDirectory').onclick=e=>{const b=e.target.closest('[data-open-profile]');if(b)openProfileDirectoryItem(b.dataset.openProfile)};
+$('profileDirectoryNew').onclick=()=>openProfileDirectoryItem('',true);
+$('profileDirectoryBack').onclick=()=>navigate('profiles','list');
+$('resumeProfileDraft').onclick=()=>navigate('profiles');
 function renderProfileStudio(){
  const select=$('profileSelect');if(!select)return;
  if(!profileDraft)profileDraft=emptyProfileDraft();
@@ -743,6 +797,8 @@ function updateProfileDirty(){
  const isSaved=Boolean(activeProfileId&&!profileChanged&&profileDraft?.revision>0);
  $('profileDirty').textContent=profileChanged?'Unsaved profile changes':isSaved?'Saved profile':'New profile · Not saved';
  $('profileDirty').style.color=profileChanged?'#ffd090':'var(--muted)';
+ $('profileSaveHint').textContent=profileChanged?'Unsaved changes':isSaved?'All changes saved':'New profile · not saved';
+ $('resumeProfileDraft').hidden=!profileChanged;
  const canAssign=isSaved&&activeProfileId!==defaultProfileId&&!deviceProfileId(activeProfileId);
  $('profileAssignmentSummary').hidden=!canAssign;
  $('profileEditAssignments').disabled=!canAssign;
@@ -1251,26 +1307,23 @@ $('profileAssignmentOpen').onclick=()=>openAssignment();
 $('profileEditAssignments').onclick=()=>openAssignment();
 $('profileDeviceChoices').onclick=e=>{
  const button=e.target.closest('[data-edit-display]');if(!button)return;
- const id=button.dataset.editDisplay;closeAssignment();navigate('displays');
- let card=[...$('devices').querySelectorAll('[data-id]')].find(el=>el.dataset.id===id);
- if(!card){for(const field of ['displaySearch','displayStatus','displayPlatform'])$(field).value='';renderDevices();card=[...$('devices').querySelectorAll('[data-id]')].find(el=>el.dataset.id===id)}
- const dialog=card?.querySelector('dialog');if(dialog?.showModal){showDeviceSection(card);dialog.showModal()}
+ const id=button.dataset.editDisplay;closeAssignment();openDisplay(id);
 };
 async function selectProfile(id){
- if(profileChanged&&!confirm('Discard unsaved profile changes?')){ $('profileSelect').value=activeProfileId;return }
+ if(profileChanged&&!confirm('Discard unsaved profile changes?')){ $('profileSelect').value=activeProfileId;return false }
  closeAssignment();
  const seq=++profileSelectSequence;
  if(id===defaultProfileId||deviceProfileId(id)){
   try{
    const device=deviceProfileId(id)?devices.find(d=>d.id===id.slice(7)):null;
    if(deviceProfileId(id)&&!device)throw Error('Display no longer exists');
-   const doc=await api('/dashboard-sync/settings'+(device?'?deviceId='+encodeURIComponent(device.id):''));if(seq!==profileSelectSequence)return;
+   const doc=await api('/dashboard-sync/settings'+(device?'?deviceId='+encodeURIComponent(device.id):''));if(seq!==profileSelectSequence)return false;
    const settings=cloneProfileConfig(doc.settings||(device?{}:config)||{});
    const inherited=dashboardProfiles.find(p=>p.id===doc.profileId)?.appearance;
    activeProfileId=id;profileDraft={scopeSource:doc.source||'master',name:device?device.name:'Default Dashboard',description:device?'Individual display override · saving affects only this display':'Inherited by unassigned displays',revision:doc.revision||0,settings,appearance:{backgroundColor:inherited?.backgroundColor||settings.dashboardBackgroundColor||appearanceThemes[settings.appearanceTheme]?.[0]||(settings.theme==='light'?'#f4f7fb':'#07111f'),textColor:inherited?.textColor||settings.dashboardTextColor||(settings.theme==='light'?'#172435':'#edf6ff')}};
    profileChanged=false;profileSelectedSlot=0;closeTVFullscreen();renderProfileStudio();
-  }catch(error){message('Cannot open dashboard destination: '+error.message);$('profileSelect').value=activeProfileId}
-  return;
+  }catch(error){message('Cannot open dashboard destination: '+error.message);$('profileSelect').value=activeProfileId;return false}
+  return true;
  }
  const profile=dashboardProfiles.find(p=>p.id===id);
  activeProfileId=profile?.id||'';
@@ -1280,7 +1333,7 @@ async function selectProfile(id){
  }:emptyProfileDraft();
  profileChanged=false;profileSelectedSlot=0;
  closeTVFullscreen();
- renderProfileStudio();
+ renderProfileStudio();return true;
 }
 $('profileSelect').onchange=e=>selectProfile(e.target.value);
 $('profileNew').onclick=()=>selectProfile('');
@@ -1434,6 +1487,7 @@ async function loadServiceStatuses(){
 }
 function showService(setting){
  activeService=serviceNames.includes(setting)?setting:'';
+ $('serviceTabs').querySelectorAll('[data-service-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.serviceSection===activeService)));
  $('serviceGrid').hidden=Boolean(activeService);
  $('serviceDetails').hidden=!activeService;
  document.querySelectorAll('[data-service-panel]').forEach(panel=>panel.hidden=panel.dataset.servicePanel!==activeService);
@@ -1443,6 +1497,7 @@ function showService(setting){
 }
 $('serviceGrid').onclick=e=>{const button=e.target.closest('[data-service]');if(button)navigate('services',button.dataset.service)};
 $('serviceBack').onclick=()=>navigate('services');
+$('serviceTabs').onclick=e=>{const b=e.target.closest('[data-service-section]');if(b)navigate('services',b.dataset.serviceSection||null)};
 $('serviceVoyageProfile').onclick=()=>navigate('profiles','widgets/voyage');
 function updateOverview(){
  const statDevices=$('statDevices'),statOnline=$('statOnline'),statMode=$('statMode');
@@ -1450,6 +1505,15 @@ function updateOverview(){
  if(statOnline)statOnline.textContent=String(devices.filter(d=>d.online).length);
  if(statMode)statMode.textContent=initialized?'Active':'Not set';
 }
+const sharedSections={chores:['members','tasks','schedule','history'],account:['general','time'],users:['accounts','invites']};
+function showSharedSection(page,setting){
+ const keys=sharedSections[page],selected=keys.includes(setting)?setting:keys[0],root=$('page-'+page);
+ root.querySelectorAll('[data-workspace-panel]').forEach(el=>el.hidden=el.dataset.workspacePanel!==selected);
+ root.querySelectorAll('[data-workspace-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.workspaceTab===selected)));
+ return selected;
+}
+for(const page of Object.keys(sharedSections))$('page-'+page).addEventListener('click',e=>{const b=e.target.closest('[data-workspace-tab]');if(b)navigate(page,b.dataset.workspaceTab)});
+window.addEventListener('beforeunload',e=>{if(profileChanged||deviceDirty.size||deviceBusy){e.preventDefault();e.returnValue=''}});
 function navigate(page,setting=null,writeHash=true){
  let legacyDestination=false;
  if(page==='plex'){page='services';setting='plex'}
@@ -1462,8 +1526,18 @@ function navigate(page,setting=null,writeHash=true){
   }
  }
  if(!['overview','displays','pair','profiles','account','users','services','chores'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
- if(page==='users')loadUsers();
- if(page==='chores')loadChoreAdmin();
+ const previousPage=activePage,previousRoute=activeRoute,nextDevice=page==='displays'?deviceRoute(setting):{id:'',section:'device'};
+ if(activeDeviceId&&(page!=='displays'||nextDevice.id!==activeDeviceId)){
+  if(deviceBusy||(deviceDirty.size&&!confirm('Discard unsaved changes to this display?'))){if(!writeHash&&location.hash!==activeRoute)history.replaceState(null,'',activeRoute);return false}
+  renderDisplayView('','device');
+ }
+ if(previousPage!==page||page==='displays'&&nextDevice.id!==activeDeviceId)message('');
+ if(page==='users'&&previousPage!=='users')loadUsers();
+ if(page==='chores'&&previousPage!=='chores')loadChoreAdmin();
+ if(previousPage==='account'&&page!=='account')$('accountPassword').value='';
+ if(page==='displays')renderDisplayView(nextDevice.id,nextDevice.section);
+ if(sharedSections[page])setting=showSharedSection(page,setting);
+
  if(page==='pair')loadProfiles(false);
  if(page!=='services'||setting!=='plex'){$('plexSecret').value='';$('plexSecretBox').hidden=true;$('plexServerToken').value='';$('plexTMDBToken').value=''}
  if(page!=='services'||setting!=='calendars')$('editor').querySelectorAll('input[type="password"]').forEach(input=>input.value='');
@@ -1471,7 +1545,9 @@ function navigate(page,setting=null,writeHash=true){
  activePage=page;
  if(page==='profiles'){
   if(!profilesLoaded)loadProfiles();else renderProfileStudio();
-  if(setting){
+  $('profileDirectory').hidden=setting!=='list';$('profileEditorView').hidden=setting==='list';
+  renderProfileDirectory();
+  if(setting&&setting!=='list'){
    const [tab,widget]=setting.split('/');
    if(['layout','appearance','widgets','smart','experience','displays'].includes(tab)){
     showProfileTab(tab);if(settingsGroups[tab])openSettingsSection(tab,widget);if(tab==='widgets'){if(widget)selectWidget(widget);else{activeWidget='';updateWidgetGrid()}}
@@ -1490,18 +1566,22 @@ function navigate(page,setting=null,writeHash=true){
  $('adminSidebar').classList.remove('mobile-open');
  $('mobileNavToggle').setAttribute('aria-expanded','false');
  updateOverview();
+ const canonicalRoute='#'+page+(page==='displays'&&nextDevice.id?'/'+encodeURIComponent(nextDevice.id)+'/'+nextDevice.section:page==='services'&&activeService?'/'+activeService:page==='profiles'&&setting?'/'+setting:sharedSections[page]&&setting?'/'+setting:'');
  if(writeHash){
-  const wanted='#'+page+(page==='services'&&activeService?'/'+activeService:page==='profiles'&&setting?'/'+setting:'');
+  const wanted=canonicalRoute;
   if(location.hash!==wanted)history.pushState(null,'',wanted);
  }
+ activeRoute=canonicalRoute;
+ if(previousRoute!==activeRoute&&typeof window.scrollTo==='function'&&document.documentElement.scrollTop>0)window.scrollTo(0,0);
+ return true;
 }
 $('adminSidebar').addEventListener('click',event=>{
  const button=event.target.closest('[data-page]');if(!button)return;
- navigate(button.dataset.page,button.dataset.setting||null);
+ navigate(button.dataset.page,button.dataset.setting||(button.dataset.page==='profiles'&&!activeProfileId&&!profileChanged?'list':null));
 });
 $('page-overview').addEventListener('click',event=>{
  const button=event.target.closest('[data-quick-page]');if(!button)return;
- navigate(button.dataset.quickPage,button.dataset.quickSetting||null);
+ navigate(button.dataset.quickPage,button.dataset.quickSetting||(button.dataset.quickPage==='profiles'?'list':null));
 });
 $('mobileNavToggle').onclick=()=>{
  const open=$('adminSidebar').classList.toggle('mobile-open');
@@ -1518,7 +1598,7 @@ boot();
 setInterval(()=>{
  if($('appView').hidden)return;
  // Do not overwrite an open device form during editing.
- if(activePage==='displays'&&[...$('devices').querySelectorAll('dialog.device-dialog')].some(el=>el.open))return;
+ if(activePage==='displays'&&(activeDeviceId||deviceBusy))return;
  if(!$('devices').contains(document.activeElement))loadDevices();
 },15000);
 
