@@ -264,8 +264,34 @@ body.profile-preview-open{overflow:hidden}
 .display-counts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.display-counts>div{padding:20px;background:#102238;border:1px solid #284057;border-radius:14px}.display-counts strong{display:block;font-size:32px;margin-top:6px}.display-counts .online-count{color:#45d69b}.display-filters,.display-bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.display-filters input{flex:2;min-width:140px}.display-filters select,.display-bulk select{flex:1;min-width:105px}.display-bulk label{margin:0}.display-bulk input[type=checkbox],#devices input[type=checkbox]{width:auto}.display-row{display:grid;grid-template-columns:auto 40px minmax(130px,1.5fr) minmax(125px,1fr) auto auto;align-items:center;gap:12px}.display-row .device-profile{display:flex;align-items:center;gap:6px}.display-row .device-profile select{min-width:0;width:100%}.display-row .device-name{display:block;font-size:16px}.display-icon{font-size:24px;color:#9bc6df;text-align:center}.display-gear{font-size:20px}.device-dialog{width:min(680px,94vw);max-height:90vh;overflow:auto;background:#102238;color:#edf6ff;border:1px solid #325372;border-radius:18px;padding:22px}.device-dialog::backdrop{background:#030a13bb}.device-dialog .device-config{display:block}.device-dialog .row{margin-bottom:12px}.team-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:6px;max-height:220px;overflow:auto;padding:10px;border:1px solid #29425b;border-radius:10px}.team-list label{display:flex;align-items:center;gap:6px;font-size:13px;margin:0}.team-list input{width:auto}.local-profile-list{max-height:150px;overflow:auto}.local-profile-list label{display:block}.display-row small{display:block}.display-row .device-profile button{white-space:nowrap}@media(max-width:850px){.display-row{grid-template-columns:auto 30px 1fr auto auto}.display-row .device-profile{grid-column:3/-1;grid-row:2}.display-counts>div{padding:12px}.display-counts strong{font-size:25px}}
 .profile-card-value{font-size:calc(clamp(10px,3.1cqw,24px)*var(--readability-scale,1))}
 .profile-card-detail,.profile-sample-bottom>span{font-size:calc(clamp(8px,1.45cqw,14px)*var(--readability-scale,1))}
+
+/* Connected display settings: keep navigation and the primary action visible. */
+.display-identity{min-width:0;overflow-wrap:anywhere}
+.reset-lock-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;margin-top:6px;border-radius:8px;font-size:11px;line-height:1.4;color:var(--muted);background:transparent;border-color:#36516b}
+.reset-lock-chip.locked{color:#79e4ac;border-color:#32845d;background:#12392e}
+.device-dialog{width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);padding:0;overflow:hidden;box-sizing:border-box}
+.device-dialog[open]{display:flex;flex-direction:column}
+.device-dialog-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 20px 13px;flex:none}
+.device-dialog-header h2{margin:0 0 3px;overflow-wrap:anywhere}
+.device-dialog-header button{flex:none}
+.device-tabs{display:flex;gap:5px;flex-wrap:wrap;padding:0 20px 14px;border-bottom:1px solid var(--line);flex:none}
+.device-tabs button{padding:8px 11px;font-size:13px;color:var(--muted)}
+.device-tabs button[aria-pressed="true"]{background:#075b99;border-color:#38bdf8;color:#fff}
+.device-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin}
+.device-panel h3{margin:0 0 12px;font-size:18px}
+.device-panel h4{margin:18px 0 10px;font-size:14px;color:var(--text)}
+.device-panel .device-actions{row-gap:12px}
+.device-panel .device-maintenance{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.device-panel .local-profile-list{max-height:180px;padding:4px 10px;background:#0b1b2e;border-radius:8px}
+.device-dialog-footer{flex:none;display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding:12px 20px}
+.reset-policy-card{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px;border:1px solid #36516b;border-radius:12px;background:#0a1a2d}
+.reset-policy-card strong{font-size:18px}
+.reset-policy-card p,.device-feedback{margin:6px 0 0}
+.device-feedback{color:var(--text);font-size:13px;min-height:18px}
+.screen-schedule-settings>button{margin-top:6px}
+@media(max-width:520px){.device-dialog-header,.device-dialog-body,.device-dialog-footer{padding:12px}.device-tabs{padding:0 12px 10px}.device-tabs button{padding:7px 9px}.reset-policy-card{align-items:stretch;flex-direction:column}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.8.4</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header><div><h1>DIGITAL<span>OXIDE</span></h1><small>HOME · ADMIN CONTROL CENTER · v4.8.5</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -324,7 +350,7 @@ body.profile-preview-open{overflow:hidden}
 <div class="card"><h3>Invite a user</h3><form id="inviteForm"><label for="inviteRole">Role</label><select id="inviteRole"><option value="user">Standard user</option><option value="system-admin">System administrator</option></select><div class="actions"><button type="submit" class="primary">Generate invitation</button></div></form><div id="inviteResult" hidden><label for="inviteCode">Share this code privately</label><input id="inviteCode" readonly><button id="copyInvite" type="button">Copy code</button></div></div>
 <div class="card"><h3>Accounts</h3><div id="userList"></div></div></section>
 <section class="workspace" id="page-displays" hidden>
-<div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Apple TV, Samsung TV, or browser display individually. Open a device to edit its colors and options.</p></div><button id="refreshDevices">Refresh displays</button></div>
+<div class="workspace-head"><div><h2>Connected displays</h2><p>Manage each Home OS, Apple TV, iPad, or browser display individually.</p></div><button id="refreshDevices">Refresh displays</button></div>
 <div id="displayCounts" class="display-counts"></div>
 <section class="card full"><div class="display-filters"><input id="displaySearch" placeholder="Search displays" aria-label="Search displays"><select id="displayStatus" aria-label="Status"><option value="">All statuses</option><option value="online">Online</option><option value="offline">Offline</option></select><select id="displayPlatform" aria-label="Platform"><option value="">All platforms</option><option>Apple TV</option><option>iPad</option><option>Home OS</option><option>Browser</option><option>Other</option></select><select id="displaySort" aria-label="Sort"><option value="online">Online first</option><option value="name">Name</option><option value="recent">Last seen</option></select></div><div class="display-bulk"><label><input type="checkbox" id="displaySelectAll"> Select visible</label><select id="displayBulkProfile" aria-label="Bulk profile"></select><button id="displayBulkApply" type="button">Apply to selected</button></div><div id="devices"></div></section>
 </section>
@@ -548,4 +574,4 @@ body.profile-preview-open{overflow:hidden}
  <div id="profilePreviewAvailable"><div id="profilePreviewStage"><iframe id="profileLiveFrame" title="Live TV dashboard draft preview" scrolling="no" tabindex="-1" referrerpolicy="same-origin"></iframe><div id="profilePreviewLoading" role="status">Loading live dashboard…</div></div></div>
  <p id="profilePreviewDimensions">1920 × 1080 · Fit to window</p>
 </div>
-</main><script src="/dashboard-layout.js?v=8"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=59"></script></body></html>
+</main><script src="/dashboard-layout.js?v=8"></script><script src="/dashboard-time.js"></script><script src="/admin.js?v=60"></script></body></html>

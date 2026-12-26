@@ -127,39 +127,71 @@ function screenScheduleCard(d){
  if(!d.supportsScreenSchedule)return /home-os/i.test(d.client||'')?'<p class="subtle">Daily screen schedule requires Home OS v1.4 or later.</p>':'';
  const remote=d.screenSchedule||{},schedule=remote.schedule||{enabled:false,wake:'06:00',sleep:'21:00',zone:'inherit'};
  const zones=[...new Set(['inherit','local','UTC','America/Los_Angeles','America/Denver','America/Chicago','America/New_York',schedule.zone,...availableZones,...(typeof Intl.supportedValuesOf==='function'?Intl.supportedValuesOf('timeZone'):[])])];
- return '<div class="tv-layout-options"><h3>Daily screen schedule</h3><label><input type="checkbox" data-screen-schedule-enabled '+(schedule.enabled?'checked':'')+'> Enable scheduled wake and sleep</label>'+
+ return '<div class="screen-schedule-settings"><h3>Daily screen schedule</h3><label class="check"><input type="checkbox" data-screen-schedule-enabled '+(schedule.enabled?'checked':'')+'> Enable scheduled wake and sleep</label>'+
  '<div class="field-grid"><label>Wake at<input type="time" data-screen-wake value="'+esc(schedule.wake)+'"></label>'+
  '<label>Sleep at<input type="time" data-screen-sleep value="'+esc(schedule.sleep)+'"></label></div>'+
  '<label>Time zone<select data-screen-zone>'+zones.map(z=>'<option value="'+esc(z)+'" '+(z===schedule.zone?'selected':'')+'>'+esc(z==='inherit'?'Use assigned dashboard time zone ('+(remote.effectiveZone||'local')+')':zoneLabel(z))+'</option>').join('')+'</select></label>'+
  '<p class="subtle">Daily hours apply only to this display. The Raspberry Pi stays connected while the screen sleeps.</p>'+
  '<button type="button" data-device="save-screen-schedule">Save screen schedule</button></div>';
 }
+function resetLockLabel(d){return d.controls?.factoryResetLocked===true?'Reset lock on':'Reset lock off'}
+function deviceSecurityCard(d){
+ const locked=d.controls?.factoryResetLocked===true;
+ return '<section class="device-panel" data-device-panel="security" hidden><h3>Factory Reset</h3>'+
+ '<div class="reset-policy-card"><div><strong data-reset-status>'+ (locked?'Locked':'Unlocked') +'</strong><p class="subtle">This policy applies only to '+esc(d.name)+'.</p></div>'+
+ '<button type="button" class="'+(locked?'':'primary')+'" data-device="save-factory-reset">'+(locked?'Unlock Factory Reset':'Lock Factory Reset')+'</button></div>'+
+ '<p class="subtle">Home OS v1.6.4 and newer checks this policy online before a local factory reset. Other settings and dashboard profiles are unaffected. Changes save immediately.</p>'+
+ (displayPlatform(d)!=='Home OS'?'<p class="subtle">This display is not currently identified as Home OS. The policy can still be saved, but only a compatible Home OS installation enforces it.</p>':'')+
+ '<p class="device-feedback" data-reset-feedback role="status" aria-live="polite"></p></section>';
+}
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
  const platform=displayPlatform(d),source=d.customDashboard?'custom':d.profileId||'master';
+ const tabs=[['device','Device'],['security','Security'],['appearance','Appearance'],['profiles','Profiles'],['schedule','Schedule']];
  return '<div class="device" data-id="'+esc(d.id)+'"><div class="display-row">'+
- '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱','Home OS':'▣',Other:'◇'}[platform])+'</span><div><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small></div>'+
+ '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱','Home OS':'▣',Other:'◇'}[platform])+'</span><div class="display-identity"><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small>'+
+ '<button type="button" class="reset-lock-chip '+(d.controls?.factoryResetLocked===true?'locked':'')+'" data-device="manage-security" aria-label="Factory reset policy for '+esc(d.name)+': '+resetLockLabel(d)+'">'+resetLockLabel(d)+'</button></div>'+
  '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">⚙</button></div>'+
- '<dialog class="device-dialog"><div class="row"><h2>'+esc(d.name)+'</h2><button type="button" data-device="close">Close</button></div><div class="device-config">'+
-  '<div class="field-grid"><div><label>Device name</label><input class="device-label" maxlength="60" value="'+esc(d.name)+'"></div><div><label>Options</label><div class="device-actions">'+
+ '<dialog class="device-dialog" aria-label="Manage '+esc(d.name)+'"><div class="device-dialog-header"><div><h2>'+esc(d.name)+'</h2><small class="subtle">'+esc(platform)+' · '+(d.online?'Online':'Offline')+'</small></div><button type="button" data-device="close">Close</button></div>'+
+ '<div class="device-tabs" role="group" aria-label="Display settings sections">'+tabs.map(([key,label])=>'<button type="button" data-device="section" data-device-section="'+key+'" aria-pressed="'+(key==='device')+'">'+label+'</button>').join('')+'</div>'+
+ '<div class="device-dialog-body">'+
+ '<section class="device-panel" data-device-panel="device"><h3>Device settings</h3><label>Device name<input class="device-label" maxlength="60" value="'+esc(d.name)+'"></label><h4>Display options</h4><div class="device-actions">'+
  ['displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Wall mode','Clock only'][i]+'</label>').join('')+
- '</div></div><div class="tv-layout-options"><label>Display preferences</label>'+
- '<div class="device-actions">'+
+ '</div><div class="device-actions device-maintenance"><button type="button" data-device="refresh">Refresh display</button><button type="button" data-device="remove" class="danger">Remove display</button></div></section>'+
+ deviceSecurityCard(d)+
+ '<section class="device-panel" data-device-panel="appearance" hidden><h3>Display preferences</h3><div class="device-actions">'+
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
- '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label>'+
- '</div>'+
- '<div class="tv-appearance"><label>TV appearance</label>'+
- '<p class="subtle">Customize background and main text colors on this TV. Save device to apply. Leave defaults to use the Digitaloxide navy and white theme.</p>'+
+ '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label></div>'+
+ '<div class="tv-appearance"><label>Display colors</label>'+
  '<div class="tv-color-row"><label>Background color <input type="color" data-tv-color="backgroundColor" value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+'"></label>'+
  '<label>Text color <input type="color" data-tv-color="textColor" value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'"></label></div>'+
  '<div class="tv-color-preview" style="background:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+';color:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'">DIGITALOXIDE · Preview text</div>'+
  '<button type="button" data-tv-reset-colors>Restore default colors</button></div>'+
- '<label>Dashboard header buttons</label><div class="device-actions">'+
+ '<h4>Dashboard header buttons</h4><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
- '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+' button</label>').join('')+'</div><p class="subtle">These buttons are controlled independently on this TV. Hiding Settings does not affect administrator access from another computer.</p><p class="subtle">Changes apply only to this display. TV screensavers and panel protection remain controlled by Samsung.</p></div></div>'+
- '<label class="check"><input type="checkbox" data-tv-option="allowLocalProfileSwitch" '+(d.controls?.allowLocalProfileSwitch===true?'checked':'')+'> Allow this screen to change its own profile</label><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label><div class="local-profile-list">'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div>'+
- (platform==='Home OS'||d.controls?.factoryResetLocked===true?'<div class="tv-layout-options"><h3>Device security</h3><label class="check"><input type="checkbox" data-factory-reset-lock '+(d.controls?.factoryResetLocked===true?'checked':'')+'> Lock Factory Reset</label><p class="subtle">Prevents local factory reset on Home OS v1.6.4 and newer. Other settings are unaffected. A paired display must verify this policy online before resetting. Save device to apply.</p></div>':'')+
- screenScheduleCard(d)+'<div class="actions"><button data-device="save">Save device</button><button data-device="refresh">Refresh display</button><button data-device="remove" class="danger">Remove</button></div></dialog></div>';
+ '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+'</label>').join('')+
+ '</div><p class="subtle">Hiding Settings on the display does not affect administrator access.</p></section>'+
+ '<section class="device-panel" data-device-panel="profiles" hidden><h3>Local profile selection</h3>'+
+ '<p class="subtle">Choose whether this display may change its assigned profile locally.</p>'+
+ '<label class="check"><input type="checkbox" data-tv-option="allowLocalProfileSwitch" '+(d.controls?.allowLocalProfileSwitch===true?'checked':'')+'> Allow this screen to change its own profile</label>'+
+ '<div data-local-profile-restrictions '+(d.controls?.allowLocalProfileSwitch===true?'':'hidden')+'><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label>'+
+ '<div class="local-profile-list" '+(Array.isArray(d.controls?.localProfileIds)?'':'hidden')+'>'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div></section>'+
+ '<section class="device-panel" data-device-panel="schedule" hidden>'+ (screenScheduleCard(d)||'<h3>Daily screen schedule</h3><p class="subtle">This feature requires a compatible Home OS display.</p>')+'</section></div>'+
+ '<div class="device-dialog-footer" data-device-footer><button type="button" class="primary" data-device="save">Save device</button></div></dialog></div>';
+}
+function showDeviceSection(card,section='device'){
+ const dialog=card.querySelector('dialog');
+ for(const pane of dialog.querySelectorAll('[data-device-panel]'))pane.hidden=pane.dataset.devicePanel!==section;
+ for(const tab of dialog.querySelectorAll('[data-device-section]'))tab.setAttribute('aria-pressed',String(tab.dataset.deviceSection===section));
+ dialog.querySelector('[data-device-footer]').hidden=['security','schedule'].includes(section);
+ dialog.querySelector('.device-dialog-body').scrollTop=0;
+}
+function updateResetLockUI(card,d){
+ const locked=d.controls?.factoryResetLocked===true,chip=card.querySelector('[data-device="manage-security"]'),button=card.querySelector('[data-device="save-factory-reset"]');
+ chip.textContent=resetLockLabel(d);chip.classList.toggle('locked',locked);
+ chip.setAttribute('aria-label','Factory reset policy for '+d.name+': '+resetLockLabel(d));
+ card.querySelector('[data-reset-status]').textContent=locked?'Locked':'Unlocked';
+ button.textContent=locked?'Unlock Factory Reset':'Lock Factory Reset';button.classList.toggle('primary',!locked);
 }
 const selectedDisplays=new Set();
 function displayPlatform(d){const c=String(d.client||'').toLowerCase();if(d.supportsScreenSchedule||c==='home-os')return 'Home OS';if(/ipad|ipados/.test(c))return 'iPad';if(/tvos|apple.?tv/.test(c))return 'Apple TV';if(/browser|dashboard|web|samsung|wall-display/.test(c))return 'Browser';return 'Other'}
@@ -177,7 +209,7 @@ function renderDevices(){
 }
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
-$('devices').addEventListener('change',e=>{if(e.target.matches('[data-factory-reset-lock]'))e.target.dataset.changed='1';if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
+$('devices').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts and color overrides will be replaced.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 async function loadDevices(){
  try{
@@ -194,7 +226,20 @@ $('devices').onclick=async e=>{
  const card=button.closest('[data-id]');if(!card)return;
  const id=card.dataset.id,action=button.dataset.device,old=devices.find(d=>d.id===id);
  if(!old)return;
- if(action==='manage'){card.querySelector('dialog').showModal();return}
+ if(action==='manage'||action==='manage-security'){showDeviceSection(card,action==='manage-security'?'security':'device');card.querySelector('dialog').showModal();return}
+ if(action==='section'){showDeviceSection(card,button.dataset.deviceSection);return}
+ if(action==='save-factory-reset'){
+  const locked=old.controls?.factoryResetLocked!==true,feedback=card.querySelector('[data-reset-feedback]');
+  button.disabled=true;feedback.textContent='Saving…';
+  try{
+   const result=await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body:{factoryResetLocked:locked}});
+   if(result.device?.controls?.factoryResetLocked!==locked)throw Error('The server did not confirm the saved policy');
+   old.controls={...old.controls,factoryResetLocked:locked};
+   updateResetLockUI(card,old);feedback.textContent=locked?'Factory Reset lock saved.':'Factory Reset unlocked.';
+  }catch(error){feedback.textContent='Could not confirm the change: '+error.message+'. Refresh displays to check the saved policy.'}
+  finally{button.disabled=false}
+  return;
+ }
  if(action==='close'){card.querySelector('dialog').close();return}
  try{
   if(action==='save-screen-schedule'){
@@ -222,7 +267,6 @@ $('devices').onclick=async e=>{
     allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
     localProfileIds:card.querySelector('[data-profile-restrict]').checked?[...card.querySelectorAll('[data-allowed-profile]:checked')].map(el=>el.value):null,
     name:cleanName(card.querySelector('.device-label').value),
-    factoryResetLocked:card.querySelector('[data-factory-reset-lock]')?.dataset.changed==='1'?card.querySelector('[data-factory-reset-lock]').checked:undefined,
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
     nightClock:card.querySelector('[data-device-option="nightClock"]').checked,
     compactSpacing:card.querySelector('[data-tv-option="compactSpacing"]').checked,
@@ -1210,7 +1254,7 @@ $('profileDeviceChoices').onclick=e=>{
  const id=button.dataset.editDisplay;closeAssignment();navigate('displays');
  let card=[...$('devices').querySelectorAll('[data-id]')].find(el=>el.dataset.id===id);
  if(!card){for(const field of ['displaySearch','displayStatus','displayPlatform'])$(field).value='';renderDevices();card=[...$('devices').querySelectorAll('[data-id]')].find(el=>el.dataset.id===id)}
- const dialog=card?.querySelector('dialog');if(dialog?.showModal)dialog.showModal();
+ const dialog=card?.querySelector('dialog');if(dialog?.showModal){showDeviceSection(card);dialog.showModal()}
 };
 async function selectProfile(id){
  if(profileChanged&&!confirm('Discard unsaved profile changes?')){ $('profileSelect').value=activeProfileId;return }
