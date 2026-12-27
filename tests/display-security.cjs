@@ -5,11 +5,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const base='http://dashboard.test';
 const profileId='a'.repeat(24);
+const release=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../dashboard-version.json'),'utf8')).version;
+const previousRelease='4.10.1';
 const settings={name:'Example household',widgets:['Clock','Weather'],hidden:[]};
 const profile={id:profileId,name:'Shared layout',settings,appearance:{},revision:1};
 const displays=[
- {id:'kitchen',name:'Kitchen',client:'home-os',online:true,profileId,supportsScreenSchedule:true,controls:{factoryResetLocked:false,displayMode:true},screenSchedule:{revision:1,schedule:{enabled:false,wake:'06:00',sleep:'21:00',zone:'inherit'}}},
- {id:'hall',name:'Hall',client:'home-os',online:false,profileId,controls:{factoryResetLocked:false}},
+ {id:'kitchen',name:'Kitchen',client:'home-os',online:true,dashboardVersion:previousRelease,dashboardUpdate:{target:release,state:'live'},profileId,supportsScreenSchedule:true,controls:{factoryResetLocked:false,displayMode:true},screenSchedule:{revision:1,schedule:{enabled:false,wake:'06:00',sleep:'21:00',zone:'inherit'}}},
+ {id:'hall',name:'Hall',client:'home-os',online:false,dashboardVersion:release,profileId,controls:{factoryResetLocked:false}},
  {id:'tablet',name:'Tablet',client:'apple-ipados-native',online:false,controls:{}}
 ];
 const writes=[];
@@ -80,6 +82,10 @@ let failNext=false;
   await page.locator('#page-displays').waitFor();
   await chip('kitchen').waitFor();
   assert.equal(await chip('kitchen').textContent(),'Reset lock off');
+  await page.locator('#dashboardReleaseStatus').getByText('Deployed dashboard: v'+release).waitFor();
+  assert.match(await row('kitchen').locator('[data-dashboard-version]').innerText(),/v4.10.1 · Waiting for sports or movie/);
+  assert.equal(await row('hall').locator('[data-dashboard-version]').innerText(),'Dashboard v'+release+' · Offline');
+  assert.match(await row('tablet').locator('[data-dashboard-version]').innerText(),/Native app/);
   await row('kitchen').locator('[data-device="manage"]').click();
   assert.match(page.url(),/#displays\/kitchen\/device$/);
   assert.equal(await page.locator('#displayListView').isVisible(),false);

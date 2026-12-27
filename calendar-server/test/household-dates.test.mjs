@@ -41,7 +41,7 @@ test('targeting, five-minute expiry, manual sends, sleep, priority and fall DST 
 
 import {randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import net from 'node:net';
@@ -64,6 +64,19 @@ test('authenticated CRUD, per-display configuration, target isolation, restart p
   const profile=(await req('/dashboard-profiles',{method:'POST',cookie,body:{name:'Shared profile',settings:{name:'Test'}},status:201})).data.profile;
   async function pair(name,owner=cookie,profileId=profile.id){const p=(await req('/display/pair/start',{method:'POST',body:{},status:201})).data;const d=(await req('/display/pair/approve',{method:'POST',cookie:owner,body:{code:p.code,name,profileId}})).data.device;const claim=(await req('/display/pair/status/'+p.pairId,{headers:{'X-Digitaloxide-Pair-Secret':p.pairSecret}})).data;return {id:d.id,headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}}}
   const a=await pair('Kitchen'),b=await pair('Hall'),c=await pair('Guest',other,'master');
+  assert.equal((await req('/health')).data.dashboardVersion,JSON.parse(await readFile(new URL('../../dashboard-version.json',import.meta.url),'utf8')).version);
+  const report={client:'home-os',dashboardVersion:'4.10.2',dashboardUpdate:{target:'4.10.3',state:'live'}};
+  await req('/display/heartbeat',{method:'POST',headers:a.headers,body:report});
+  // The bridge's independent heartbeat must not erase the running app version or deferral.
+  await req('/display/heartbeat',{method:'POST',headers:a.headers,body:{client:'home-os'}});
+  const deviceList=async owner=>(await req('/display/devices',{cookie:owner})).data.devices;
+  let tracked=(await deviceList(cookie)).find(d=>d.id===a.id);
+  assert.equal(tracked.dashboardVersion,'4.10.2');assert.equal(tracked.dashboardUpdate.state,'live');
+  assert.ok(!(await deviceList(other)).some(d=>d.id===a.id));
+  await req('/display/heartbeat',{method:'POST',headers:a.headers,body:{...report,dashboardVersion:'<invalid>'}});
+  assert.equal((await deviceList(cookie)).find(d=>d.id===a.id).dashboardVersion,'4.10.2');
+  await req('/display/heartbeat',{method:'POST',headers:a.headers,body:{...report,dashboardVersion:'4.10.3',dashboardUpdate:{target:'',state:'current'}}});
+  tracked=(await deviceList(cookie)).find(d=>d.id===a.id);assert.equal(tracked.dashboardVersion,'4.10.3');assert.equal(tracked.dashboardUpdate.state,'current');
   await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingDistance:'room',viewingScreenInches:15.6,displayTextScale:120}});
   await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingDistanceFeet:32},status:400});
   await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingScreenInches:121},status:400});
@@ -85,6 +98,7 @@ test('authenticated CRUD, per-display configuration, target isolation, restart p
   await req('/household-dates',{headers:a.headers,status:401});await req('/dashboard-sync/household-dates',{status:401});
   assert.deepEqual((await req('/household-dates',{cookie:other})).data,{occasions:[],messages:[]});
   await stop();({req}=await launch());
+  tracked=(await deviceList(cookie)).find(d=>d.id===a.id);assert.equal(tracked.dashboardVersion,'4.10.3');assert.equal(tracked.dashboardUpdate,null);
   assert.equal((await req('/household-dates',{cookie})).data.occasions[0].id,occasion.id);
   assert.equal((await req('/dashboard-sync/settings',{headers:a.headers})).data.settings.displayTextScale,120);
   assert.equal((await req('/dashboard-sync/settings',{headers:a.headers})).data.settings.viewingScreenInches,15.6);

@@ -51,3 +51,12 @@ In **Admin → Dashboard Profiles → Appearance → Text size & viewing distanc
 In **Widgets → Stocks**, choose company logos, name visibility and logo size. Intraday charts, session prices, market status and scrolling/rotation remain independent. Logos are fetched through the calendar service from a fixed list of known issuer domains, cached for 24 hours, and may be unavailable; the symbol always stays visible.
 
 Home OS's Night button now dims using a non-interactive fixed overlay rather than filtering the entire body. The dashboard viewport cannot scroll; settings retain their internal scrolling. This is a dashboard web update and does not require reflashing a paired Home OS display.
+
+
+### Automatic dashboard deployment (v4.10.2+)
+
+Paired browser and Home OS displays check the same-origin `dashboard-version.json` approximately every minute. A refresh requires the deployed HTML meta tag and Calendar API `/health` release to match the manifest, and a successful authenticated dashboard status request. Both Dokploy services must be deployed. The service worker only falls back to explicitly precached public static files, never APIs, authenticated pages or the live release manifest. When releasing, bump the version in the manifest, `app.js`, Calendar API, HTML and Admin header, and bump the app/admin/service-worker cache versions. CI checks that release identities agree.
+
+A browser reload preserves its URL, local and native pairing credentials, settings and OS partitions. It waits for web settings, native settings focus/launch grace, night/scheduled sleep, pairing, active announcements and sports/Plex takeovers; deferred checks repeat every 15 seconds. A per-tab session history prevents repeated reloads into stale HTML. If that guard prevents a reload, use the existing Refresh display action after verifying deployment. Existing displays must load v4.10.2 once before they can detect later releases. Connected displays reports the last version from a real app heartbeat, separately from OS/native app versions. Offline devices show their last reported version; older clients may not report a version.
+
+This is a browser feature, not a signed Home OS update. Existing Home OS builds do not expose an autonomous background OS-maintenance indicator to the webpage; native foreground device settings are protected by focus and launch grace, and OS updater/rollback logic remains unchanged. Native Apple TV/iPad applications retain their distinct update mechanism.

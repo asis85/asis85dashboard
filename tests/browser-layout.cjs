@@ -860,6 +860,61 @@ function landscape(bounds){
   assert.equal(strictStarts,0);assert.deepEqual(strictErrors,[]);
   await strictPage.close();
   console.log('Home OS v1.5.6: waiting gate prevents a new pair code and replaces a stale browser token.');
+  // Full browser deployment test: simulate a staggered two-service release, keep a
+  // real paired Home OS URL/token, refuse busy states and ensure a stale reload
+  // cannot cause a loop. Then serve the new app and verify its real heartbeat.
+  if(!compatibilityDir){
+   const updatePage=await browser.newPage({viewport:{width:1280,height:720}});
+   const updateErrors=await fixtures(updatePage,'display');
+   const release=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../dashboard-version.json'),'utf8')).version,plus=n=>{const parts=release.split('.').map(Number);parts[2]+=n;return parts.join('.')},next=plus(1),later=plus(2),token='c'.repeat(64);
+   let target=release,backend=release,htmlVersion=release,servedApp=release,navs=0,heartbeats=[];
+   const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8'),app=fs.readFileSync(path.resolve(__dirname,'../app.js'),'utf8');
+   await updatePage.addInitScript(token=>{if(!localStorage.getItem('dx-device-token'))localStorage.setItem('dx-device-token',token);Object.defineProperty(window.chrome||(window.chrome={}), 'runtime', {configurable:true,value:{sendMessage:(id,message,reply)=>reply(message.op==='pairing-read'?{ok:true,token}:{ok:true})}})},token);
+   await updatePage.route('**/dashboard-version.json',r=>r.fulfill({json:{version:target}}));
+   await updatePage.route('**/api/calendar/health',r=>r.fulfill({json:{ok:true,configured:true,dashboardVersion:backend}}));
+   await updatePage.route('**/index.html',r=>r.fulfill({contentType:'text/html',body:html.replaceAll(release,htmlVersion)}));
+   await updatePage.route('**/app.js?*',r=>r.fulfill({contentType:'text/javascript',body:app.replace("DASHBOARD_VERSION='"+release+"'","DASHBOARD_VERSION='"+servedApp+"'")}));
+   await updatePage.route('**/api/calendar/display/heartbeat',r=>{heartbeats.push(r.request().postDataJSON());return r.fulfill({json:{name:'Test Pi',deviceId:'test',controls:{revision:1}}})});
+   const url=base+'/?dxos=1&dxos_clock=24';
+   updatePage.on('framenavigated',frame=>{if(frame===updatePage.mainFrame())navs++});
+   savedSettings={...config,eventReminderEnabled:false};
+   await updatePage.goto(url);await updatePage.bringToFront();await updatePage.waitForFunction(()=>syncIdentityKnown&&syncInitialized);
+   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(navs,1);
+   target=next;
+   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'server-not-ready');
+   backend=next;await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'server-not-ready');
+   htmlVersion=next;
+   await updatePage.evaluate(()=>{$('dlg').showModal()});
+   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'settings');
+   await updatePage.evaluate(()=>{$('dlg').close();nativeSettingsHoldUntil=Date.now()+120000});
+   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'device-busy');
+   await updatePage.evaluate(()=>{nativeSettingsHoldUntil=0;document.body.classList.add('remote-night-clock')});
+   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'sleeping');
+   await updatePage.evaluate(()=>{document.body.classList.remove('remote-night-clock');const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dashboardNow());const minute=Number(parts.find(x=>x.type==='hour').value)*60+Number(parts.find(x=>x.type==='minute').value);const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');remoteScreenSchedule={schedule:{enabled:true,wake:fmt((minute+1)%1440),sleep:fmt((minute+2)%1440),zone:'UTC'}}});
+   assert.equal(await updatePage.evaluate(()=>dashboardUpdateBlock()),'sleeping');
+   // Directly simulate a hidden/awake state-independent live overlay as well.
+   await updatePage.evaluate(()=>{remoteScreenSchedule=null;$('gameTakeover').hidden=false});
+   assert.equal(await updatePage.evaluate(()=>dashboardUpdateBlock()),'live');
+   await updatePage.evaluate(()=>{$('gameTakeover').hidden=true;$('scheduledMessageOverlay').hidden=false});
+   assert.equal(await updatePage.evaluate(()=>dashboardUpdateBlock()),'busy');
+   await updatePage.evaluate(()=>{$('scheduledMessageOverlay').hidden=true});
+   // A first reload is deliberately served the old app, then must stop instead of looping.
+   await Promise.all([updatePage.waitForNavigation(),updatePage.evaluate(()=>{checkDashboardRelease()})]);
+   await updatePage.waitForFunction(()=>syncIdentityKnown&&syncInitialized);
+   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'refresh-required');assert.equal(navs,2);
+   // A subsequent deployment with a different version may still proceed.
+   target=later;backend=target;htmlVersion=target;servedApp=target;
+   await Promise.all([updatePage.waitForNavigation(),updatePage.evaluate(()=>{checkDashboardRelease()})]);
+   await updatePage.waitForFunction(v=>syncIdentityKnown&&DASHBOARD_VERSION===v,later);
+   await updatePage.evaluate(()=>heartbeatDisplay());
+   await updatePage.waitForFunction(()=>!scheduleHeartbeatBusy);
+   assert.equal(navs,3);assert.equal(updatePage.url(),url);
+   assert.equal(await updatePage.evaluate(()=>localStorage.getItem('dx-device-token')),token);
+   assert.ok(heartbeats.some(b=>b.dashboardVersion===later));
+   assert.deepEqual(updateErrors,[]);await updatePage.close();
+   console.log('Automatic releases: matching API/HTML, protected states, stale reload guard, later update and paired identity passed.');
+  }
+
 
 
  }finally{await browser.close()}

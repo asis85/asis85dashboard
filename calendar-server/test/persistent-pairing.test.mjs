@@ -78,6 +78,7 @@ test('Home OS heartbeat keeps token on generic 401, 503 or network errors; confi
   let disconnected=0,saved=0;
   const context={isProfilePreview:false,pairedDeviceToken:A,scheduleHeartbeatBusy:false,disconnectingDisplay:false,
    homeOSPrefs:{enabled:true},scheduleBridge:async()=>null,screen:{width:1920,height:1080},
+   DASHBOARD_VERSION:"4.10.2",dashboardUpdate:{target:"",state:"current"},remoteScreenSchedule:null,
    fetch:async()=>{if(throws)throw Error('offline');return {status,ok:status===200,json:async()=>body}},
    disconnectDisplay:async()=>{disconnected++},window:{digitaloxidePairing:{save:async key=>{assert.equal(key,A);saved++}}},
    deviceName:'Wall',applyRemoteControls(){},syncScreenSchedule:async()=>{}};

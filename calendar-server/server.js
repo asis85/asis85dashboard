@@ -154,7 +154,9 @@ function issueSession(req,res,user){
  database.sessions[digest(raw)]={userId:user.id,expires:Date.now()+maxAge};persist();
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
-app.get('/health',(_req,res)=>res.json({ok:true,configured:ready()}));
+// Must match the static dashboard release manifest; clients wait for both deployments.
+const DASHBOARD_VERSION='4.10.2';
+app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
  if(!base.startsWith('https://'))return res.status(503).json({error:'Configure a public HTTPS origin first'});
@@ -1822,7 +1824,8 @@ function safeDevice(device){
  return {id:device.id,name:device.name,createdAt:device.createdAt,
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
-  client:heartbeat?.client||device.client||null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
+  client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
+  dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   profileId:device.profileId||null,profileName:profileForDevice(device)?.name||'',
   customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null,
   supportsScreenSchedule:device.supportsScreenSchedule===true,screenSchedule:device.supportsScreenSchedule===true?screenScheduleFor(device):null};
@@ -1969,7 +1972,18 @@ app.post('/display/heartbeat',(req,res)=>{
  const client=String(b.client||device.client||'dashboard').slice(0,30);
  if(device.client!==client){device.client=client;persist()}
  if(b.supportsScreenSchedule===true&&client==='home-os'&&device.supportsScreenSchedule!==true){device.supportsScreenSchedule=true;persist()}
- displayHeartbeats.set(device.id,{lastSeen:Date.now(),
+ // The independent startup heartbeat does not carry release state. Preserve the latest app report.
+ const previous=displayHeartbeats.get(device.id);
+ const validVersion=value=>typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value);
+ let dashboardUpdate=previous?.dashboardUpdate||null;
+ if(validVersion(b.dashboardVersion)&&['home-os','dashboard','wall-display-bridge','browser'].includes(client)){
+  if(device.dashboardVersion!==b.dashboardVersion){device.dashboardVersion=b.dashboardVersion;persist()}
+  const update=b.dashboardUpdate;
+  if(update&&['current','sleeping','device-busy','settings','busy','live','checking','server-not-ready','refresh-required','reloading'].includes(update.state)&&(update.target===''||validVersion(update.target))){
+   dashboardUpdate={target:update.target,state:update.state,reportedAt:Date.now()};
+  }else dashboardUpdate=null;
+ }
+ displayHeartbeats.set(device.id,{lastSeen:Date.now(),dashboardUpdate,
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,
