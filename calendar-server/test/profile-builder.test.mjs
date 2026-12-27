@@ -239,6 +239,7 @@ test('unified Admin: widget scope, legacy routes, service connections and option
  let connected=['google'],webhook=true,allowConfirmation=true;
  window.confirm=()=>allowConfirmation;
  window.fetch=async(url,options={})=>{
+  if(url==='/dashboard-version.json')return {ok:true,json:async()=>({version:'4.10.2'})};
   if(url==='https://api.zippopotam.us/us/98503')return {ok:true,json:async()=>({places:[{'place name':'Lacey',state:'Washington',latitude:'47.03',longitude:'-122.82'}]})};
   const route=url.replace('/api/calendar',''),method=options.method||'GET',body=options.body?JSON.parse(options.body):null;
   requests.push({route,method,headers:options.headers});

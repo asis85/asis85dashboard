@@ -1,4 +1,7 @@
 'use strict';
+// Release identity is compiled into the running application, not read from the latest manifest.
+const DASHBOARD_VERSION='4.10.2';
+let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
@@ -833,7 +836,7 @@ async function heartbeatDisplay(){
   const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule}:{})})});
+   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule}:{})})});
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   if(response.status===401){
    // A proxy/auth outage can also return 401. Home OS discards credentials
@@ -847,6 +850,7 @@ async function heartbeatDisplay(){
   if(homeOSPrefs.enabled&&data.deviceId&&window.digitaloxidePairing)await window.digitaloxidePairing.save(token);
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   deviceName=data.name||deviceName;
+  remoteScreenSchedule=data.screenSchedule||null;
   applyRemoteControls(data.controls);
   if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
  }catch{}finally{scheduleHeartbeatBusy=false}
@@ -2883,6 +2887,8 @@ if(homeOSSettingsButton){
  homeOSSettingsButton.addEventListener('click',async()=>{
   if(!homeOSPrefs.enabled||homeOSSettingsButton.disabled)return;
   homeOSSettingsButton.disabled=true;
+  // Native settings are separate from the web dialog. Allow the native window to open before checking focus.
+  nativeSettingsHoldUntil=Date.now()+120000;
   try{
    if(window.chrome?.runtime?.sendMessage&&await scheduleBridge({op:'open-settings'})){
     $('dlg').close();
@@ -3047,3 +3053,92 @@ setInterval(scheduledMessageTick,1000);
 
 // Failed issuer images never replace the stock symbol.
 document.addEventListener("error",event=>{if(event.target?.matches?.("[data-stock-logo]"))event.target.hidden=true},true);
+
+// Automatic dashboard deployment: never invoke OS installation, reset or pairing operations.
+const dashboardReleasePattern=/^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+function dashboardUpdateEligible(){
+ return !isProfilePreview&&!!(pairedDeviceToken||syncKey)&&syncIdentityKnown&&syncRole==='display'&&!disconnectingDisplay;
+}
+function dashboardScreenSleeping(){
+ const schedule=remoteScreenSchedule?.schedule;
+ if(!schedule?.enabled)return false;
+ const zone=schedule.zone==='inherit'?remoteScreenSchedule.effectiveZone:schedule.zone;
+ try{
+  const parts=new Intl.DateTimeFormat('en-GB',{...(zone&&zone!=='local'?{timeZone:zone}:{}),hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dashboardNow());
+  const time=parts.find(p=>p.type==='hour').value+':'+parts.find(p=>p.type==='minute').value;
+  return schedule.wake<schedule.sleep?time<schedule.wake||time>=schedule.sleep:time>=schedule.sleep&&time<schedule.wake;
+ }catch{return true}
+}
+function dashboardUpdateBlock(){
+ if(document.hidden||document.body.classList.contains('remote-night-clock')||dashboardScreenSleeping())return 'sleeping';
+ if(homeOSPrefs.enabled&&(!document.hasFocus()||Date.now()<nativeSettingsHoldUntil||homeOSSettingsButton?.disabled))return 'device-busy';
+ if($('dlg')?.open||$('displayProfileDialog')?.open||syncDirty||syncConflict||disconnectingDisplay)return 'settings';
+ if(['tvPairOverlay','pairingRestoreNotice','pairingBackupNotice','dashboardStartupNotice','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay','sportsNotice'].some(id=>$(id)?.hidden===false))return 'busy';
+ const live=takeoverCandidates();
+ if(live.plex||live.games.length||$('plexOverlay')?.hidden===false||$('gameTakeover')?.hidden===false)return 'live';
+ return '';
+}
+function updateDashboardReleaseState(target,state){
+ if(dashboardUpdate.target===target&&dashboardUpdate.state===state)return;
+ dashboardUpdate={target,state};
+ // The next periodic heartbeat also sends the current state if a request is already in flight.
+ if(pairedDeviceToken)heartbeatDisplay();
+}
+async function dashboardReleaseFetch(path,signal){
+ // Same-origin only; no redirects or stale API/service-worker response used to approve a refresh.
+ const r=await fetch(path,{cache:'no-store',credentials:'same-origin',redirect:'error',signal});
+ if(!r.ok)throw Error('Release check unavailable');
+ return r;
+}
+function dashboardReloadGuard(target,record=false){
+ // Store only release identifiers; keep the marker across reloads, even if stale HTML is served.
+ const key='dx-dashboard-refresh-attempts-v1',transition=DASHBOARD_VERSION+'>'+target;
+ try{
+  const raw=JSON.parse(sessionStorage.getItem(key)||'[]'),attempts=Array.isArray(raw)?raw.filter(x=>typeof x==='string'&&x.length<40).slice(-15):[];
+  if(attempts.includes(transition))return false;
+  if(record)sessionStorage.setItem(key,JSON.stringify([...attempts,transition]));
+  return true;
+ }catch{return false} // Without a durable per-tab guard, fail closed rather than risk a reload loop.
+}
+async function checkDashboardRelease(){
+ if(!dashboardUpdateEligible()||dashboardUpdateBusy)return;
+ dashboardUpdateBusy=true;dashboardUpdateLast=Date.now();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ const credential=pairedDeviceToken||syncKey;
+ let target='';
+ try{
+  const release=await (await dashboardReleaseFetch('/dashboard-version.json',controller.signal)).json();
+  if(typeof release.version!=='string'||!dashboardReleasePattern.test(release.version))throw Error('Invalid release');
+  target=release.version;
+  if(target===DASHBOARD_VERSION){updateDashboardReleaseState('','current');return}
+  if(!dashboardReloadGuard(target)){updateDashboardReleaseState(target,'refresh-required');return}
+  const blocked=dashboardUpdateBlock();if(blocked){updateDashboardReleaseState(target,blocked);return}
+  updateDashboardReleaseState(target,'checking');
+  // Require the deployed frontend entry point, backend release and authenticated status to all be healthy.
+  // Never use a manifest alone: during rolling deployment it may be newer than the API or HTML.
+  const [health,html,identity]=await Promise.all([
+   dashboardReleaseFetch('/api/calendar/health',controller.signal).then(r=>r.json()),
+   dashboardReleaseFetch('/index.html',controller.signal).then(r=>r.text()),
+   syncRequest('status',{signal:controller.signal})
+  ]);
+  if(health.ok!==true||health.configured!==true||health.dashboardVersion!==target||
+     !html.includes('<meta name="digitaloxide-dashboard-version" content="'+target+'">')||
+     identity.role!=='display'||identity.accountId!==syncAccountId){updateDashboardReleaseState(target,'server-not-ready');return}
+  if(!dashboardUpdateEligible()||credential!==(pairedDeviceToken||syncKey))return;
+  const nowBlocked=dashboardUpdateBlock();if(nowBlocked){updateDashboardReleaseState(target,nowBlocked);return}
+  if(!dashboardReloadGuard(target,true)){updateDashboardReleaseState(target,'refresh-required');return}
+  updateDashboardReleaseState(target,'reloading');
+  // Keep the complete URL (including Home OS query preferences), local storage and native pair intact.
+  location.reload();
+ }catch{updateDashboardReleaseState(target||dashboardUpdate.target,'server-not-ready')}
+ finally{clearTimeout(timer);dashboardUpdateBusy=false}
+}
+// Check once per minute, or retry a deferred deployment every 15 seconds. Delay startup checks
+// until the dashboard has settled; the OS trial/boot and normal pairing paths remain independent.
+const dashboardAutoRefreshStarted=Date.now();
+setInterval(()=>{
+ if(Date.now()-dashboardAutoRefreshStarted<60000)return;
+ const interval=dashboardUpdate.target?15000:60000;
+ if(Date.now()-dashboardUpdateLast>=interval)checkDashboardRelease();
+},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-dashboardAutoRefreshStarted>=60000&&Date.now()-dashboardUpdateLast>=15000)checkDashboardRelease()});

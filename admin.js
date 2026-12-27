@@ -32,7 +32,7 @@ async function loadAccountTimeZone(){
  }catch(e){$('accountTimeZoneStatus').textContent=e.message}
 }
 
-let config=null,initialized=false,devices=[];
+let config=null,initialized=false,devices=[],deployedDashboardVersion='';
 let activePage='overview',activeRoute='#overview',activeDeviceId='',activeDeviceSection='device';
 const deviceDirty=new Set();let deviceBusy=false;
 let dashboardProfiles=[],activeProfileId='',profileDraft=null,profileChanged=false,profilesLoaded=false;
@@ -175,11 +175,29 @@ function deviceSecurityCard(d){
  (displayPlatform(d)!=='Home OS'?'<p class="subtle">This display is not currently identified as Home OS. The policy can still be saved, but only a compatible Home OS installation enforces it.</p>':'')+
  '<p class="device-feedback" data-reset-feedback role="status" aria-live="polite"></p></section>';
 }
+function dashboardVersionLabel(d){
+ const platform=displayPlatform(d);
+ if(platform==='Apple TV'||platform==='iPad')return 'Native app · separate updates';
+ if(!d.dashboardVersion)return d.online?'Dashboard version unknown · refresh once to enable auto-updates':'Dashboard version unknown';
+ const version='Dashboard v'+d.dashboardVersion;
+ if(!d.online)return version+' · Offline';
+ if(!deployedDashboardVersion)return version+' · Server version unavailable';
+ if(d.dashboardVersion===deployedDashboardVersion)return version+' · Up to date';
+ const status=d.dashboardUpdate?.target===deployedDashboardVersion?d.dashboardUpdate.state:'';
+ const labels={'sleeping':'Waiting for wake','device-busy':'Waiting for device settings','settings':'Waiting for settings','busy':'Waiting for dashboard activity','live':'Waiting for sports or movie','checking':'Checking deployment','server-not-ready':'Waiting for server','refresh-required':'Manual refresh needed','reloading':'Refreshing'};
+ return version+' · '+(labels[status]||'Update available');
+}
+async function loadDeployedDashboardVersion(){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ try{const r=await fetch('/dashboard-version.json',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:controller.signal});const d=await r.json();deployedDashboardVersion=r.ok&&typeof d.version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(d.version)?d.version:''}catch{deployedDashboardVersion=''}finally{clearTimeout(timer)}
+ $('dashboardReleaseStatus').textContent=deployedDashboardVersion?'Deployed dashboard: v'+deployedDashboardVersion:'Deployed dashboard version unavailable';
+}
 function deviceCard(d){
  const age=d.lastSeen?new Date(d.lastSeen).toLocaleString():'Never connected';
  const platform=displayPlatform(d),source=d.customDashboard?'custom':d.profileId||'master';
  return '<div class="device" data-id="'+esc(d.id)+'"><div class="display-row">'+
  '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱','Home OS':'▣',Other:'◇'}[platform])+'</span><div class="display-identity"><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small>'+
+ '<small class="subtle" data-dashboard-version>'+esc(dashboardVersionLabel(d))+'</small>'+
  '<button type="button" class="reset-lock-chip '+(d.controls?.factoryResetLocked===true?'locked':'')+'" data-device="manage-security" aria-label="Factory reset policy for '+esc(d.name)+': '+resetLockLabel(d)+'">'+resetLockLabel(d)+'</button></div>'+
  '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span class="pill '+(d.online?'online':'')+'">'+(d.online?'● Online':'○ Offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">Manage</button></div>'+
  '</div>';
@@ -197,7 +215,7 @@ function deviceReadabilityHTML(d){
 function deviceReadabilityValues(card){return Object.fromEntries([...card.querySelectorAll('[data-readability]')].map(el=>[el.dataset.readability,el.dataset.readability==='viewingDistance'?el.value:Number(el.value)]))}
 function deviceEditor(d){
  const platform=displayPlatform(d);
- return '<div class="device-detail" data-id="'+esc(d.id)+'"><div class="workspace-head"><div><button type="button" class="back-link" data-device="close">← All displays</button><h2 data-device-title>'+esc(d.name)+'</h2><p>'+esc(platform)+' · <span data-device-online>'+(d.online?'Online':'Offline')+'</span></p></div><span class="pill" data-device-dirty>Saved settings</span></div>'+
+ return '<div class="device-detail" data-id="'+esc(d.id)+'"><div class="workspace-head"><div><button type="button" class="back-link" data-device="close">← All displays</button><h2 data-device-title>'+esc(d.name)+'</h2><p>'+esc(platform)+' · <span data-device-online>'+(d.online?'Online':'Offline')+'</span></p><p data-dashboard-version>'+esc(dashboardVersionLabel(d))+'</p></div><span class="pill" data-device-dirty>Saved settings</span></div>'+
  '<nav class="workspace-tabs device-tabs" aria-label="Display settings sections">'+deviceSections.map(([key,label])=>'<button type="button" data-device="section" data-device-section="'+key+'" aria-pressed="'+(key==='device')+'">'+label+'</button>').join('')+'</nav>'+
  '<div class="device-editor-body">'+
  '<section class="device-panel" data-device-panel="device"><h3>Device settings</h3><label>Device name<input class="device-label" maxlength="60" value="'+esc(d.name)+'"></label><h4>Display options</h4><div class="device-actions">'+
@@ -281,10 +299,10 @@ $('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts and color overrides will be replaced.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 async function loadDevices(){
  try{
-  const data=await api('/display/devices');
+  const [data]=await Promise.all([api('/display/devices'),loadDeployedDashboardVersion()]);
   devices=data.devices||[];
   renderDevices();renderProfileDirectory();
-  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Online':'Offline';if(!deviceBusy){updateResetLockUI(detail,current)}}}}
+  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Online':'Offline';const version=detail.querySelector('[data-dashboard-version]');if(version)version.textContent=dashboardVersionLabel(current);if(!deviceBusy){updateResetLockUI(detail,current)}}}}
   if(profileDraft&&$('profileAssignmentSection').hidden)renderProfileDevices();
   updateOverview();
  }catch(e){message('Could not load devices: '+e.message)}

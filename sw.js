@@ -1,1 +1,12 @@
-const CACHE='dxhome-v75';self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','app.js?v=4101','dashboard-time.js','dashboard-layout.js?v=10','display-heartbeat.js?v=64','clock.html','weather.html','manifest.webmanifest','icon.svg']))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('dxhome-')&&k!==CACHE).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===self.location.origin&&!new URL(e.request.url).pathname.startsWith('/api/')&&!new URL(e.request.url).pathname.startsWith('/chores')&&!e.request.headers.has('Authorization'))e.respondWith(fetch(e.request).catch(()=>caches.match(e.request).then(r=>r||Response.error()))) });
+// Offline fallback is restricted to these public static assets.
+// Never intercept API responses, account pages, pairing, chores or release checks.
+const CACHE='dxhome-v76';
+const PUBLIC_ASSETS=['./','index.html','app.js?v=4102','dashboard-time.js','dashboard-layout.js?v=10','display-heartbeat.js?v=64','clock.html','weather.html','manifest.webmanifest','icon.svg'];
+const PUBLIC_URLS=new Set(PUBLIC_ASSETS.map(asset=>new URL(asset,self.location.href).href));
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...PUBLIC_URLS].map(url=>new Request(url,{credentials:'omit',cache:'reload',redirect:'error'}))))));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('dxhome-')&&key!==CACHE).map(key=>caches.delete(key))))));
+self.addEventListener('fetch',e=>{
+ if(e.request.method!=='GET'||!PUBLIC_URLS.has(e.request.url)||e.request.headers.has('Authorization'))return;
+ // Network-first. A fallback comes only from the named public asset cache.
+ e.respondWith(fetch(e.request).catch(()=>caches.open(CACHE).then(cache=>cache.match(e.request)).then(response=>response||Response.error())));
+});
