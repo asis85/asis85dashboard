@@ -13,6 +13,7 @@ const displays=[
  {id:'tablet',name:'Tablet',client:'apple-ipados-native',online:false,controls:{}}
 ];
 const writes=[];
+const household={occasions:[],messages:[]};
 let users=[{id:'owner',username:'Example owner',role:'system-admin'},{id:'guest',username:'Example guest',role:'user'}];
 let existingCalendar=false,deleteFailure=true;
 const deletionPassword=require('node:crypto').randomBytes(20).toString('hex');
@@ -33,6 +34,12 @@ let failNext=false;
     else if(p==='/dashboard-sync/settings')body={initialized:true,revision:1,settings};
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
+    else if(p==='/household-dates')body=household;
+    else if(p.startsWith('/household-dates/')&&method==='POST'){
+     const kind=p.split('/')[2],data=route.request().postDataJSON();
+     if(p.endsWith('/show-now'))body={ok:true};
+     else {body={...data,id:kind+'-1',revision:1};household[kind].push(body)}
+    }
     else if(p==='/integrations/package-tracking')body={providers:{}};
     else if(p==='/users')body={users};
     else if(p==='/users/guest'&&method==='DELETE'){
@@ -99,9 +106,14 @@ let failNext=false;
   assert.equal(await kitchen.locator('.local-profile-list').isVisible(),true);
   await tab(kitchen,'appearance').click();
   assert.equal(await kitchen.locator('[data-tv-color="backgroundColor"]').isVisible(),true);
+  await kitchen.locator('[data-readability="viewingDistance"]').selectOption('custom');
+  await kitchen.locator('[data-readability="viewingDistanceFeet"]').fill('7');
+  await kitchen.locator('[data-readability="viewingScreenInches"]').fill('14');
+  await kitchen.locator('[data-readability="displayTextScale"]').selectOption('120');
   await kitchen.locator('[data-device="save"]').click();
   await page.waitForFunction(()=>document.querySelector('[data-device-dirty]')?.textContent==='Saved settings');
   assert.equal(writes[1].patch.name,'Kitchen renamed');
+  assert.equal(writes[1].patch.viewingDistance,'custom');assert.equal(writes[1].patch.viewingDistanceFeet,7);assert.equal(writes[1].patch.viewingScreenInches,14);assert.equal(writes[1].patch.displayTextScale,120);assert.equal(displays[1].controls.viewingDistance,undefined);
   assert.ok(!Object.hasOwn(writes[1].patch,'factoryResetLocked'));
   assert.equal(displays[0].controls.factoryResetLocked,true);
   await close(kitchen);
@@ -236,6 +248,20 @@ let failNext=false;
   assert.equal(await existing.locator('[data-calendar-client="google"]').count(),0);
   await page.locator('[data-service-section=""]').click();
   assert.equal(await page.locator('#serviceGrid').isVisible(),true);
+  await nav.locator('[data-page="dates"]').click();
+  await page.locator('#dateZone option').first().waitFor({state:'attached'});
+  await page.locator('#dateName').fill('Alex');await page.locator('#dateMonth').fill('2');await page.locator('#dateDay').fill('29');
+  await page.locator('#dateHalf').check();await page.locator('#dateAll').uncheck();await page.locator('#dateTargets input[value="kitchen"]').check();
+  await page.locator('#dateForm button[type="submit"]').click();await page.locator('#dateList').getByText('Alex',{exact:true}).waitFor();
+  assert.equal(household.occasions[0].half,true);assert.deepEqual(household.occasions[0].targets,['kitchen']);
+  await nav.locator('[data-page="messages"]').click();
+  await page.locator('#msgZone option').first().waitFor({state:'attached'});
+  await page.locator('#msgTitle').fill('Garbage night');await page.locator('#msgBody').fill('Take out the bins');await page.locator('#msgRepeat').selectOption('weekly');await page.locator('#msgWeekdays input[value="0"]').check();
+  await page.locator('#msgStyle').selectOption('banner');await page.locator('#msgDuration').selectOption('60');
+  assert.match(await page.locator('#msgPreview').innerText(),/Garbage night.*Take out the bins/s);
+  await page.locator('#msgForm button[type="submit"]').click();await page.locator('#msgList').getByText('Garbage night',{exact:true}).waitFor();
+  assert.deepEqual(household.messages[0].weekdays,[0]);assert.equal(household.messages[0].duration,60);
+  page.once('dialog',d=>d.accept());await page.locator('[data-show-msg]').click();await page.locator('#msgStatus').filter({hasText:'queued'}).waitFor();
   // Deep link and back/forward navigation restore the exact display and tab.
   await page.goto(base+'/admin#displays/hall/security');
   await hall.locator('[data-device-panel="security"]').waitFor();

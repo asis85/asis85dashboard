@@ -186,6 +186,15 @@ function deviceCard(d){
 }
 let deviceEditGeneration=0;
 const deviceSections=[['device','Device'],['security','Security'],['appearance','Appearance'],['profiles','Profiles'],['schedule','Schedule']];
+function deviceReadabilityHTML(d){
+ const c=d.controls||{},modes=[['standard','Standard (original text sizes)'],['close','Up close (3 ft)'],['room','Across the room (7 ft)'],['far','Far away (12 ft)'],['custom','Custom distance']];
+ const mode=c.viewingDistance||'standard',feet=c.viewingDistanceFeet||7,inches=c.viewingScreenInches||0,scale=c.displayTextScale||100;
+ return '<h4>Text size &amp; viewing distance</h4><label>Viewing distance<select data-readability="viewingDistance">'+modes.map(([v,l])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+ '<label>Custom distance (feet)<input type="number" data-readability="viewingDistanceFeet" min="1" max="30" step="1" value="'+feet+'"></label>'+
+ '<label>Screen diagonal in inches (0 = automatic)<input type="number" data-readability="viewingScreenInches" min="0" max="120" step="1" value="'+inches+'"></label>'+
+ '<label>Text scale<select data-readability="displayTextScale">'+[80,90,100,110,120,130,140,150,160].map(n=>'<option value="'+n+'" '+(n===scale?'selected':'')+'>'+n+'%</option>').join('')+'</select></label><p class="subtle">Applies only to this display, regardless of profile. Detailed cards adapt to viewing distance. Text scale is additional; content still fits available space.</p>';
+}
+function deviceReadabilityValues(card){return Object.fromEntries([...card.querySelectorAll('[data-readability]')].map(el=>[el.dataset.readability,el.dataset.readability==='viewingDistance'?el.value:Number(el.value)]))}
 function deviceEditor(d){
  const platform=displayPlatform(d);
  return '<div class="device-detail" data-id="'+esc(d.id)+'"><div class="workspace-head"><div><button type="button" class="back-link" data-device="close">← All displays</button><h2 data-device-title>'+esc(d.name)+'</h2><p>'+esc(platform)+' · <span data-device-online>'+(d.online?'Online':'Offline')+'</span></p></div><span class="pill" data-device-dirty>Saved settings</span></div>'+
@@ -198,7 +207,7 @@ function deviceEditor(d){
  '<section class="device-panel" data-device-panel="appearance" hidden><h3>Display preferences</h3><div class="device-actions">'+
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label></div>'+
- '<div class="tv-appearance"><label>Display colors</label>'+
+ deviceReadabilityHTML(d)+'<div class="tv-appearance"><label>Display colors</label>'+
  '<div class="tv-color-row"><label>Background color <input type="color" data-tv-color="backgroundColor" value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+'"></label>'+
  '<label>Text color <input type="color" data-tv-color="textColor" value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'"></label></div>'+
  '<div class="tv-color-preview" style="background:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:'#07111f')+';color:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:'#edf6ff')+'">DIGITALOXIDE · Preview text</div>'+
@@ -331,6 +340,7 @@ $('page-displays').onclick=async e=>{
    const body=action==='refresh'?{refresh:true}:{
     allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
     localProfileIds:card.querySelector('[data-profile-restrict]').checked?[...card.querySelectorAll('[data-allowed-profile]:checked')].map(el=>el.value):null,
+    ...deviceReadabilityValues(card),
     name:cleanName(card.querySelector('.device-label').value),
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
     nightClock:card.querySelector('[data-device-option="nightClock"]').checked,
@@ -776,10 +786,6 @@ function renderProfileStudio(){
  setProfileSelect('profileBottomStripSeconds',profileDraft.settings.bottomStripSeconds||30);
  $('profileBottomStripHeight').value=String(profileDraft.settings.bottomStripHeight);
  $('profileTickerSymbols').value=profileDraft.settings.stockSymbols??'AAPL,MSFT,NVDA';
- $('profileViewingDistance').value=profileDraft.settings.viewingDistance;
- $('profileViewingFeet').value=profileDraft.settings.viewingDistanceFeet;
- $('profileViewingInches').value=profileDraft.settings.viewingScreenInches;
- $('profileViewingFeetRow').hidden=profileDraft.settings.viewingDistance!=='custom';
  $('profileStockLogos').checked=profileDraft.settings.stockLogos!==false;
  $('profileStockLogoSize').value=String(profileDraft.settings.stockLogoSize);
  $('profileTickerStyle').value=profileDraft.settings.stockTickerStyle;
@@ -918,7 +924,6 @@ const settingsGroups={
   ['time','◷','Date & time',()=>zoneLabel(profileEffectiveZone())],
   ['branding','◈','Branding & theme',s=>({system:'Viewer preference',digitaloxide:'Digitaloxide',midnight:'Midnight',ocean:'Ocean',aurora:'Aurora',sunset:'Sunset',forest:'Forest',custom:'Custom palette'})[$('profileTheme').value]||'Dashboard palette'],
   ['headers','▤','Card headers',s=>({full:'All titles visible',hidden:'All headers hidden',icon:'Icons only',custom:'Customized individually'})[s.cardHeaderMode]||'All titles visible'],
-  ['readability','Aa','Text size & viewing distance',s=>({standard:'Standard',close:'Up close',room:'Across the room',far:'Far away',custom:'Custom distance'})[s.viewingDistance]||'Standard'],
   ['cards','▣','Card appearance',s=>{const count=Object.values(s.cardAppearance||{}).filter(v=>v&&Object.keys(v).length).length;return count?count+' customized '+(count===1?'card':'cards'):'Dashboard defaults'}],
   ['displays','▭','Display preferences',()=> 'Per-display controls']
  ],
@@ -1163,7 +1168,6 @@ for(const [id,field] of [['profileBottomStripMode','bottomStripMode'],['profileB
 for(const [id,key] of [['profileStockLogos','stockLogos'],['profileStockLogoSize','stockLogoSize'],['profileTickerStyle','stockTickerStyle'],['profileTickerMovement','stockTickerMovement'],['profileTickerSpeed','stockTickerSpeed'],['profileTickerRotation','stockRotateInterval'],['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']]){
  $(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:key==='stockLogoSize'?Number(e.target.value):e.target.value;markProfileChanged()};
 }
-for(const [id,key,min,max] of [['profileViewingDistance','viewingDistance'],['profileViewingFeet','viewingDistanceFeet',1,30],['profileViewingInches','viewingScreenInches',7,120]])$(id).onchange=e=>{if(!profileDraft)return;const val=e.target.value;profileDraft.settings[key]=min?key==='viewingScreenInches'&&Number(val)===0?0:Math.max(min,Math.min(max,Math.round(Number(val)||min))):val;e.target.value=profileDraft.settings[key];$('profileViewingFeetRow').hidden=profileDraft.settings.viewingDistance!=='custom';markProfileChanged()};
 $('profileTickerSymbols').oninput=e=>{if(!profileDraft)return;profileDraft.settings.stockSymbols=e.target.value;markProfileChanged()};
 for(const [id,key] of profileExperienceFields)$(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;markProfileChanged()};
 $('profileWeatherRotation').onchange=e=>{
@@ -1561,7 +1565,7 @@ function navigate(page,setting=null,writeHash=true){
    else {page='profiles';setting=legacy[setting];legacyDestination=true}
   }
  }
- if(!['overview','displays','pair','profiles','account','users','services','chores'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
+ if(!['overview','displays','pair','profiles','account','users','services','chores','dates','messages'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  const previousPage=activePage,previousRoute=activeRoute,nextDevice=page==='displays'?deviceRoute(setting):{id:'',section:'device'};
  if(activeDeviceId&&(page!=='displays'||nextDevice.id!==activeDeviceId)){
   if(deviceBusy||(deviceDirty.size&&!confirm('Discard unsaved changes to this display?'))){if(!writeHash&&location.hash!==activeRoute)history.replaceState(null,'',activeRoute);return false}
@@ -1579,6 +1583,7 @@ function navigate(page,setting=null,writeHash=true){
  if(page!=='services'||setting!=='calendars')$('editor').querySelectorAll('input[type="password"]').forEach(input=>input.value='');
  if(page!=='profiles'){closeTVFullscreen();closeAssignment()}
  activePage=page;
+ if(['dates','messages'].includes(page)&&previousPage!==page)loadHouseholdDates(page);
  if(page==='profiles'){
   if(!profilesLoaded)loadProfiles();else renderProfileStudio();
   $('profileDirectory').hidden=setting!=='list';$('profileEditorView').hidden=setting==='list';
@@ -1630,6 +1635,55 @@ function routeFromHash(){
 }
 window.addEventListener('popstate',routeFromHash);
 window.addEventListener('hashchange',routeFromHash);
+// Account-managed dates and messages. Never store personal content in browser storage.
+let householdRecords={occasions:[],messages:[]},householdGeneration=0,editingDate=null,editingMessage=null;
+const msgIcons={message:'▤',birthday:'🎂',heart:'♥',star:'★',bell:'🔔',party:'🎉'};
+const localZone=()=>{const zone=accountTimeZone!=='local'?accountTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone;return zone||'UTC'};
+const localDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function scheduleZones(id,value){const el=$(id);el.innerHTML=zoneOptions(value).replace(/<option value="local">[^<]*<\/option>/,'');el.value=value;if(!el.value){el.insertAdjacentHTML('beforeend','<option value="'+esc(value)+'">'+esc(value)+'</option>');el.value=value}}
+function setTargetFields(prefix,targets){
+ $(prefix+'All').checked=targets===null;
+ $(prefix+'Targets').hidden=targets===null;
+ $(prefix+'Targets').innerHTML=devices.map(d=>'<label><input type="checkbox" value="'+esc(d.id)+'" '+(targets?.includes(d.id)?'checked':'')+'> '+esc(d.name)+'</label>').join('')||'<p class="subtle">No connected displays</p>';
+}
+function targetValues(prefix){return $(prefix+'All').checked?null:[...$(prefix+'Targets').querySelectorAll('input:checked')].map(x=>x.value)}
+function dateEdit(item=null){
+ editingDate=item;$('dateForm').reset();$('dateFormTitle').textContent=item?'Edit special date':'Add a special date';
+ if(item){for(const [id,key] of [['dateName','name'],['dateType','type'],['dateMonth','month'],['dateDay','day'],['dateYear','year'],['dateTime','time']])$(id).value=item[key]??'';
+ for(const [id,key] of [['dateAnnual','annual'],['dateAge','showAge'],['dateHalf','half'],['dateCalendar','calendar'],['dateEnabled','enabled'],['datePopup','popup']])$(id).checked=item[key]===true}
+ scheduleZones('dateZone',item?.zone||localZone());setTargetFields('date',item?.targets??null);dateFields();
+}
+function dateFields(){$('dateHalf').disabled=$('dateType').value!=='birthday'||!$('dateAnnual').checked;$('dateYear').required=!$('dateAnnual').checked;$('dateAge').disabled=!['birthday','anniversary'].includes($('dateType').value)||!$('dateYear').value;$('dateTime').disabled=$('dateZone').disabled=!$('datePopup').checked}
+function messageFields(){$('msgWeekdays').hidden=$('msgRepeat').value!=='weekly';const preview=$('msgPreview');preview.classList.toggle('banner',$('msgStyle').value==='banner');preview.style.borderColor=$('msgColor').value;preview.querySelector('strong').textContent=(msgIcons[$('msgIcon').value]||'')+' '+($('msgTitle').value||'Message preview');preview.querySelector('p').textContent=$('msgBody').value}
+function messageEdit(item=null){
+ editingMessage=item;$('msgForm').reset();$('msgFormTitle').textContent=item?'Edit message':'Create a message';
+ $('msgWeekdays').innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((name,i)=>'<label><input type="checkbox" value="'+i+'" '+(item?.weekdays?.includes(i)?'checked':'')+'> '+name+'</label>').join('');
+ if(item){for(const [id,key] of [['msgTitle','title'],['msgBody','message'],['msgRepeat','repeat'],['msgStart','start'],['msgEnd','end'],['msgTime','time'],['msgStyle','style'],['msgDuration','duration'],['msgPriority','priority'],['msgColor','color'],['msgIcon','icon']])$(id).value=item[key]??'';$('msgLive').checked=item.interruptLive;$('msgEnabled').checked=item.enabled}
+ else $('msgStart').value=localDate();
+ scheduleZones('msgZone',item?.zone||localZone());setTargetFields('msg',item?.targets??null);messageFields();
+}
+function recordTargets(item){return item.targets===null?'All displays':item.targets.map(id=>devices.find(d=>d.id===id)?.name||'Removed display').join(', ')}
+function renderHouseholdDates(){
+ $('dateList').innerHTML=householdRecords.occasions.map(x=>'<article><strong>'+esc(x.name)+'</strong><p>'+esc(x.type)+' · '+x.month+'/'+x.day+(x.year?'/'+x.year:'')+' · '+(x.annual?'Annual':'One time')+' · '+(x.enabled?'Enabled':'Disabled')+' · '+esc(recordTargets(x))+'</p><button data-edit-date="'+x.id+'">Edit</button> <button data-delete-date="'+x.id+'">Delete</button></article>').join('')||'<p>No special dates yet.</p>';
+ $('msgList').innerHTML=householdRecords.messages.map(x=>'<article><strong>'+esc(x.title)+'</strong><p>'+esc(x.repeat)+' · '+esc(x.start)+' '+esc(x.time)+' · '+esc(x.zone)+' · '+(x.enabled?'Enabled':'Disabled')+' · '+esc(recordTargets(x))+'</p><button data-edit-msg="'+x.id+'">Edit</button> <button data-show-msg="'+x.id+'" '+(!x.enabled?'disabled':'')+'>Show now</button> <button data-delete-msg="'+x.id+'">Delete</button></article>').join('')||'<p>No scheduled messages yet.</p>';
+}
+async function loadHouseholdDates(page){const generation=++householdGeneration;const status=$(page==='dates'?'dateStatus':'msgStatus');try{const [data,displayData]=await Promise.all([api('/household-dates'),api('/display/devices')]);if(generation!==householdGeneration||activePage!==page)return;householdRecords=data;devices=displayData.devices||[];renderHouseholdDates();if(page==='dates')dateEdit();else messageEdit();status.textContent=''}catch(e){status.textContent=e.message}}
+async function saveHousehold(kind,body,editing){const prefix=kind==='occasions'?'date':'msg',status=$(prefix+'Status');try{await api('/household-dates/'+kind+(editing?'/'+editing.id:''),{method:editing?'PUT':'POST',body:{...body,...(editing?{revision:editing.revision}:{})}});await loadHouseholdDates(kind==='occasions'?'dates':'messages');status.textContent='Saved.'}catch(e){status.textContent=e.message}}
+$('dateForm').onsubmit=e=>{e.preventDefault();saveHousehold('occasions',{name:$('dateName').value,type:$('dateType').value,month:Number($('dateMonth').value),day:Number($('dateDay').value),year:$('dateYear').value?Number($('dateYear').value):null,annual:$('dateAnnual').checked,showAge:!$('dateAge').disabled&&$('dateAge').checked,half:!$('dateHalf').disabled&&$('dateHalf').checked,calendar:$('dateCalendar').checked,enabled:$('dateEnabled').checked,popup:$('datePopup').checked,time:$('dateTime').value,zone:$('dateZone').value,targets:targetValues('date')},editingDate)};
+$('msgForm').onsubmit=e=>{e.preventDefault();saveHousehold('messages',{title:$('msgTitle').value,message:$('msgBody').value,repeat:$('msgRepeat').value,start:$('msgStart').value,end:$('msgEnd').value||null,time:$('msgTime').value,zone:$('msgZone').value,weekdays:[...$('msgWeekdays').querySelectorAll('input:checked')].map(x=>Number(x.value)),style:$('msgStyle').value,duration:Number($('msgDuration').value),priority:$('msgPriority').value,color:$('msgColor').value,icon:$('msgIcon').value,interruptLive:$('msgLive').checked,enabled:$('msgEnabled').checked,targets:targetValues('msg')},editingMessage)};
+for(const prefix of ['date','msg'])$(prefix+'All').onchange=()=>{$(prefix+'Targets').hidden=$(prefix+'All').checked};
+for(const id of ['dateType','dateAnnual','dateYear','datePopup'])$(id).addEventListener('input',dateFields);
+$('msgForm').addEventListener('input',messageFields);$('dateCancel').onclick=()=>dateEdit();$('msgCancel').onclick=()=>messageEdit();
+for(const [kind,prefix,page] of [['occasions','date','dates'],['messages','msg','messages']])$(prefix+'List').onclick=async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const suffix=prefix==='date'?'Date':'Msg',edit=b.dataset['edit'+suffix],del=b.dataset['delete'+suffix],show=b.dataset['show'+suffix];
+ if(edit){(prefix==='date'?dateEdit:messageEdit)(householdRecords[kind].find(x=>x.id===edit));$(prefix+'Form').scrollIntoView({block:'start'});return}
+ try{
+  if(del){if(!confirm('Delete this entry?'))return;await api('/household-dates/'+kind+'/'+del,{method:'DELETE'});await loadHouseholdDates(page)}
+  if(show){if(!confirm('Send this saved message to its selected displays now?'))return;await api('/household-dates/messages/'+show+'/show-now',{method:'POST',body:{}});$(prefix+'Status').textContent='Message queued for eligible displays for five minutes.'}
+ }catch(error){$(prefix+'Status').textContent=error.message}
+};
+
 boot();
 setInterval(()=>{
  if($('appView').hidden)return;
