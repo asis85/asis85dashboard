@@ -16,6 +16,7 @@ const config={zip:'10001',place:{name:'New York, New York',lat:40.75,lon:-73.99}
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR',name:'Example '+symbol,logoAvailable:true,chart:[98,99,100+i]}));
 let savedSettings,previewSettings,pairedRequest,plexPlayback=null,pairedNight=false;
 let choresFixture={day:'2026-12-16',members:[],tasks:[],schedule:null};
+let householdFixture={occasions:[],messages:[]};
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
 async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
@@ -41,6 +42,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
    else if(p.endsWith('/family-calendar'))body=familyFixture;
+   else if(p==='/dashboard-sync/household-dates')body=householdFixture;
    else if(p==='/dashboard-sync/chores')body=choresFixture;
    else if(p==='/dashboard-sync/chores/complete'){const data=route.request().postDataJSON();assert.equal(data.pin,'123456');choresFixture.tasks.find(t=>t.id===data.taskId).status='complete';body={ok:true}}
    else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
@@ -353,7 +355,7 @@ function landscape(bounds){
   const groupCard=(group,id)=>admin.locator('[data-settings-grid="'+group+'"] [data-settings-choice="'+id+'"]');
   const backToGroup=group=>admin.locator('[data-settings-back="'+group+'"]').click();
   const openGroup=group=>admin.locator('[data-profile-tab="'+group+'"]').click();
-  assert.equal(await admin.locator('[data-settings-grid="appearance"] .widget-choice').count(),7);
+  assert.equal(await admin.locator('[data-settings-grid="appearance"] .widget-choice').count(),6);
   assert.equal(await admin.locator('[data-settings-panel]:visible').count(),0);
   const previousDirty=await admin.locator('#profileDirty').innerText();
   await groupCard('appearance','branding').click();
@@ -362,26 +364,13 @@ function landscape(bounds){
   await backToGroup('appearance');
   assert.equal(await groupCard('appearance','branding').evaluate(el=>el===document.activeElement),true);
   assert.equal(await admin.locator('#profileDirty').innerText(),previousDirty);
-  await groupCard('appearance','readability').click();
-  await admin.locator('#profileViewingDistance').selectOption('custom');
-  await admin.locator('#profileViewingFeet').fill('7');
-  await admin.locator('#profileViewingInches').fill('14');
-  await admin.locator('#profileViewingInches').press('Tab');
-  assert.equal(await admin.evaluate(()=>profileDraft.settings.viewingDistance),'custom');
-  assert.equal(await admin.evaluate(()=>profileDraft.settings.viewingScreenInches),14);
-  await backToGroup('appearance');
+  assert.equal(await groupCard('appearance','readability').count(),0);
   await groupCard('appearance','cards').click();
   await admin.locator('#profileAppearanceSlot').selectOption('4');
   await admin.locator('#cardSlotFontScale').selectOption('150');
   assert.equal(await admin.evaluate(()=>profileDraft.settings.cardAppearance['4'].fontScale),150);
   await admin.locator('#cardSlotFontScale').selectOption('');
   await backToGroup('appearance');
-  await groupCard('appearance','readability').click();
-  await admin.locator('#profileViewingDistance').selectOption('standard');
-  await admin.locator('#profileViewingInches').fill('0');
-  await admin.locator('#profileViewingInches').press('Tab');
-  await backToGroup('appearance');
-
   await openGroup('smart');
   assert.equal(await admin.locator('[data-settings-grid="smart"] .widget-choice').count(),5);
   const originalPriority=await admin.locator('#profileTakeoverPriority').inputValue();
@@ -545,6 +534,15 @@ function landscape(bounds){
   await tv.waitForFunction(()=>syncIdentityKnown&&calendarEvents.length>0);
   await tv.clock.fastForward(2500);
   assert.equal(await popup.isVisible(),false);
+  householdFixture={occasions:[{id:'birthday',title:'Alex’s Birthday',date:'2026-12-16',type:'birthday',detail:'Turning 20',calendar:true}],messages:[{key:'test-custom:1',title:'Garbage night <test>',message:'Take out the bins',style:'banner',duration:15,priority:'normal',interruptLive:false,color:'#38bdf8',icon:'bell',expiresAt:+testTime+300000}]};
+  await tv.evaluate(()=>refreshHouseholdFeed());
+  const scheduled=tv.locator('#scheduledMessageOverlay');await scheduled.waitFor();
+  assert.match(await scheduled.innerText(),/Garbage night <test>.*Take out the bins/s);assert.equal(await scheduled.locator('test').count(),0);assert.equal(await scheduled.evaluate(el=>el.classList.contains('event-reminder-banner')),true);
+  assert.ok(await tv.evaluate(()=>upcomingOccasions().some(e=>e.title==='Alex’s Birthday')));
+  assert.ok(await tv.evaluate(()=>upcomingCalendarEvents().some(e=>e.title==='Alex’s Birthday')));
+  await tv.clock.fastForward(16000);assert.equal(await scheduled.isVisible(),false);
+  await tv.reload();await tv.waitForFunction(()=>householdOccasions.length===1);assert.equal(await scheduled.isVisible(),false);
+  householdFixture={occasions:[],messages:[]};
   await tv.evaluate(()=>applyRemoteControls({revision:2,nightClock:true}));
   assert.equal(await tv.locator('#remoteClock').isVisible(),true);assert.equal(await tv.locator('#browserBottomStrip').isVisible(),false);assert.equal(await tv.locator('#grid').isVisible(),false);
   assert.deepEqual(tvErrors,[]);console.log('Paired browser: 30-minute reminder, auto-dismiss, no repeat after reload, visibility and night clock passed.');

@@ -115,6 +115,7 @@ const sharedFields=[
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
 let syncAccountId=null,syncIdentityKnown=false;
+let remoteReadability=null,householdOccasions=[],scheduledMessages=[],householdScope='',householdGeneration=0,householdBusy=false,scheduledActive=null,scheduledEnd=0;
 let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0,syncConfigTag='';
 let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
 let syncKey=previewRequested?'':localStorage.getItem('dx-display-key')||'';
@@ -629,6 +630,7 @@ function applySharedSettings(config,version,updatedAt){
    else if(Object.hasOwn(defaults,field))s[field]=defaults[field];
    else delete s[field];
   }
+  if(remoteReadability)Object.assign(s,remoteReadability);
   migrateSportsLayout(s);
   if(previousTV!==JSON.stringify(browserTVSlots())){
    browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];browserTVLayoutSignature='';
@@ -680,7 +682,7 @@ async function refreshSharedSync(){
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);refreshPlex();
   }
   if(timeChanged){experienceMinute=-1;render();tick()}
-  refreshNews();refreshFamily();
+  refreshNews();refreshFamily();refreshHouseholdFeed();
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in to your account to publish your dashboard.';
   else if(!syncConflict)syncError='';
@@ -785,6 +787,7 @@ function applyRemoteControls(controls){
  $('displayProfileButton').hidden=!pairedDeviceToken||controls.allowLocalProfileSwitch!==true;
  if(revision===lastDeviceRevision)return;
  lastDeviceRevision=revision;
+ if(typeof controls.viewingDistance==='string'){remoteReadability={viewingDistance:controls.viewingDistance,viewingDistanceFeet:controls.viewingDistanceFeet,viewingScreenInches:controls.viewingScreenInches,displayTextScale:controls.displayTextScale||100};Object.assign(s,remoteReadability)}
  tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\s*room\s*tv/i.test(deviceName)?'tv':'standard');
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
@@ -1040,7 +1043,7 @@ function hideMorningBriefing(){
  if($('morningOverlay'))$('morningOverlay').hidden=true;
 }
 function maybeShowMorningBriefing(){
- if($('choresOverlay')?.hidden===false||isProfilePreview||!syncIdentityKnown||$('eventReminderOverlay')?.hidden===false||takeoverCandidates().plex||takeoverCandidates().games.length)return;
+ if($('scheduledMessageOverlay')?.hidden===false||$('choresOverlay')?.hidden===false||isProfilePreview||!syncIdentityKnown||$('eventReminderOverlay')?.hidden===false||takeoverCandidates().plex||takeoverCandidates().games.length)return;
  if(Date.now()-experienceStartedAt<6500||!s.experienceMorning||($('dlg')?.open||$('displayProfileDialog')?.open)||$('tvPairOverlay')?.hidden===false||document.body.classList.contains('remote-night-clock')||document.hidden)return;
  const hour=displayClock.parts(dashboardNow()).hour;if(hour<5||hour>=11)return;
  const key='dx-morning-'+reminderHash(pairedDeviceToken||syncKey||syncAccountId||'local')+'-'+localDayKey(dashboardNow());
@@ -1108,7 +1111,7 @@ function hideEventReminder(){
 }
 function maybeShowEventReminder(){
  if(reminderEndsAt&&(Date.now()>=reminderEndsAt||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false))hideEventReminder();
- if($('choresOverlay')?.hidden===false||isProfilePreview||!syncIdentityKnown||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.hidden||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false||$('morningOverlay')?.hidden===false )return;
+ if($('scheduledMessageOverlay')?.hidden===false||$('choresOverlay')?.hidden===false||isProfilePreview||!syncIdentityKnown||!s.eventReminderEnabled||($('dlg')?.open||$('displayProfileDialog')?.open)||document.hidden||document.body.classList.contains('remote-night-clock')||$('tvPairOverlay')?.hidden===false||$('morningOverlay')?.hidden===false )return;
  const overlay=$('eventReminderOverlay');if(!overlay||!overlay.hidden)return;
  const now=dashboardEpoch(),history=reminderHistory(now),item=dueEventReminder(upcomingCalendarEvents(),now,history);if(!item)return;
  rememberReminder(history,item.keys,item.expires);
@@ -1122,7 +1125,7 @@ function maybeShowEventReminder(){
 // A single arbitration state owns both full-screen experiences.
 let takeoverChoice='',takeoverElapsed=0,takeoverTick=0,takeoverFirst='',takeoverScope='',takeoverManual='';
 function takeoverBlocked(){
- return $('choresOverlay')?.hidden===false||document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay'].some(id=>$(id)?.hidden===false);
+ return $('choresOverlay')?.hidden===false||document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay','scheduledMessageOverlay'].some(id=>$(id)?.hidden===false);
 }
 function plexTakeoverKey(){return plexPlayback?JSON.stringify([plexPlayback.title,plexPlayback.episode,plexPlayback.player]):''}
 function takeoverCandidates(){
@@ -1790,7 +1793,7 @@ function calendarDiagnosticsHTML(){
 }
 function upcomingCalendarEvents(){
  const now=dashboardEpoch(),today=localDayKey(dashboardNow());
- return [...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents]
+ return [...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[]),...calendarEvents,...householdOccasions.filter(e=>e.calendar).map(e=>({title:e.title,date:e.date,day:e.date,allDay:true,source:'special-dates'}))]
  .filter(e=>e?.date&&e.title&&!Number.isNaN(new Date(e.date).getTime())&&eventDayKey(e)>=today&&(isDisplayAllDay(e)||new Date(e.date).getTime()>=now-60*60*1000))
  .sort((a,b)=>eventDayKey(a).localeCompare(eventDayKey(b))||Number(isDisplayAllDay(b))-Number(isDisplayAllDay(a))||new Date(a.date)-new Date(b.date));
 }
@@ -1828,10 +1831,10 @@ function federalHolidays(year){
 function upcomingOccasions(){
  const today=localDayKey(dashboardNow());
  const cutoff=displayClock.shiftDay(today,65);
- const occasions=[];
+ const occasions=[...householdOccasions];
  if(s.showBirthdayEvents!==false){
   for(const e of upcomingCalendarEvents()){
-   if(!e.title||!(/birthday|anniversary/i.test(e.title+' '+String(e.calendar||''))))continue;
+   if(e.source==='special-dates'||!e.title||!(/birthday|anniversary/i.test(e.title+' '+String(e.calendar||''))))continue;
    const date=eventDayKey(e);
    if(date>=today&&date<=cutoff)occasions.push({title:e.title,date,type:/anniversary/i.test(e.title)?'anniversary':'birthday'});
   }
@@ -1850,12 +1853,12 @@ function upcomingOccasions(){
 }
 function birthdayHolidaysHTML(){
  const today=localDayKey(dashboardNow()),selected=upcomingOccasions();
- if(!selected.length)return '<p>No upcoming birthdays or holidays.</p><p class="status">Add a Birthday calendar in Settings → Calendars to see birthdays here.</p>';
+ if(!selected.length)return '<p>No upcoming birthdays or special dates.</p><p class="status">Manage dates in the Admin Portal.</p>';
  return selected.map(e=>{
   const days=Math.round((new Date(e.date+'T12:00:00Z')-new Date(today+'T12:00:00Z'))/86400000);
-  const when=days===0?'Today':days===1?'Tomorrow':shortDayLabel(e.date);
+  const when=(days===0?'Today':days===1?'Tomorrow':shortDayLabel(e.date)+' · '+days+' days')+(e.detail?' · '+e.detail:'');
   return '<div class="occasion"><span class="occasion-symbol">'+(e.type==='birthday'?'🎂':e.type==='anniversary'?'💝':'🎉')+'</span><div><strong>'+esc(e.title)+'</strong><small>'+esc(when)+'</small></div></div>';
- }).join('')+'<p class="status">Next 65 days · '+(s.showUSHolidays!==false?'U.S. federal holidays':'iCloud calendar events')+'</p>';
+ }).join('')+'<p class="status">Next 65 days · '+(s.showUSHolidays!==false?'Special dates &amp; U.S. holidays':'Special dates &amp; calendar events')+'</p>';
 }
 
 function rotateStockSlides(direction=1){
@@ -2945,7 +2948,7 @@ function choreScopeReset(){
  choreBoardScope=scope;choreBoardGeneration++;choreBoardData=null;choreBoardBusy=false;choreBoardDismissed='';$('choresButton').hidden=true;closeChoreBoard(false);replaceWidgetOnly('Chores');
 }
 function choreBlocked(){
- return document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay'].some(id=>$(id)?.hidden===false);
+ return document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay','scheduledMessageOverlay'].some(id=>$(id)?.hidden===false);
 }
 function renderChoreBoard(){
  if(!choreBoardData||$('choresOverlay').hidden||choreBoardChoice)return;
@@ -2986,6 +2989,56 @@ $('chorePinForm').onsubmit=async e=>{e.preventDefault();if(choreBoardSaving||!ch
  finally{choreBoardSaving=false}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('choresOverlay').hidden){closeChoreBoard();e.preventDefault()}});
 setInterval(refreshChoreBoard,10000);setInterval(choreBoardTick,1000);refreshChoreBoard();
+
+// Scheduled household announcements are fetched under the same display/account
+// credentials as calendars. Only hashed occurrence keys are cached for deduplication.
+function householdScopeKey(){return JSON.stringify([syncRole,syncAccountId,pairedDeviceToken,syncKey])}
+function resetHouseholdScope(){
+ const scope=householdScopeKey();if(scope===householdScope)return;
+ householdScope=scope;householdGeneration++;householdBusy=false;householdOccasions=[];scheduledMessages=[];hideScheduledMessage();
+}
+async function refreshHouseholdFeed(){
+ resetHouseholdScope();
+ if(isProfilePreview||!syncIdentityKnown||syncRole==='none'||householdBusy||document.hidden)return;
+ const generation=householdGeneration;householdBusy=true;
+ try{
+  const zone=displayClock.getZone()==='local'?Intl.DateTimeFormat().resolvedOptions().timeZone:displayClock.getZone();
+  const data=await syncRequest('household-dates?zone='+encodeURIComponent(zone||'UTC'));
+  if(generation!==householdGeneration||householdScopeKey()!==householdScope)return;
+  const changed=JSON.stringify(householdOccasions)!==JSON.stringify(data.occasions||[]);
+  householdOccasions=Array.isArray(data.occasions)?data.occasions:[];scheduledMessages=Array.isArray(data.messages)?data.messages:[];
+  if(changed){replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');updateClockInfo()}
+  scheduledMessageTick();
+ }catch(error){if(generation===householdGeneration){scheduledMessages=[];if(error.status===401){householdOccasions=[];hideScheduledMessage();replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');updateClockInfo()}}}
+ finally{if(generation===householdGeneration)householdBusy=false}
+}
+function hideScheduledMessage(){
+ scheduledActive=null;scheduledEnd=0;const overlay=$('scheduledMessageOverlay');if(overlay){overlay.hidden=true;overlay.innerHTML=''}
+}
+function scheduledBlocked(){return document.hidden||!handsFreeDisplay()||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay','choresOverlay'].some(id=>$(id)?.hidden===false)}
+function scheduledMessageTick(){
+ resetHouseholdScope();if(isProfilePreview||!syncIdentityKnown||syncRole==='none')return;
+ const now=dashboardEpoch(),overlay=$('scheduledMessageOverlay');
+ if(!overlay)return;
+ if(scheduledActive){
+  const live=takeoverCandidates();
+  if(now>=scheduledEnd||scheduledBlocked()||(!scheduledActive.interruptLive&&(live.plex||live.games.length))){hideScheduledMessage();updateTakeovers()}
+  else return;
+ }
+ if(scheduledBlocked())return;
+ const history=reminderHistory(now),live=takeoverCandidates();
+ const item=scheduledMessages.find(x=>x.expiresAt>now&&!history[reminderHash('scheduled:'+x.key)]&&(x.interruptLive||!live.plex&&!live.games.length));
+ if(!item)return;
+ rememberReminder(history,[reminderHash('scheduled:'+item.key)],now+2*86400000);
+ scheduledActive=item;scheduledEnd=now+Math.max(15,Math.min(300,Number(item.duration)||30))*1000;
+ const icons={message:'▤',birthday:'🎂',heart:'♥',star:'★',bell:'🔔',party:'🎉'};
+ overlay.classList.toggle('event-reminder-banner',item.style==='banner');
+ overlay.innerHTML='<div class="experience-dialog scheduled-message-dialog"><span class="scheduled-icon">'+esc(icons[item.icon]||'▤')+'</span><h2>'+esc(item.title)+'</h2><p>'+esc(item.message)+'</p><button id="scheduledDismiss" type="button">Dismiss</button></div>';
+ overlay.style.setProperty('--message-accent',/^#[0-9a-f]{6}$/i.test(item.color)?item.color:'#38bdf8');overlay.hidden=false;updateTakeovers();
+}
+$('scheduledMessageOverlay').addEventListener('click',e=>{if(e.target.id==='scheduledDismiss'){hideScheduledMessage();updateTakeovers()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&scheduledActive){hideScheduledMessage();updateTakeovers();e.preventDefault()}});
+setInterval(scheduledMessageTick,1000);
 
 // Failed issuer images never replace the stock symbol.
 document.addEventListener("error",event=>{if(event.target?.matches?.("[data-stock-logo]"))event.target.hidden=true},true);

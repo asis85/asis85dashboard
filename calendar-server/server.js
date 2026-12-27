@@ -1,5 +1,6 @@
 import express from 'express';
 import {createTrackingService,configureTracking,settingsView} from './package-tracking.mjs';
+import {installHouseholdDates,readability,migrateReadability,readabilityDefaults} from './household-dates.mjs';
 import {installChores} from './chores.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -65,6 +66,7 @@ if(!database.users){
 database.sessions||={};database.invites||={};
 for(const tenant of [...Object.values(database.users).map(u=>u.tenant),database.bootstrapTenant].filter(Boolean)){
  for(const field of ['accounts','displayDevices','dashboardProfiles'])tenant[field]=Object.assign(Object.create(null),tenant[field]||{});
+ if(migrateReadability(tenant))migrated=true;
 }
 const context=new AsyncLocalStorage();
 const anonymous=newTenant();
@@ -1903,7 +1905,7 @@ app.post('/display/pair/approve',guard,(req,res)=>{
  const name=String(req.body?.name||'Wall Display').trim().slice(0,60)||'Wall Display';
  const token=crypto.randomBytes(32).toString('hex'),id=crypto.randomBytes(12).toString('hex');
  state.displayDevices[id]={id,name,...(profileId==='master'?{}:{profileId}),tokenHash:crypto.createHash('sha256').update(token).digest('hex'),
-  createdAt:Date.now(),controls:{fitScreen:true,displayMode:true,nightClock:false,
+  createdAt:Date.now(),readabilityMigrated:true,controls:{...readabilityDefaults,fitScreen:true,displayMode:true,nightClock:false,
    layoutMode:/living\s*room\s*tv/i.test(name)?'tv':'standard',compactSpacing:/living\s*room\s*tv/i.test(name),autoExpand:/living\s*room\s*tv/i.test(name),keepAwake:false,
    showNightButton:true,showFullscreenButton:true,showSettingsButton:true,
    revision:1,refreshNonce:0}};
@@ -1918,6 +1920,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Device not found'});
  const input=req.body||{};
+ let read;try{read=readability(input,true)}catch(e){return res.status(400).json({error:e.message})}
  if(input.factoryResetLocked!==undefined&&typeof input.factoryResetLocked!=='boolean')return res.status(400).json({error:'Invalid factory reset lock'});
  if(input.allowLocalProfileSwitch!==undefined&&typeof input.allowLocalProfileSwitch!=='boolean')return res.status(400).json({error:'Invalid profile switch toggle'});
  if(input.localProfileIds!==undefined&&input.localProfileIds!==null&&(!Array.isArray(input.localProfileIds)||input.localProfileIds.length>100||input.localProfileIds.some(id=>typeof id!=='string'||(id!=='master'&&!Object.hasOwn(state.dashboardProfiles,id)))))return res.status(400).json({error:'Invalid allowed profiles'});
@@ -1947,6 +1950,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  if(input.factoryResetLocked!==undefined)device.controls.factoryResetLocked=input.factoryResetLocked;
  if(input.allowLocalProfileSwitch!==undefined)device.controls.allowLocalProfileSwitch=input.allowLocalProfileSwitch;
  if(input.localProfileIds!==undefined){if(input.localProfileIds===null)delete device.controls.localProfileIds;else device.controls.localProfileIds=[...new Set(input.localProfileIds)]}
+ Object.assign(device.controls,read);
  if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
  device.controls.revision=(device.controls.revision||0)+1;
  persist();
@@ -2023,6 +2027,7 @@ app.get('/dashboard-sync/calendar',async(req,res)=>{
  res.json({...await readCalendarFeed('standard'),authoritative:true});
 });
 installChores(app,{guard,users:()=>database.users,persist,dashboardRole});
+installHouseholdDates(app,{state,guard,persist,dashboardRole,deviceFromRequest,accountTimeZone,screenScheduleFor,displayZone:req=>scopedDashboardDocument(req).effectiveTimeZone});
 app.get('/dashboard-sync/family-calendar',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view family calendar data'});
  const result=await readCalendarFeed('family');
@@ -2214,7 +2219,8 @@ app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
  const doc=scopedDashboardDocument(req);
  if(doc.error)return res.status(doc.error).json({error:doc.message});
- res.json({...doc,serverTime:Date.now()});
+ const device=deviceFromRequest(req);
+ res.json({...doc,...(device?{settings:{...doc.settings,...readability(device.controls)}}:{}),serverTime:Date.now()});
 });
 app.put('/dashboard-sync/settings',guard,(req,res)=>{
  const expected=req.body?.revision;
