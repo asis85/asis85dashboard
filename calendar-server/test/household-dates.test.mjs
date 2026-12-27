@@ -5,8 +5,8 @@ import layout from '../../dashboard-layout.js';
 const birthday={id:'birth',name:'Alex',type:'birthday',annual:true,year:2000,month:2,day:29,showAge:true,half:true,calendar:true,enabled:true,targets:null,popup:true,time:'08:00',zone:'America/Los_Angeles'};
 const message={id:'msg',title:'Reminder',message:'Hello',enabled:true,targets:['kitchen'],repeat:'weekly',start:'2026-12-01',end:null,time:'08:00',zone:'America/Los_Angeles',weekdays:[0],priority:'normal',duration:30,style:'full',interruptLive:false,color:'#38bdf8',icon:'message'};
 test('legacy per-device effective readability is migrated once, never affected by another profile',()=>{
- const t={dashboardSync:{config:{viewingDistance:'close'}},dashboardProfiles:{p:{settings:{viewingDistance:'room',viewingScreenInches:14}}},displayDevices:{a:{profileId:'p',controls:{}},b:{dashboardSettings:{config:{viewingDistance:'far'}},controls:{}},c:{controls:{}}}};
- assert.equal(migrateReadability(t),true);assert.equal(t.displayDevices.a.controls.viewingDistance,'room');assert.equal(t.displayDevices.a.controls.viewingScreenInches,14);assert.equal(t.displayDevices.b.controls.viewingDistance,'far');assert.equal(t.displayDevices.c.controls.viewingDistance,'close');
+ const t={dashboardSync:{config:{viewingDistance:'close'}},dashboardProfiles:{p:{settings:{viewingDistance:'room',viewingScreenInches:15.6}}},displayDevices:{a:{profileId:'p',controls:{}},b:{dashboardSettings:{config:{viewingDistance:'far'}},controls:{}},c:{controls:{}}}};
+ assert.equal(migrateReadability(t),true);assert.equal(t.displayDevices.a.controls.viewingDistance,'room');assert.equal(t.displayDevices.a.controls.viewingScreenInches,15.6);assert.equal(t.displayDevices.b.controls.viewingDistance,'far');assert.equal(t.displayDevices.c.controls.viewingDistance,'close');
  t.displayDevices.a.profileId=null;assert.equal(migrateReadability(t),false);assert.equal(t.displayDevices.a.controls.viewingDistance,'room');
  assert.deepEqual(readability({displayTextScale:120},true),{displayTextScale:120});assert.throws(()=>readability({viewingScreenInches:4},true));assert.equal(layout.readabilityScale({displayTextScale:120},0,'Clock'),1.2);
 });
@@ -64,8 +64,11 @@ test('authenticated CRUD, per-display configuration, target isolation, restart p
   const profile=(await req('/dashboard-profiles',{method:'POST',cookie,body:{name:'Shared profile',settings:{name:'Test'}},status:201})).data.profile;
   async function pair(name,owner=cookie,profileId=profile.id){const p=(await req('/display/pair/start',{method:'POST',body:{},status:201})).data;const d=(await req('/display/pair/approve',{method:'POST',cookie:owner,body:{code:p.code,name,profileId}})).data.device;const claim=(await req('/display/pair/status/'+p.pairId,{headers:{'X-Digitaloxide-Pair-Secret':p.pairSecret}})).data;return {id:d.id,headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}}}
   const a=await pair('Kitchen'),b=await pair('Hall'),c=await pair('Guest',other,'master');
-  await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingDistance:'room',viewingScreenInches:14,displayTextScale:120}});
+  await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingDistance:'room',viewingScreenInches:15.6,displayTextScale:120}});
   await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingDistanceFeet:32},status:400});
+  await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingScreenInches:121},status:400});
+  await req('/display/devices/'+a.id,{method:'PATCH',cookie,body:{viewingScreenInches:3.5},status:400});
+  assert.equal((await req('/dashboard-sync/settings',{headers:a.headers})).data.settings.viewingScreenInches,15.6);
   assert.equal((await req('/dashboard-sync/settings',{headers:a.headers})).data.settings.displayTextScale,120);
   assert.equal((await req('/dashboard-sync/settings',{headers:b.headers})).data.settings.displayTextScale,100);
   await req('/dashboard-profiles/'+profile.id+'/assign',{method:'POST',cookie,body:{deviceIds:[a.id,b.id]}});
@@ -84,6 +87,7 @@ test('authenticated CRUD, per-display configuration, target isolation, restart p
   await stop();({req}=await launch());
   assert.equal((await req('/household-dates',{cookie})).data.occasions[0].id,occasion.id);
   assert.equal((await req('/dashboard-sync/settings',{headers:a.headers})).data.settings.displayTextScale,120);
+  assert.equal((await req('/dashboard-sync/settings',{headers:a.headers})).data.settings.viewingScreenInches,15.6);
   await req('/household-dates/messages/'+saved.id,{method:'DELETE',cookie});
   assert.equal((await feed(a)).messages.length,0);
  }finally{await stop();await rm(dir,{recursive:true,force:true})}

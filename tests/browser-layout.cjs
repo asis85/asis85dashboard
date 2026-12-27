@@ -520,7 +520,7 @@ function landscape(bounds){
   assert.equal(await tv.locator('[data-widget="Clock"] h2').isVisible(),false);
   assert.equal(await tv.locator('[data-widget="Photos"] h2 .widget-title').isVisible(),false);
   assert.equal(await tv.locator('[data-widget="Photos"] h2 .widget-icon').isVisible(),true);
-  if(compatibilityDir)assert.equal(await tv.locator('script[src="/app.compat.js"]').count(),1);
+  if(compatibilityDir)assert.equal(await tv.locator('script[src^="/app.compat.js"]').count(),1);
   assert.equal(await tv.locator('#adminLink').isVisible(),false);
   const popup=tv.locator('#eventReminderOverlay');
   await popup.waitFor();
@@ -535,7 +535,9 @@ function landscape(bounds){
   await tv.clock.fastForward(2500);
   assert.equal(await popup.isVisible(),false);
   householdFixture={occasions:[{id:'birthday',title:'Alex’s Birthday',date:'2026-12-16',type:'birthday',detail:'Turning 20',calendar:true}],messages:[{key:'test-custom:1',title:'Garbage night <test>',message:'Take out the bins',style:'banner',duration:15,priority:'normal',interruptLive:false,color:'#38bdf8',icon:'bell',expiresAt:+testTime+300000}]};
-  await tv.evaluate(()=>refreshHouseholdFeed());
+  // Simulate a blocked shared-layout sync. The independent delivery poll must still work.
+  await tv.evaluate(()=>{syncBusy=true});
+  await tv.clock.fastForward(11000);
   const scheduled=tv.locator('#scheduledMessageOverlay');await scheduled.waitFor();
   assert.match(await scheduled.innerText(),/Garbage night <test>.*Take out the bins/s);assert.equal(await scheduled.locator('test').count(),0);assert.equal(await scheduled.evaluate(el=>el.classList.contains('event-reminder-banner')),true);
   assert.ok(await tv.evaluate(()=>upcomingOccasions().some(e=>e.title==='Alex’s Birthday')));
@@ -543,10 +545,20 @@ function landscape(bounds){
   await tv.clock.fastForward(16000);assert.equal(await scheduled.isVisible(),false);
   await tv.reload();await tv.waitForFunction(()=>householdOccasions.length===1);assert.equal(await scheduled.isVisible(),false);
   householdFixture={occasions:[],messages:[]};
+  await tv.evaluate(()=>{syncBusy=false});
   await tv.evaluate(()=>applyRemoteControls({revision:2,nightClock:true}));
   assert.equal(await tv.locator('#remoteClock').isVisible(),true);assert.equal(await tv.locator('#browserBottomStrip').isVisible(),false);assert.equal(await tv.locator('#grid').isVisible(),false);
   assert.deepEqual(tvErrors,[]);console.log('Paired browser: 30-minute reminder, auto-dismiss, no repeat after reload, visibility and night clock passed.');
   await tv.close();
+  // All-display messages may also appear on an ordinary signed-in dashboard.
+  householdFixture={occasions:[],messages:[{key:'test-web:1',title:'Browser announcement',message:'All screens',style:'full',duration:30,priority:'normal',interruptLive:false,color:'#38bdf8',icon:'message',expiresAt:+testTime+300000}]};
+  savedSettings={...config,eventReminderEnabled:false};
+  const ordinary=await browser.newPage({viewport:{width:1280,height:720}});
+  await ordinary.clock.install({time:testTime});const ordinaryErrors=await fixtures(ordinary);
+  await ordinary.goto(base);await ordinary.locator('#scheduledMessageOverlay').getByText('Browser announcement').waitFor();
+  assert.equal(await ordinary.evaluate(()=>handsFreeDisplay()),false);
+  await ordinary.locator('#scheduledDismiss').click();assert.equal(await ordinary.locator('#scheduledMessageOverlay').isVisible(),false);
+  assert.deepEqual(ordinaryErrors,[]);await ordinary.close();householdFixture={occasions:[],messages:[]};
   // A profile can independently select News as a main card and in the bottom rotation.
   savedSettings={...config,newsCategories:['technology','travel'],newsStyle:'headline',newsRotateSeconds:15,newsRefreshMinutes:15,newsMaxAgeHours:24,bottomStripWidgets:['stocks','news','facts'],tvBrowserSlots:config.tvSlots.map((slot,i)=>i===3?{...slot,widgets:['News']}:slot)};
   const news=await browser.newPage({viewport:{width:1920,height:1080}});

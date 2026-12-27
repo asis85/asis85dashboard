@@ -1043,7 +1043,7 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
  }
  function loadApp(file){
   var node=document.createElement('script');
-  node.src=file;
+  node.src=file+'?v=4101';
   node.onerror=function(){failure('Unable to load '+file)};
   document.body.appendChild(node);
   window.setTimeout(function(){
