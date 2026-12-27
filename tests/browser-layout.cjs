@@ -866,6 +866,7 @@ function landscape(bounds){
   if(!compatibilityDir){
    const updatePage=await browser.newPage({viewport:{width:1280,height:720}});
    const updateErrors=await fixtures(updatePage,'display');
+   await updatePage.clock.install({time:testTime});
    const release=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../dashboard-version.json'),'utf8')).version,plus=n=>{const parts=release.split('.').map(Number);parts[2]+=n;return parts.join('.')},next=plus(1),later=plus(2),token='c'.repeat(64);
    let target=release,backend=release,htmlVersion=release,servedApp=release,navs=0,heartbeats=[];
    const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8'),app=fs.readFileSync(path.resolve(__dirname,'../app.js'),'utf8');
@@ -881,7 +882,9 @@ function landscape(bounds){
    await updatePage.goto(url);await updatePage.bringToFront();await updatePage.waitForFunction(()=>syncIdentityKnown&&syncInitialized);
    await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(navs,1);
    target=next;
-   await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'server-not-ready');
+   // Advance the actual release polling timer; no explicit check invocation.
+   await updatePage.clock.fastForward(61000);
+   await updatePage.waitForFunction(()=>dashboardUpdate.state==='server-not-ready');assert.equal(navs,1);
    backend=next;await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'server-not-ready');
    htmlVersion=next;
    await updatePage.evaluate(()=>{$('dlg').showModal()});
@@ -904,7 +907,7 @@ function landscape(bounds){
    await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'refresh-required');assert.equal(navs,2);
    // A subsequent deployment with a different version may still proceed.
    target=later;backend=target;htmlVersion=target;servedApp=target;
-   await Promise.all([updatePage.waitForNavigation(),updatePage.evaluate(()=>{checkDashboardRelease()})]);
+   await Promise.all([updatePage.waitForNavigation(),updatePage.clock.fastForward(61000)]);
    await updatePage.waitForFunction(v=>syncIdentityKnown&&DASHBOARD_VERSION===v,later);
    await updatePage.evaluate(()=>heartbeatDisplay());
    await updatePage.waitForFunction(()=>!scheduleHeartbeatBusy);
