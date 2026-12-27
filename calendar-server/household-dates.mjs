@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto';
 export const readabilityDefaults=Object.freeze({viewingDistance:'standard',viewingDistanceFeet:7,viewingScreenInches:0,displayTextScale:100});
 export function readability(raw={},strict=false){
- const valid={viewingDistance:v=>['standard','close','room','far','custom'].includes(v),viewingDistanceFeet:v=>Number.isInteger(v)&&v>=1&&v<=30,viewingScreenInches:v=>Number.isInteger(v)&&(v===0||v>=7&&v<=120),displayTextScale:v=>Number.isInteger(v)&&v>=80&&v<=160};
+ const valid={viewingDistance:v=>['standard','close','room','far','custom'].includes(v),viewingDistanceFeet:v=>Number.isInteger(v)&&v>=1&&v<=30,viewingScreenInches:v=>Number.isFinite(v)&&(v===0||v>=7&&v<=120),displayTextScale:v=>Number.isInteger(v)&&v>=80&&v<=160};
  const result={};
  for(const [k,test] of Object.entries(valid)){if(test(raw[k]))result[k]=raw[k];else if(strict&&Object.hasOwn(raw,k))throw Error('Invalid '+k);else if(!strict)result[k]=readabilityDefaults[k]}
  return result;

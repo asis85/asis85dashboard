@@ -191,7 +191,7 @@ function deviceReadabilityHTML(d){
  const mode=c.viewingDistance||'standard',feet=c.viewingDistanceFeet||7,inches=c.viewingScreenInches||0,scale=c.displayTextScale||100;
  return '<h4>Text size &amp; viewing distance</h4><label>Viewing distance<select data-readability="viewingDistance">'+modes.map(([v,l])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
  '<label>Custom distance (feet)<input type="number" data-readability="viewingDistanceFeet" min="1" max="30" step="1" value="'+feet+'"></label>'+
- '<label>Screen diagonal in inches (0 = automatic)<input type="number" data-readability="viewingScreenInches" min="0" max="120" step="1" value="'+inches+'"></label>'+
+ '<label>Screen diagonal in inches (0 = automatic)<input type="number" data-readability="viewingScreenInches" min="0" max="120" step="any" value="'+inches+'"></label>'+
  '<label>Text scale<select data-readability="displayTextScale">'+[80,90,100,110,120,130,140,150,160].map(n=>'<option value="'+n+'" '+(n===scale?'selected':'')+'>'+n+'%</option>').join('')+'</select></label><p class="subtle">Applies only to this display, regardless of profile. Detailed cards adapt to viewing distance. Text scale is additional; content still fits available space.</p>';
 }
 function deviceReadabilityValues(card){return Object.fromEntries([...card.querySelectorAll('[data-readability]')].map(el=>[el.dataset.readability,el.dataset.readability==='viewingDistance'?el.value:Number(el.value)]))}
@@ -360,7 +360,7 @@ $('page-displays').onclick=async e=>{
   }
   message(action==='refresh'?'Refresh command sent to '+old.name:action==='remove'?'Display removed':'Saved '+old.name+' settings');
   await loadDevices();
- }catch(error){message('Device action failed: '+error.message)}
+ }catch(error){const detail='Device action failed: '+error.message;message(detail);if(action==='save'){const hint=card.querySelector('[data-device-save-hint]');if(hint)hint.textContent=detail}}
  finally{deviceBusy=false}
 };
 // Update the visual preview locally; changes are not sent until Save device.
@@ -623,7 +623,7 @@ function cloneProfileConfig(source){
  normalizeFiveBoxConfig(initial);
  initial.viewingDistance=['standard','close','room','far','custom'].includes(initial.viewingDistance)?initial.viewingDistance:'standard';
  initial.viewingDistanceFeet=Number.isInteger(initial.viewingDistanceFeet)?Math.max(1,Math.min(30,initial.viewingDistanceFeet)):7;
- initial.viewingScreenInches=Number.isInteger(initial.viewingScreenInches)&&initial.viewingScreenInches>=7&&initial.viewingScreenInches<=120?initial.viewingScreenInches:0;
+ initial.viewingScreenInches=Number.isFinite(initial.viewingScreenInches)&&initial.viewingScreenInches>=7&&initial.viewingScreenInches<=120?initial.viewingScreenInches:0;
  initial.stockLogos=initial.stockLogos!==false;
  initial.stockLogoSize=[80,100,125].includes(initial.stockLogoSize)?initial.stockLogoSize:100;
  initial.stockTickerStyle=initial.stockTickerStyle==='compact'?'compact':'detailed';
@@ -1680,7 +1680,7 @@ for(const [kind,prefix,page] of [['occasions','date','dates'],['messages','msg',
  if(edit){(prefix==='date'?dateEdit:messageEdit)(householdRecords[kind].find(x=>x.id===edit));$(prefix+'Form').scrollIntoView({block:'start'});return}
  try{
   if(del){if(!confirm('Delete this entry?'))return;await api('/household-dates/'+kind+'/'+del,{method:'DELETE'});await loadHouseholdDates(page)}
-  if(show){if(!confirm('Send this saved message to its selected displays now?'))return;await api('/household-dates/messages/'+show+'/show-now',{method:'POST',body:{}});$(prefix+'Status').textContent='Message queued for eligible displays for five minutes.'}
+  if(show){if(!confirm('Send this saved message to its selected displays now?'))return;await api('/household-dates/messages/'+show+'/show-now',{method:'POST',body:{}});$(prefix+'Status').textContent='Message queued for five minutes. An awake, connected dashboard checks about every 10 seconds. Live sports or movies may delay it unless interruption is enabled.'}
  }catch(error){$(prefix+'Status').textContent=error.message}
 };
 

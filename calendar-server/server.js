@@ -1614,7 +1614,7 @@ function sanitizeDashboardConfig(input){
   if(key==='bottomStripSeconds'&&(!Number.isInteger(value)||value<10||value>3600))throw Error('Invalid bottom strip rotation interval');
   if(key==='viewingDistance'&&!['standard','close','room','far','custom'].includes(value))throw Error('Invalid viewing distance');
   if(key==='viewingDistanceFeet'&&(!Number.isInteger(value)||value<1||value>30))throw Error('Invalid viewing distance in feet');
-  if(key==='viewingScreenInches'&&(!Number.isInteger(value)||(value!==0&&(value<7||value>120))))throw Error('Invalid screen size');
+  if(key==='viewingScreenInches'&&(!Number.isFinite(value)||(value!==0&&(value<7||value>120))))throw Error('Invalid screen size');
   if(key==='stockLogos'&&typeof value!=='boolean')throw Error('Invalid stock logo preference');
   if(key==='stockLogoSize'&&![80,100,125].includes(value))throw Error('Invalid stock logo size');
   if(key==='stockTickerStyle'&&!['detailed','compact'].includes(value))throw Error('Invalid stock ticker style');

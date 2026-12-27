@@ -611,7 +611,7 @@ async function syncRequest(route,options={}){
  if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
  const response=await fetch('/api/calendar/dashboard-sync/'+route,{
   method:options.method||'GET',credentials:'same-origin',cache:'no-store',
-  headers, ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
+  headers, ...(options.signal?{signal:options.signal}:{}), ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
  });
  const result=await response.json().catch(()=>({}));
  if(!response.ok){const err=new Error(result.error||('Server returned HTTP '+response.status));err.status=response.status;throw err}
@@ -682,7 +682,7 @@ async function refreshSharedSync(){
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);refreshPlex();
   }
   if(timeChanged){experienceMinute=-1;render();tick()}
-  refreshNews();refreshFamily();refreshHouseholdFeed();
+  refreshNews();refreshFamily();if(firstIdentity)refreshHouseholdFeed();
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in to your account to publish your dashboard.';
   else if(!syncConflict)syncError='';
@@ -3001,21 +3001,23 @@ async function refreshHouseholdFeed(){
  resetHouseholdScope();
  if(isProfilePreview||!syncIdentityKnown||syncRole==='none'||householdBusy||document.hidden)return;
  const generation=householdGeneration;householdBusy=true;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
  try{
-  const zone=displayClock.getZone()==='local'?Intl.DateTimeFormat().resolvedOptions().timeZone:displayClock.getZone();
-  const data=await syncRequest('household-dates?zone='+encodeURIComponent(zone||'UTC'));
+  let zone=displayClock.getZone();
+  if(zone==='local'){try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone}catch{zone='UTC'}}
+  const data=await syncRequest('household-dates?zone='+encodeURIComponent(zone||'UTC'),{signal:controller.signal});
   if(generation!==householdGeneration||householdScopeKey()!==householdScope)return;
   const changed=JSON.stringify(householdOccasions)!==JSON.stringify(data.occasions||[]);
   householdOccasions=Array.isArray(data.occasions)?data.occasions:[];scheduledMessages=Array.isArray(data.messages)?data.messages:[];
   if(changed){replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');updateClockInfo()}
   scheduledMessageTick();
  }catch(error){if(generation===householdGeneration){scheduledMessages=[];if(error.status===401){householdOccasions=[];hideScheduledMessage();replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');updateClockInfo()}}}
- finally{if(generation===householdGeneration)householdBusy=false}
+ finally{clearTimeout(timeout);if(generation===householdGeneration)householdBusy=false}
 }
 function hideScheduledMessage(){
  scheduledActive=null;scheduledEnd=0;const overlay=$('scheduledMessageOverlay');if(overlay){overlay.hidden=true;overlay.innerHTML=''}
 }
-function scheduledBlocked(){return document.hidden||!handsFreeDisplay()||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay','choresOverlay'].some(id=>$(id)?.hidden===false)}
+function scheduledBlocked(){return document.hidden||$('dlg')?.open||$('displayProfileDialog')?.open||document.body.classList.contains('remote-night-clock')||['tvPairOverlay','morningOverlay','eventReminderOverlay','choresOverlay'].some(id=>$(id)?.hidden===false)}
 function scheduledMessageTick(){
  resetHouseholdScope();if(isProfilePreview||!syncIdentityKnown||syncRole==='none')return;
  const now=dashboardEpoch(),overlay=$('scheduledMessageOverlay');
@@ -3038,6 +3040,9 @@ function scheduledMessageTick(){
 }
 $('scheduledMessageOverlay').addEventListener('click',e=>{if(e.target.id==='scheduledDismiss'){hideScheduledMessage();updateTakeovers()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&scheduledActive){hideScheduledMessage();updateTakeovers();e.preventDefault()}});
+// Poll independently so settings conflicts, slow layout requests and failed feeds cannot stall delivery.
+setInterval(refreshHouseholdFeed,10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHouseholdFeed()});
 setInterval(scheduledMessageTick,1000);
 
 // Failed issuer images never replace the stock symbol.
