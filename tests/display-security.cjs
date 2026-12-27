@@ -6,7 +6,7 @@ const path=require('node:path');
 const base='http://dashboard.test';
 const profileId='a'.repeat(24);
 const release=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../dashboard-version.json'),'utf8')).version;
-const previousRelease='4.10.1';
+const previousRelease='4.10.2';
 const settings={name:'Example household',widgets:['Clock','Weather'],hidden:[]};
 const profile={id:profileId,name:'Shared layout',settings,appearance:{},revision:1};
 const displays=[
@@ -83,9 +83,19 @@ let failNext=false;
   await chip('kitchen').waitFor();
   assert.equal(await chip('kitchen').textContent(),'Reset lock off');
   await page.locator('#dashboardReleaseStatus').getByText('Deployed dashboard: v'+release).waitFor();
-  assert.match(await row('kitchen').locator('[data-dashboard-version]').innerText(),/v4.10.1 · Waiting for sports or movie/);
+  assert.match(await row('kitchen').locator('[data-dashboard-version]').innerText(),/v4.10.2 · Waiting for sports or movie/);
   assert.equal(await row('hall').locator('[data-dashboard-version]').innerText(),'Dashboard v'+release+' · Offline');
   assert.match(await row('tablet').locator('[data-dashboard-version]').innerText(),/Native app/);
+  // A split-screen Admin window has a narrow display list despite a desktop viewport.
+  for(const width of [1280,1050,390]){
+   await page.setViewportSize({width,height:720});
+   const bounds=await row('kitchen').evaluate(el=>({
+    select:el.querySelector('[data-device-profile]').getBoundingClientRect().width,
+    row:el.clientWidth,scroll:el.scrollWidth,document:document.documentElement.scrollWidth,viewport:innerWidth
+   }));
+   assert.ok(bounds.select>=(width===390?90:150)&&bounds.scroll<=bounds.row+1&&bounds.document<=bounds.viewport+1,JSON.stringify(bounds));
+  }
+  await page.setViewportSize({width:1280,height:720});
   await row('kitchen').locator('[data-device="manage"]').click();
   assert.match(page.url(),/#displays\/kitchen\/device$/);
   assert.equal(await page.locator('#displayListView').isVisible(),false);
