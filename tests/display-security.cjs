@@ -19,7 +19,7 @@ const household={occasions:[],messages:[]};
 let users=[{id:'owner',username:'Example owner',role:'system-admin'},{id:'guest',username:'Example guest',role:'user'}];
 let existingCalendar=false,deleteFailure=true;
 const deletionPassword=require('node:crypto').randomBytes(20).toString('hex');
-let failNext=false;
+let failNext=false,liveRequests=0,liveFail=false;
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
@@ -36,6 +36,7 @@ let failNext=false;
     else if(p==='/dashboard-sync/settings')body={initialized:true,revision:1,settings};
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
+    else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
      const kind=p.split('/')[2],data=route.request().postDataJSON();
@@ -60,6 +61,8 @@ let failNext=false;
      if(patch.name!==undefined)d.name=patch.name;
      for(const [key,value] of Object.entries(patch))if(key!=='name')d.controls[key]=value;
      body={device:d};
+    }else if(p==='/display/devices/kitchen/photo-frame'&&method==='PUT'){
+     const payload=route.request().postDataJSON();displays[0].photoFrame={revision:1,config:payload.config,effectiveZone:'UTC'};body={photoFrame:displays[0].photoFrame};
     }else if(p==='/display/devices/kitchen/screen-schedule'&&method==='PUT'){
      const patch=route.request().postDataJSON();writes.push({id:'kitchen',schedule:patch});
      displays[0].screenSchedule={revision:2,schedule:patch.schedule};body={screenSchedule:displays[0].screenSchedule};
@@ -102,6 +105,15 @@ let failNext=false;
   assert.equal(await page.locator('dialog:visible').count(),0);
   if(process.env.DX_ADMIN_SCREENSHOTS)await page.screenshot({path:'/tmp/dx49-desktop.png'});
   assert.equal(await visiblePanel(kitchen).getAttribute('data-device-panel'),'device');
+  await tab(kitchen,'photo-frame').click();
+  await kitchen.locator('[data-frame=enabled]').check();
+  await kitchen.locator('[data-frame=position]').selectOption('top-right');
+  await kitchen.locator('[data-frame=temperature]').check();
+  await kitchen.locator('[data-device=save-photo-frame]').click();
+  await kitchen.locator('[data-frame-feedback]').filter({hasText:'Saved.'}).waitFor();
+  assert.equal(displays[0].photoFrame.config.position,'top-right');
+  assert.equal(displays[0].photoFrame.config.temperature,true);
+  await tab(kitchen,'device').click();
   await kitchen.locator('.device-label').fill('Kitchen renamed');
   await tab(kitchen,'security').click();
   assert.equal(await visiblePanel(kitchen).getAttribute('data-device-panel'),'security');
@@ -286,6 +298,28 @@ let failNext=false;
   await page.goBack();
   await hall.locator('[data-device-panel="security"]').waitFor();
   assert.match(page.url(),/#displays\/hall\/security$/);
+  // Live native telemetry updates without saving or replacing the editor.
+  displays[1].management={supported:true,online:true,lastSeen:Date.now(),telemetry:{alpha:5,version:'2.0.0 Alpha 3 Trial 7',busy:false,trial:false,active:'B',stable:'B',uptime:0,slots:{A:'2.0.0 Alpha 4 Storage Pilot'}},config:{sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceStart:'02:00',maintenanceEnd:'04:00'},command:{action:'restart-os',state:'started'},history:[]};
+  await tab(hall,'management').click();
+  await hall.locator('[data-os-status]').getByText('2.0.0 Alpha 4 Storage Pilot',{exact:true}).waitFor();
+  await hall.locator('[data-mgmt=sleepMode]').selectOption('black');
+  await hall.locator('[data-os-password]').fill('draft password');
+  assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);
+  displays[1].management.command={action:'restart-os',state:'completed',result:'reboot-observed'};
+  displays[1].management.telemetry.uptime=123;
+  await hall.locator('[data-os-command-status]').filter({hasText:'Home OS reboot confirmed'}).waitFor();
+  assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),true);
+  assert.equal(await hall.locator('[data-mgmt=sleepMode]').inputValue(),'black');
+  assert.equal(await hall.locator('[data-os-password]').inputValue(),'draft password');
+  liveFail=true;
+  await hall.locator('[data-os-live]').filter({hasText:'Retrying automatically'}).waitFor();
+  assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);
+  liveFail=false;
+  await hall.locator('[data-os-live]').filter({hasText:'Live status'}).waitFor();
+  await tab(hall,'security').click();
+  const count=liveRequests;
+  await page.waitForTimeout(2300);
+  assert.equal(liveRequests,count);
   assert.deepEqual(errors,[]);
   console.log('Unified Admin: display security, separate saves, draft navigation, routeable workspace tabs, profile directory, mobile layout, confirmed user deletion, deferred integrations and screen schedule passed.');
  }finally{await browser.close()}

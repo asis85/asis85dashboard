@@ -1,3 +1,4 @@
+import {photoFrameDefaults} from '../photo-frame.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -62,6 +63,14 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   assert.equal(chosen.device.profileId,profile.id);assert.equal(chosen.device.profileName,'Guest wall');
   const wall=(await req('/dashboard-sync/settings',{headers:chosen.headers})).data.settings;
   assert.equal(wall.name,'Guest wall');assert.deepEqual(wall.newsRSSFeeds,feeds);assert.deepEqual(wall.newsRSSBranding,branding);assert.equal(wall.newsShowLogo,true);
+  const config={...photoFrameDefaults,enabled:true,weekdays:[1,2,3,4,5],start:'19:00',end:'23:00',temperature:true};
+  const path='/display/devices/'+chosen.device.id+'/photo-frame';
+  await req(path,{method:'PUT',cookie:admin,body:{revision:0,config},status:404});
+  await req(path,{method:'PUT',headers:chosen.headers,body:{revision:0,config},status:401});
+  await req(path,{method:'PUT',cookie:user,body:{revision:0,config:{...config,start:'25:00'}},status:400});
+  assert.equal((await req(path,{method:'PUT',cookie:user,body:{revision:0,config}})).data.photoFrame.revision,1);
+  await req(path,{method:'PUT',cookie:user,body:{revision:0,config},status:409});
+  assert.equal((await req('/display/heartbeat',{method:'POST',headers:legacy.headers,body:{}})).data.photoFrame.config.enabled,false);
   const saved=(await req('/dashboard-profiles',{cookie:user})).data.profiles;
   assert.deepEqual(saved.find(p=>p.id===profile.id).assignedDevices,[{id:chosen.device.id,name:'Guest wall TV'}]);
   assert.deepEqual((await req('/display/devices',{cookie:admin})).data.devices,[]);
@@ -69,6 +78,7 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   assert.equal((await req('/dashboard-sync/settings',{headers:chosen.headers})).data.settings.name,'Guest wall');
   const bootHeartbeat=await req('/display/heartbeat',{method:'POST',headers:chosen.headers,body:{client:'home-os',width:1920,height:1080}});
   assert.equal(bootHeartbeat.data.deviceId,chosen.device.id);
+  assert.deepEqual(bootHeartbeat.data.photoFrame.config,config);
   const devices=(await req('/display/devices',{cookie:user})).data.devices;
   assert.equal(devices.length,3);
   assert.equal(devices.find(d=>d.id===chosen.device.id).profileId,profile.id);

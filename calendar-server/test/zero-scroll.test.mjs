@@ -12,6 +12,7 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
   window.eval(timeScript);
   window.eval(`const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   let s={weatherRotateInterval:'20',unit:'F',place:{name:'Olympia'},voyageName:'Manual',voyageDate:'2027-01-01'},weatherSlide=0;
+  const homeOSPrefs={enabled:false};
   let calendarPage=0,calendarPageSize=3,calendarPages=1,calendarPageLast=0,calendarListSignature='',calendarStale=false,calendarEvents=[],calendarStatus={authenticated:true},syncRole='display',calendarError='';
   let voyageSlide=0,voyageLast=0,remote={voyages:[{name:'Caribbean',ship:'Viva',startDate:'2027-01-01'},{name:'Alaska',ship:'Bliss',startDate:'2027-06-01'}]};
   const displayClock=DashboardTime.create(),dashboardNow=()=>new Date(displayClock.now()),dashboardEpoch=()=>displayClock.now(),displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
@@ -26,13 +27,19 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
   `+compact+`window.todayHTML=()=>compactWeatherHTML("Today's Weather");window.weekHTML=()=>compactWeatherHTML('7-Day Forecast');
   window.advance=()=>{calendarPageLast=0;voyageLast=0;rotateCompactCards()};
   window.voyage=()=>compactVoyageHTML(displayVoyages()[voyageSlide%displayVoyages().length]);
-  window.calendar=()=>pagedCalendarHTML();window.setWeatherSlide=()=>{weatherSlide=1};
+  window.calendar=()=>pagedCalendarHTML();window.homeOS=enabled=>{homeOSPrefs.enabled=enabled};window.setWeatherSlide=()=>{weatherSlide=1};
   window.fit=()=>fitBrowserCards();`);
   const content=doc.querySelector('.widget-content');
   content.innerHTML=window.calendar();
   assert.match(content.textContent,/Event 1.*Event 2.*Event 3/s);
   assert.doesNotMatch(content.textContent,/Event 4/);
   assert.match(content.textContent,/Page 1 of 4/);
+  assert.equal(content.querySelector('.tv-calendar-row span').getAttribute('title'),'Event 1');
+  window.homeOS(true);content.innerHTML=window.calendar();
+  assert.equal(content.querySelectorAll('[title]').length,0);
+  assert.match(content.textContent,/Event 1.*Event 2.*Event 3/s);
+  window.homeOS(false);content.innerHTML=window.calendar();
+  assert.equal(content.querySelector('.tv-calendar-row span').getAttribute('title'),'Event 1');
   window.advance();content.innerHTML=window.calendar();
   assert.match(content.textContent,/Event 4.*Event 6/s);
   assert.match(window.voyage(),/Alaska/);

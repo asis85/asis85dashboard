@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.11.0';
+const DASHBOARD_VERSION='4.12.0';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -18,7 +18,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -72,6 +72,7 @@ let calendarLastSuccessful=0,calendarStale=false;
 
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
+let frameConfig=null,frameZone='local',frameManual=false,framePauseUntil=0,frameLast=0,frameIndex=-1,frameScope='',frameLoading=false,frameGeneration=0,frameCurrent='',frameURL='',frameCacheScope='',frameRetry=0;
 const favoriteFeeds={nfl:[],mlb:[]},favoriteRequests={nfl:0,mlb:0};let sportsPage=0;
 let marketData=null,marketError='',nflData=null,nflError='',nflTeams=[];
 let nflLiveDetail=null,nflLiveBusy=false,nflLiveLastEvent='';
@@ -851,6 +852,7 @@ async function heartbeatDisplay(){
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   deviceName=data.name||deviceName;
   remoteScreenSchedule=data.screenSchedule||null;
+  if(data.photoFrame)setPhotoFrame(data.photoFrame);
   showNativeAlerts(data.nativeAlerts);
   applyRemoteControls(data.controls);
   if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
@@ -875,7 +877,7 @@ async function disconnectDisplay(){
   if(homeOSPrefs.enabled&&window.digitaloxidePairing&&!(await window.digitaloxidePairing.clear(pairedDeviceToken))){
    syncError='Could not clear the device pairing backup. Retry disconnecting.';updateSharedSyncBadge();return;
   }
-  localStorage.removeItem('dx-device-token');pairedDeviceToken='';
+  clearFrameCache();pruneFrameCaches();resetFramePhoto();localStorage.removeItem('dx-device-token');pairedDeviceToken='';
   localStorage.removeItem('dx-display-key');localStorage.removeItem('dxhome');syncKey='';location.reload();
  }finally{disconnectingDisplay=false}
 }
@@ -1144,7 +1146,9 @@ function takeoverCandidates(){
  return {games,plex,resumeGames:live.filter(x=>dismissedGames.has(x.key)).map(x=>x.key),resumePlex:!!activePlex&&playbackKey===plexDismissed};
 }
 function coordinateTakeover(now=Date.now()){
- const candidates=takeoverCandidates(),{games,plex}=candidates,pool=[...(plex?['plex']:[]),...games],priority=s.takeoverPriority||'plex';
+ const candidates=takeoverCandidates();
+ if(frameEligible()&&photoData?.photos?.length){if(!frameConfig.interruptSports)candidates.games=[];if(!frameConfig.interruptPlex)candidates.plex=false}
+ const {games,plex}=candidates,pool=[...(plex?['plex']:[]),...games],priority=s.takeoverPriority||'plex';
  const scope=JSON.stringify([syncConfigTag,priority,s.takeoverPlexSeconds,s.takeoverSportsSeconds]);
  if(scope!==takeoverScope){takeoverScope=scope;takeoverChoice='';takeoverElapsed=0;takeoverFirst='';takeoverManual='';takeoverTick=now}
  updateResumeButtons(candidates);
@@ -1425,9 +1429,9 @@ function pagedCalendarHTML(){
  calendarPages=Math.max(1,Math.ceil(rows.length/calendarPageSize));
  calendarPage=Math.min(calendarPage,calendarPages-1);
  const note=calendarStale&&calendarEvents.length?'Showing saved events · Sync unavailable':!calendarStatus.authenticated&&syncRole!=='display'?'Calendar Connect locked':calendarError&&/sync|unavailable|failed|error/i.test(calendarError)?calendarError:'';
- return '<div class="tv-calendar-page">'+(note?'<div class="tv-calendar-note" title="'+esc(note)+'">'+esc(note)+'</div>':'')+
+ return '<div class="tv-calendar-page">'+(note?'<div class="tv-calendar-note"'+(homeOSPrefs.enabled?'':' title="'+esc(note)+'"')+'>'+esc(note)+'</div>':'')+
   '<div class="tv-calendar-rows">'+rows.slice(calendarPage*calendarPageSize,(calendarPage+1)*calendarPageSize).map(row=>
-  '<div class="tv-calendar-row"><div><strong>'+esc(row.day)+'</strong><small>'+esc(row.time)+'</small></div><span title="'+esc(row.title)+'">'+esc(row.title)+'</span></div>').join('')+'</div>'+
+  '<div class="tv-calendar-row"><div><strong>'+esc(row.day)+'</strong><small>'+esc(row.time)+'</small></div><span'+(homeOSPrefs.enabled?'':' title="'+esc(row.title)+'"')+'>'+esc(row.title)+'</span></div>').join('')+'</div>'+
   '<div class="tv-calendar-footer">'+(calendarPages>1?'Page '+(calendarPage+1)+' of '+calendarPages+' · '+events.length+' events':'')+'</div></div>';
 }
 function displayVoyages(){
@@ -1630,7 +1634,7 @@ function clockInfoHTML(){
    label='NEXT BIRTHDAY / HOLIDAY';const occasion=upcomingOccasions()[0];
    title=occasion?.title||'No upcoming occasions';if(occasion)detail=dayLabel(occasion.date);
   }
-  return '<div class="clock-info-box"><small>'+label+'</small><strong title="'+esc(title)+'">'+esc(title)+'</strong><span title="'+esc(detail)+'">'+esc(detail)+'</span></div>';
+  return '<div class="clock-info-box"><small>'+label+'</small><strong'+(homeOSPrefs.enabled?'':' title="'+esc(title)+'"')+'>'+esc(title)+'</strong><span'+(homeOSPrefs.enabled?'':' title="'+esc(detail)+'"')+'>'+esc(detail)+'</span></div>';
  }).join('');
 }
 function clockCardHTML(){const info=clockInfoHTML();return '<div class="clock-card-face'+(info?' has-info':'')+'"><div class="clock-main"><div class="big" id="time"></div><p id="date" class="muted"></p></div><div id="clockInfo" class="clock-info-grid"'+(info?'':' hidden')+'>'+info+'</div>'+(!handsFreeDisplay()?'<p class="optional-nav clock-mode-link"><a href="clock.html">Clock mode</a></p>':'')+'</div>'}
@@ -2474,14 +2478,16 @@ async function refreshPhotos(){
   const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||('Album service returned HTTP '+response.status));
+  if(token!==parsePhotoAlbum(s.photoAlbum))return;
   if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
   const previous=photoData?.photos?.[photoIndex]?.url;
   photoData=data;
   photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';
   photoIndex=previous?Math.max(0,data.photos.findIndex(p=>p.url===previous)):0;
- }catch(e){photoData=null;photoError=e.message}
+ }catch(e){if(token===parsePhotoAlbum(s.photoAlbum))photoError=e.message}
  finally{
   photoBusy=false;
+  if(token!==parsePhotoAlbum(s.photoAlbum)){refreshPhotos();return}
   const photoCard=$('grid')?.querySelector('.card[data-widget="Photos"]');
   const ready=Boolean(photoData?.photos?.length);
   const nextState=ready?'ready':s.photoAlbum?'empty':'unset';
@@ -3158,3 +3164,123 @@ setInterval(()=>{
  if(Date.now()-dashboardUpdateLast>=interval)checkDashboardRelease();
 },15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-dashboardAutoRefreshStarted>=60000&&Date.now()-dashboardUpdateLast>=15000)checkDashboardRelease()});
+
+// Photo-frame mode is a presentation layer: the normal dashboard, health checks,
+// pairing and background updates keep running. The server config is per device.
+function frameScheduleActive(config,epoch,zone){
+ if(!config?.enabled)return false;
+ const part=new Intl.DateTimeFormat('en-US',{...(zone&&zone!=='local'?{timeZone:zone}:{}),weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(epoch);
+ const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(part.find(x=>x.type==='weekday').value);
+ const time=part.find(x=>x.type==='hour').value+':'+part.find(x=>x.type==='minute').value;
+ const hours=d=>d===0||d===6?[config.weekendStart,config.weekendEnd]:[config.start,config.end];
+ const [start,end]=hours(day),previous=(day+6)%7,[ps,pe]=hours(previous);
+ return (config.weekdays.includes(day)&&(start<end?time>=start&&time<end:time>=start))||(config.weekdays.includes(previous)&&ps>pe&&time<pe);
+}
+function setPhotoFrame(value){
+ if(!value?.config)return;
+ const next=JSON.stringify(value);
+ if(frameConfig&&next===frameConfig.serial)return;
+ frameConfig={...value.config,serial:next};
+ frameZone=frameConfig.zone==='inherit'?(homeOSPrefs.zone||value.effectiveZone||displayClock.getZone()):frameConfig.zone;
+ framePauseUntil=0;frameManual=false;frameLast=0;
+ if(!frameConfig.offlineCache){clearFrameCache();pruneFrameCaches()}
+}
+function frameEligible(){
+ if(!frameConfig||!pairedDeviceToken||syncRole!=='display'||!syncIdentityKnown||isProfilePreview||disconnectingDisplay)return false;
+ if(!parsePhotoAlbum(s.photoAlbum))return false;
+ if(Date.now()<framePauseUntil||document.hidden||dashboardScreenSleeping()||document.body.classList.contains('remote-night-clock')||Date.now()<nativeSettingsHoldUntil||$('dlg')?.open||$('displayProfileDialog')?.open)return false;
+ if(['tvPairOverlay','pairingRestoreNotice','pairingBackupNotice','dashboardStartupNotice','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay'].some(id=>$(id)?.hidden===false))return false;
+ try{return frameManual||frameScheduleActive(frameConfig,dashboardEpoch(),frameZone)}catch{return false}
+}
+function frameWantsPresentation(){
+ if(!frameEligible()||!photoData?.photos?.length)return false;
+ const live=takeoverCandidates();
+ return (!frameConfig.interruptSports||!live.games.length)&&(!frameConfig.interruptPlex||!live.plex);
+}
+function clearFrameCache(){
+ const old=frameCacheScope;frameCacheScope='';
+ if(old&&window.caches)caches.delete(old).catch(()=>{});
+}
+function pruneFrameCaches(keep=''){
+ if(window.caches)caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('dx-photo-frame-')&&k!==keep).map(k=>caches.delete(k)))).catch(()=>{});
+}
+function resetFramePhoto(){
+ frameGeneration++;frameLoading=false;frameIndex=-1;frameLast=0;frameCurrent='';frameRetry=0;
+ const img=$('photoFrameImage');if(img)img.removeAttribute('src');
+ if(frameURL){URL.revokeObjectURL(frameURL);frameURL=''}
+}
+async function framePhotoURL(url,scope){
+ // A small opt-in, per-paired-display cache of readable image responses.
+ // CORS-restricted images fall back to their normal URL; no API data is cached.
+ if(!frameConfig.offlineCache||!window.caches||!window.crypto?.subtle||!window.TextEncoder)return {url,object:false};
+ try{
+  const paired=pairedDeviceToken;
+  const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(paired+'|'+scope));
+  if(paired!==pairedDeviceToken||scope!==frameScope||!frameConfig?.offlineCache)return {url,object:false};
+  const name='dx-photo-frame-'+Array.from(new Uint8Array(key),x=>x.toString(16).padStart(2,'0')).join('');
+  if(frameCacheScope&&frameCacheScope!==name)clearFrameCache();
+  if(frameCacheScope!==name){frameCacheScope=name;pruneFrameCaches(name)}
+  const cache=await caches.open(name),existing=await cache.match(url);
+  if(existing)return {url:URL.createObjectURL(await existing.blob()),object:true};
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
+  try{
+   const response=await fetch(url,{mode:'cors',credentials:'omit',signal:controller.signal});
+   if(!response.ok||!/^image\/(jpeg|png|webp|gif|avif)/i.test(response.headers.get('content-type')||''))return {url,object:false};
+   const blob=await response.blob();
+   if(blob.size>5*1024*1024||!blob.size)return {url,object:false};
+   if(frameCacheScope===name&&frameConfig.offlineCache){
+    const keys=await cache.keys();while(keys.length>=12)await cache.delete(keys.shift());
+    await cache.put(url,new Response(blob,{headers:{'Content-Type':blob.type}}));
+   }
+   return {url:URL.createObjectURL(blob),object:true};
+  }finally{clearTimeout(timeout)}
+ }catch{return {url,object:false}}
+}
+async function loadFramePhoto(scope){
+ const images=photoData?.photos||[];if(!images.length||frameLoading)return;
+ const next=frameConfig.order==='random'&&images.length>1?(frameIndex+1+Math.floor(Math.random()*(images.length-1)))%images.length:(frameIndex+1)%images.length;
+ frameIndex=next;const src=images[next]?.url;if(!src)return;
+ frameLoading=true;const generation=++frameGeneration;
+ const resource=await framePhotoURL(src,scope);
+ if(generation!==frameGeneration){if(resource.object)URL.revokeObjectURL(resource.url);return}
+ const preload=new Image();let timeout;
+ const finish=ok=>{
+  clearTimeout(timeout);
+  if(generation!==frameGeneration){if(resource.object)URL.revokeObjectURL(resource.url);return}
+  frameLoading=false;
+  if(!ok){if(resource.object)URL.revokeObjectURL(resource.url);frameRetry=Date.now()+5000;return}
+  const img=$('photoFrameImage');img.src=resource.url;img.classList.remove('frame-fade');void img.offsetWidth;img.classList.add('frame-fade');
+  if(frameURL)URL.revokeObjectURL(frameURL);frameURL=resource.object?resource.url:'';
+  frameCurrent=src;frameLast=Date.now();frameRetry=0;
+ };
+ preload.onload=()=>finish(true);preload.onerror=()=>finish(false);
+ timeout=setTimeout(()=>{preload.onload=preload.onerror=null;finish(false)},10000);preload.src=resource.url;
+}
+function photoFrameTick(){
+ const overlay=$('photoFrame'),button=$('photoFrameButton');if(!overlay||!button)return;
+ const scope=parsePhotoAlbum(s.photoAlbum);
+ if(frameScope!==scope){frameScope=scope;resetFramePhoto();clearFrameCache()}
+ button.hidden=!frameConfig||!pairedDeviceToken||syncRole!=='display'||!scope;
+ const wanted=frameWantsPresentation();
+ if(!wanted){overlay.hidden=true;if(!photoData?.photos?.length&&frameCurrent)resetFramePhoto();return}
+ const config=frameConfig,now=dashboardNow();
+ overlay.dataset.position=config.position;overlay.classList.toggle('frame-shade',config.shade);
+ overlay.style.setProperty('--frame-scale',String(config.size/100));
+ $('photoFrameImage').style.objectFit=config.fit;
+ $('photoFrameClock').hidden=!config.clock;
+ $('photoFrameDate').hidden=!config.date;
+ $('photoFrameWeather').hidden=!config.temperature||!Number.isFinite(weather?.current?.temperature_2m);
+ $('photoFrameClock').textContent=displayClock.format(now,{hour:'numeric',minute:'2-digit',hour12:(config.format==='inherit'?(homeOSPrefs.clockFormat||s.format):config.format)==='12'},'en-US',frameZone);
+ $('photoFrameDate').textContent=displayClock.format(now,{weekday:'long',month:'long',day:'numeric'},'en-US',frameZone);
+ $('photoFrameWeather').textContent=config.temperature&&weather?.current?Math.round(weather.current.temperature_2m)+'°'+s.unit:'';
+ // Do not replace a usable photo with a blank screen while loading.
+ overlay.hidden=!frameCurrent;
+ if(!frameLoading&&Date.now()>=frameRetry&&(!frameCurrent||Date.now()-frameLast>=config.interval*1000))loadFramePhoto(scope);
+}
+function leavePhotoFrame(){
+ frameManual=false;framePauseUntil=Date.now()+120000;$('photoFrame').hidden=true;
+}
+$('photoFrameButton').onclick=()=>{frameManual=true;framePauseUntil=0;photoFrameTick()};
+$('photoFrame').addEventListener('click',leavePhotoFrame);
+document.addEventListener('keydown',e=>{if(!$('photoFrame').hidden&&(e.key==='Escape'||e.key==='Enter'||e.key===' ')){leavePhotoFrame();e.preventDefault()}});
+setInterval(photoFrameTick,1000);
