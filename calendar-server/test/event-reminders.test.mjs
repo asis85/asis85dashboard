@@ -20,7 +20,7 @@ test('clock options and timed reminders: data, deduplication, repeats, opt-in an
   let isProfilePreview=false,syncIdentityKnown=true,layoutEditing=false,syncRole='display',dedicatedDisplay=true,pairedDeviceToken='test-device',syncKey='',syncAccountId='account';
   let reminderMemory=new Map(),reminderTimer=0,reminderEndsAt=0,reminderDuration=0,morningTimer=0,morningEndsAt=0,morningDuration=0;
   let remote={},weather=null,nflData=null,mlbData=null,experienceStartedAt=0;
-  const browserFourCardActive=()=>true;
+  const browserFourCardActive=()=>true,homeOSPrefs={enabled:false};
   const event={title:'Team <meeting>',date:new Date(now+30*60000).toISOString()};
   const upcomingCalendarEvents=()=>[event];
   const displayVoyages=()=>[{name:'Future cruise',startDate:'2027-01-20'},{name:'Earlier cruise',startDate:'2027-01-15'}];
@@ -29,11 +29,12 @@ test('clock options and timed reminders: data, deduplication, repeats, opt-in an
   window.due=(events=[event])=>dueEventReminder(events,now,reminderHistory(now));
   window.show=()=>maybeShowEventReminder();window.hide=()=>hideEventReminder();
   window.advance=ms=>now+=ms;window.enableRepeat=()=>s.eventReminderRepeat=true;
-  window.preview=v=>isProfilePreview=v;window.disable=()=>s.eventReminderEnabled=false;
+  window.homeOS=v=>homeOSPrefs.enabled=v;window.preview=v=>isProfilePreview=v;window.disable=()=>s.eventReminderEnabled=false;
   window.allDay=v=>s.eventReminderAllDay=v;window.clock=(a,b)=>{s.clockInfoLeft=a;s.clockInfoRight=b;return clockCardHTML()};
   window.briefing=()=>morningBriefingHTML();window.testEvent=event;window.scope=()=>reminderScope();
   `);
   assert.match(window.clock('event','voyage'),/Team &lt;meeting>.*Earlier cruise/s);
+  assert.match(window.clock('event','voyage'),/ title=/);window.homeOS(true);assert.doesNotMatch(window.clock('event','voyage'),/ title=/);window.homeOS(false);
   assert.match(window.clock('occasion','none'),/Christmas Day/);
   assert.doesNotMatch(window.clock('none','none'),/clock-info-box/);
   assert.doesNotMatch(window.briefing(),/Continue to dashboard/);
