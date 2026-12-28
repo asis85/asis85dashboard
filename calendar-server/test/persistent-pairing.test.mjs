@@ -81,7 +81,7 @@ test('Home OS heartbeat keeps token on generic 401, 503 or network errors; confi
    DASHBOARD_VERSION:"4.10.2",dashboardUpdate:{target:"",state:"current"},remoteScreenSchedule:null,
    fetch:async()=>{if(throws)throw Error('offline');return {status,ok:status===200,json:async()=>body}},
    disconnectDisplay:async()=>{disconnected++},window:{digitaloxidePairing:{save:async key=>{assert.equal(key,A);saved++}}},
-   deviceName:'Wall',applyRemoteControls(){},syncScreenSchedule:async()=>{}};
+   deviceName:'Wall',dashboardMaintenanceSafe:()=>false,showNativeAlerts(){},applyRemoteControls(){},syncScreenSchedule:async()=>{}};
   vm.createContext(context);vm.runInContext(code,context);
   await vm.runInContext('heartbeatDisplay()',context);
   assert.equal(disconnected,expected);assert.equal(saved,status===200?1:0);

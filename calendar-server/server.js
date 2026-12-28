@@ -1,4 +1,5 @@
 import express from 'express';
+import {installHomeOSManagement} from './home-os-management.mjs';
 import {createTrackingService,configureTracking,settingsView} from './package-tracking.mjs';
 import {installHouseholdDates,readability,migrateReadability,readabilityDefaults} from './household-dates.mjs';
 import {installChores} from './chores.mjs';
@@ -121,7 +122,7 @@ app.use((req,res,next)=>{
  const user=sessionUser(req);
  // Explicit device credentials take precedence on display-only endpoints,
  // even if a browser also happens to have a different user's session cookie.
- const displayRoute=req.path==='/dashboard-sync/chores/complete'||req.path==='/display/heartbeat'||req.path==='/display/screen-schedule'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
+ const displayRoute=req.path==='/dashboard-sync/chores/complete'||req.path==='/display/heartbeat'||req.path==='/display/os-agent/poll'||req.path==='/display/screen-schedule'||req.path==='/public/sports/relay'||req.path==='/dashboard-sync/profile-selection'||
   (req.method==='GET'&&req.path.startsWith('/dashboard-sync/'));
  const hasDisplayCredentials=!!(req.get('X-Digitaloxide-Device-Token')||req.get('X-Digitaloxide-Display-Key'));
  const display=displayRoute&&hasDisplayCredentials;
@@ -155,7 +156,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.10.3';
+const DASHBOARD_VERSION='4.11.0';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1819,9 +1820,10 @@ app.put('/display/screen-schedule',(req,res)=>{
  if(!device)return res.status(401).json({error:'Paired display required'});
  return saveScreenSchedule(device,req,res);
 });
+const management=installHomeOSManagement(app,{state,guard,persist,deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
 function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
- return {id:device.id,name:device.name,createdAt:device.createdAt,
+ return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
@@ -1962,7 +1964,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
 app.delete('/display/devices/:id',guard,(req,res)=>{
  const id=String(req.params.id||'');
  if(!state.displayDevices[id])return res.status(404).json({error:'Device not found'});
- delete state.displayDevices[id];displayHeartbeats.delete(id);persist();res.json({ok:true});
+ delete state.displayDevices[id];displayHeartbeats.delete(id);management.remove(id);persist();res.json({ok:true});
 });
 app.post('/display/heartbeat',(req,res)=>{
  if(!ready())return res.status(503).json({error:'Display service not configured'});
@@ -1983,12 +1985,12 @@ app.post('/display/heartbeat',(req,res)=>{
    dashboardUpdate={target:update.target,state:update.state,reportedAt:Date.now()};
   }else dashboardUpdate=null;
  }
- displayHeartbeats.set(device.id,{lastSeen:Date.now(),dashboardUpdate,
+ displayHeartbeats.set(device.id,{lastSeen:Date.now(),dashboardUpdate,maintenanceSafe:client==='home-os'&&b.maintenanceSafe===true,
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,
   dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
- res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id,...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
+ res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id,nativeAlerts:management.displayAlerts(device),...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
 });
 
 // A paired display may optionally have a dedicated configuration. By default

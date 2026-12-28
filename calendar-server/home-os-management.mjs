@@ -1,0 +1,110 @@
+// Account-scoped native Home OS protocol. No arbitrary command, URL, shell, or
+// executable arguments are accepted. Device tokens never authorize enrollment
+// of commands; the browser and native agent have independent heartbeats.
+import crypto from 'node:crypto';
+export const actions=Object.freeze(['restart-chromium','restart-os','shutdown','factory-reset','check-updates','install-update']);
+export const defaults=Object.freeze({sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceEnabled:false,maintenanceStart:'02:00',maintenanceEnd:'04:00',autoInstall:false});
+const hhmm=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const ident=/^[a-f0-9]{32}$/;
+const versions=/^2\.0\.0 Alpha [2356](?: Trial [1-9]\d{0,5})?$/;
+const number=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?v:null;
+const enumValue=(v,allowed)=>allowed.includes(v)?v:null;
+const version=v=>typeof v==='string'&&versions.test(v)?v:null;
+const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=4102444800?v:null;
+const storage=v=>{const total=number(v?.total,1,2**50),free=number(v?.free,0,total??0);return total!==null&&free!==null?{total,free}:null};
+const updateStates=['Installing','Trial queued','Promoted','Rolled back','Health check failed','Update refused','Update failed'];
+const recoveryStates=['Requested dashboard refresh','Restarted Chromium after missing heartbeat','Dashboard heartbeat restored','Remote Chromium restart','Wi-Fi reconnect requested','Network restored'];
+export function validatedConfig(value){
+ if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!==Object.keys(defaults).sort().join(','))throw Error('Invalid management settings');
+ if(!['power-save','black','night-clock'].includes(value.sleepMode)||!['admin','critical','all'].includes(value.alertMode)||
+ !['networkRecovery','maintenanceEnabled','autoInstall'].every(k=>typeof value[k]==='boolean')||
+ !hhmm.test(value.maintenanceStart)||!hhmm.test(value.maintenanceEnd)||value.maintenanceStart===value.maintenanceEnd)throw Error('Invalid management settings');
+ return Object.fromEntries(Object.keys(defaults).map(k=>[k,value[k]]));
+}
+export function sanitizeTelemetry(b){
+ const history=(rows,allowed,key)=>Array.isArray(rows)?rows.slice(-12).filter(x=>x&&allowed.includes(x[key])&&time(x.time)!==null).map(x=>({time:x.time,[key]:x[key],...(version(x.version)?{version:x.version}:{})})):[];
+ if(!b||![5,6].includes(b.alpha)||b.protocol!==1)throw Error('Unsupported native agent protocol');
+ return {protocol:1,alpha:b.alpha,version:version(b.version),active:enumValue(b.active,['A','B']),stable:enumValue(b.stable,['A','B']),trial:b.trial===true,
+  uptime:number(b.uptime,0,2**31),cpuTemp:number(b.cpuTemp,-20,150),memoryPercent:number(b.memoryPercent,0,100),wifiSignal:number(b.wifiSignal,0,100),
+  root:storage(b.root),shared:storage(b.shared),undervoltage:b.undervoltage===true,network:enumValue(b.network,['connected','disconnected','unknown']),
+  dashboard:enumValue(b.dashboard,['healthy','unresponsive','starting','unknown']),busy:b.busy!==false,
+  available:version(b.available),slots:{A:version(b.slots?.A),B:version(b.slots?.B)},
+  recovery:history(b.recovery,recoveryStates,'action'),updates:history(b.updates,updateStates,'status')};
+}
+export function healthAlerts(t){
+ if(!t)return [];
+ const a=[];
+ if(t.cpuTemp!==null&&t.cpuTemp>=80)a.push({code:'temperature',severity:t.cpuTemp>=85?'critical':'warning'});
+ if(t.root&&t.root.free<1024**3)a.push({code:'root-storage',severity:t.root.free<512*1024**2?'critical':'warning'});
+ if(t.shared&&t.shared.free<1024**3)a.push({code:'shared-storage',severity:t.shared.free<512*1024**2?'critical':'warning'});
+ if(t.wifiSignal!==null&&t.wifiSignal<35)a.push({code:'wifi',severity:'warning'});
+ if(t.undervoltage)a.push({code:'undervoltage',severity:'critical'});
+ if(t.network==='disconnected')a.push({code:'network',severity:'critical'});
+ if(t.dashboard==='unresponsive')a.push({code:'dashboard',severity:'warning'});
+ return a;
+}
+// Only keep recent telemetry in memory, rather than rewriting the encrypted
+// store every polling interval. Settings and bounded action audit are durable.
+export function installHomeOSManagement(app,{state,guard,persist,deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats}){
+ const agents=new Map();
+ const current=d=>agents.get(d.id);
+ const config=d=>{try{return validatedConfig(d.managementConfig)}catch{return {...defaults}}};
+ function expire(d,now){
+  const c=d.managementCommand;
+  if(c&&c.expires<=now&&['queued','dispatched','accepted'].includes(c.state)){c.state=c.state==='queued'?'expired':'outcome-unknown';c.updated=now;audit(d,c)}
+ }
+ function view(d){
+  const now=Date.now(),r=current(d),online=!!r&&now-r.at<75000;
+  return {supported:!!r||!!d.managementConfig,online,lastSeen:r?.at||null,telemetry:r?.data||null,alerts:online?healthAlerts(r.data):[],config:config(d),
+   command:d.managementCommand?publicCommand(d.managementCommand,now):null,history:(d.managementAudit||[]).slice(-12)};
+ }
+ function publicCommand(c,now){return {id:c.id,action:c.action,created:c.created,expires:c.expires,state:c.expires<=now&&['queued','dispatched','accepted'].includes(c.state)?(c.state==='queued'?'expired':'outcome-unknown'):c.state,updated:c.updated}}
+ function audit(d,c){d.managementAudit=[...(d.managementAudit||[]).filter(x=>x.id!==c.id),publicCommand(c,Date.now())].slice(-24);persist()}
+ app.post('/display/os-agent/poll',(req,res)=>{
+  const d=deviceFromRequest(req);if(!d)return res.status(401).json({error:'Paired device required'});
+  let data;try{data=sanitizeTelemetry(req.body?.telemetry)}catch(e){return res.status(400).json({error:e.message})}
+  const now=Date.now();agents.set(d.id,{at:now,data});
+  if(!d.managementConfig){d.managementConfig={...defaults};persist()}
+  expire(d,now);const c=d.managementCommand;
+  const ack=req.body?.ack;let acknowledged=null;
+  if(c&&ack&&ack.id===c.id&&ident.test(ack.id)&&c.expires>now&&((c.state==='dispatched'&&['accepted','refused'].includes(ack.state))||(c.state==='accepted'&&['started','refused','failed'].includes(ack.state))||(c.state==='started'&&ack.state==='failed'))){
+   c.state=ack.state;c.updated=now;audit(d,c);acknowledged=c.id;
+  }
+  let command=null;
+  if(c?.state==='queued'&&c.expires>now){
+   // One dispatch only, persisted before responding. If transport is lost the
+   // operator sees outcome unknown; the device never repeats the action.
+   if(c.action==='factory-reset'&&d.controls?.factoryResetLocked===true){c.state='refused';c.updated=now;audit(d,c)}
+   else {c.state='dispatched';c.updated=now;audit(d,c);command={id:c.id,action:c.action,expires:c.expires};}
+  }
+  const hb=displayHeartbeats.get(d.id);
+  res.json({deviceId:d.id,serverTime:now,command,acknowledged,config:config(d),screenSchedule:screenScheduleFor(d),
+   maintenanceSafe:!!hb&&now-hb.lastSeen<45000&&hb.maintenanceSafe===true});
+ });
+ app.put('/display/devices/:id/management',guard,(req,res)=>{
+  const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
+  if(!current(d)&&!d.managementConfig)return res.status(409).json({error:'Home OS agent has not connected'});
+  try{d.managementConfig=validatedConfig(req.body);persist();res.json({management:view(d)})}catch(e){res.status(400).json({error:e.message})}
+ });
+ app.post('/display/devices/:id/os-command',guard,(req,res)=>{
+  const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
+  const action=req.body?.action,now=Date.now(),agent=current(d);
+  if(!actions.includes(action)||req.body?.confirm!==true)return res.status(400).json({error:'Confirm a supported device command'});
+  if(!agent||now-agent.at>=45000)return res.status(409).json({error:'Native Home OS agent is not connected'});
+  if(agent.data.busy||agent.data.trial)return res.status(409).json({error:'Device maintenance or trial is active'});
+  if(action==='install-update'&&(!displayHeartbeats.get(d.id)?.maintenanceSafe||now-displayHeartbeats.get(d.id).lastSeen>=45000))return res.status(409).json({error:'Wait until the dashboard is idle'});
+  if(action==='factory-reset'&&d.controls?.factoryResetLocked===true)return res.status(409).json({error:'Factory Reset is locked'});
+  if(action!=='check-updates'){
+   const a=rate(req);if(a.blocked)return res.status(429).json({error:'Too many confirmation attempts; try later'});
+   if(!checkPassword(req.account,req.body?.password)){bad(a);return res.status(401).json({error:'Incorrect current account password'})}
+  }
+  expire(d,now);
+  if(d.managementCommand&&d.managementCommand.expires>now&&!['refused','failed','expired','outcome-unknown'].includes(d.managementCommand.state))return res.status(409).json({error:'Wait for the previous command to expire'});
+  d.managementCommand={id:crypto.randomBytes(16).toString('hex'),action,created:now,expires:now+90000,state:'queued',updated:now};
+  audit(d,d.managementCommand);res.status(202).json({command:publicCommand(d.managementCommand,now)});
+ });
+ return {view,remove:id=>agents.delete(id),displayAlerts:d=>{
+  const r=current(d),mode=config(d).alertMode;
+  return !r||Date.now()-r.at>=75000||mode==='admin'?[]:healthAlerts(r.data).filter(a=>mode==='all'||a.severity==='critical');
+ }};
+}

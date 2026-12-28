@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.10.3';
+const DASHBOARD_VERSION='4.11.0';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -836,7 +836,7 @@ async function heartbeatDisplay(){
   const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule}:{})})});
+   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe()}:{})})});
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   if(response.status===401){
    // A proxy/auth outage can also return 401. Home OS discards credentials
@@ -851,6 +851,7 @@ async function heartbeatDisplay(){
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   deviceName=data.name||deviceName;
   remoteScreenSchedule=data.screenSchedule||null;
+  showNativeAlerts(data.nativeAlerts);
   applyRemoteControls(data.controls);
   if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
  }catch{}finally{scheduleHeartbeatBusy=false}
@@ -3068,6 +3069,21 @@ function dashboardScreenSleeping(){
   const time=parts.find(p=>p.type==='hour').value+':'+parts.find(p=>p.type==='minute').value;
   return schedule.wake<schedule.sleep?time<schedule.wake||time>=schedule.sleep:time>=schedule.sleep&&time<schedule.wake;
  }catch{return true}
+}
+function dashboardMaintenanceSafe(){
+ try{
+  if(Date.now()<nativeSettingsHoldUntil||homeOSSettingsButton?.disabled||$('dlg')?.open||$('displayProfileDialog')?.open||syncDirty||syncConflict||disconnectingDisplay)return false;
+  if(['tvPairOverlay','pairingRestoreNotice','pairingBackupNotice','dashboardStartupNotice','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay','sportsNotice','plexOverlay','gameTakeover'].some(id=>$(id)?.hidden===false))return false;
+  const live=takeoverCandidates();return !live.plex&&!live.games.length&&(document.hasFocus()||dashboardScreenSleeping());
+ }catch{return false}
+}
+function showNativeAlerts(alerts){
+ let banner=$('nativeHealthAlert');
+ const labels={temperature:'Device temperature high','root-storage':'OS storage low','shared-storage':'Shared storage low',wifi:'Weak Wi-Fi',undervoltage:'Device power issue',network:'Network disconnected',dashboard:'Dashboard health issue'};
+ const messages=Array.isArray(alerts)?alerts.filter(a=>a&&Object.hasOwn(labels,a.code)).map(a=>labels[a.code]):[];
+ if(!banner&&!messages.length)return;
+ if(!banner){banner=document.createElement('div');banner.id='nativeHealthAlert';banner.setAttribute('role','status');banner.style.cssText='position:fixed;bottom:8px;right:8px;z-index:20;background:#392b15;color:#fff1c7;border:1px solid #bc8c42;border-radius:6px;padding:6px 12px;font-size:14px;pointer-events:none';document.body.append(banner)}
+ banner.textContent=messages.join(' · ');banner.hidden=!messages.length||!dashboardMaintenanceSafe()||dashboardScreenSleeping();
 }
 function dashboardUpdateBlock(){
  if(document.hidden||document.body.classList.contains('remote-night-clock')||dashboardScreenSleeping())return 'sleeping';
