@@ -59,7 +59,7 @@ test('factory reset is device-scoped, account-owned, persisted and independent o
   await locked(first,true);
   const devices=(await req('/display/devices',{cookie:owner})).data.devices;
   assert.equal(devices.find(d=>d.id===first.id).controls.factoryResetLocked,true);
-  const poll='/display/os-agent/poll',command=route+'/os-command',telemetry={alpha:5,protocol:1,busy:false,trial:false,version:'2.0.0 Alpha 3 Trial 5',dashboard:'unresponsive'};
+  const poll='/display/os-agent/poll',command=route+'/os-command',telemetry={alpha:5,protocol:1,busy:false,trial:false,version:'2.0.0 Alpha 3 Trial 5',dashboard:'unresponsive',live:{boot:'01234567-89ab-cdef-0123-456789abcdef'}};
   await req(poll,{method:'POST',body:{telemetry},status:401});
   await req(poll,{method:'POST',headers:first.headers,body:{telemetry}});
   await req(command,{method:'POST',cookie:other,body:{action:'restart-chromium',confirm:true,password},status:404});
@@ -80,6 +80,14 @@ test('factory reset is device-scoped, account-owned, persisted and independent o
   await req(command,{method:'POST',cookie:owner,body:{action:'shutdown',confirm:true,password},status:409});
   const agent=(await req('/display/devices',{cookie:owner})).data.devices.find(d=>d.id===first.id);
   assert.equal(agent.management.online,true);assert.equal(agent.online,false);assert.equal(agent.management.command.state,'started');
+  const liveRoute=route+'/management-status';
+  await req(liveRoute,{cookie:other,status:404});
+  await req(liveRoute,{headers:first.headers,status:401});
+  assert.equal((await req(liveRoute,{cookie:owner})).data.device.management.command.state,'started');
+  await req(poll,{method:'POST',headers:first.headers,body:{telemetry:{...telemetry,dashboard:'healthy',live:{...telemetry.live,restart:queued.id}}}});
+  const confirmed=(await req(liveRoute,{cookie:owner})).data.device.management;
+  assert.equal(confirmed.command.state,'completed');assert.equal(confirmed.command.result,'chromium-healthy');
+  assert.equal(confirmed.history.at(-1).state,'completed');
   await server.close();({req}=await launch());
   await locked(first,true);
   // Log in again after restart if sessions are stored in memory.

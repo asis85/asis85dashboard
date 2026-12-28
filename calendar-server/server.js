@@ -1,3 +1,4 @@
+import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
 import {installHomeOSManagement} from './home-os-management.mjs';
 import {createTrackingService,configureTracking,settingsView} from './package-tracking.mjs';
@@ -156,7 +157,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.11.0';
+const DASHBOARD_VERSION='4.12.0';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1820,10 +1821,26 @@ app.put('/display/screen-schedule',(req,res)=>{
  if(!device)return res.status(401).json({error:'Paired display required'});
  return saveScreenSchedule(device,req,res);
 });
+function photoFrameFor(device){
+ const stored=device.photoFrame;
+ let config=photoFrameDefaults;
+ try{if(stored?.config)config=validatePhotoFrame(stored.config,validTimeZone)}catch{}
+ const settings=device.dashboardSettings?.config||profileForDevice(device)?.settings||dashboardDocument().settings;
+ return {revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,config,effectiveZone:effectiveTimeZone(settings)};
+}
+app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
+ const device=state.displayDevices[String(req.params.id||'')];
+ if(!device)return res.status(404).json({error:'Display not found'});
+ const current=photoFrameFor(device);
+ if(req.body?.revision!==current.revision)return res.status(409).json({error:'Photo frame settings changed elsewhere. Reload and try again.'});
+ let config;try{config=validatePhotoFrame(req.body.config,validTimeZone)}catch(error){return res.status(400).json({error:error.message})}
+ device.photoFrame={revision:current.revision+1,config};persist();
+ res.json({photoFrame:photoFrameFor(device)});
+});
 const management=installHomeOSManagement(app,{state,guard,persist,deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
 function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
- return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),
+ return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),photoFrame:photoFrameFor(device),
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
@@ -1921,6 +1938,12 @@ app.post('/display/pair/approve',guard,(req,res)=>{
 app.get('/display/devices',guard,(_req,res)=>{
  res.json({devices:Object.values(state.displayDevices).map(safeDevice).sort((a,b)=>(b.lastSeen||b.createdAt)-(a.lastSeen||a.createdAt))});
 });
+// Lightweight live detail refresh; same account guard as the device list.
+app.get('/display/devices/:id/management-status',guard,(req,res)=>{
+ const d=state.displayDevices[req.params.id];
+ if(!d)return res.status(404).json({error:'Display not found'});
+ res.set('Cache-Control','no-store').json({device:safeDevice(d)});
+});
 app.patch('/display/devices/:id',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Device not found'});
@@ -1990,7 +2013,7 @@ app.post('/display/heartbeat',(req,res)=>{
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,
   dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
- res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id,nativeAlerts:management.displayAlerts(device),...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
+ res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id,nativeAlerts:management.displayAlerts(device),photoFrame:photoFrameFor(device),...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
 });
 
 // A paired display may optionally have a dedicated configuration. By default

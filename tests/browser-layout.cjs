@@ -893,8 +893,7 @@ function landscape(bounds){
    await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'device-busy');
    await updatePage.evaluate(()=>{nativeSettingsHoldUntil=0;document.body.classList.add('remote-night-clock')});
    await updatePage.evaluate(()=>checkDashboardRelease());assert.equal(await updatePage.evaluate(()=>dashboardUpdate.state),'sleeping');
-   await updatePage.evaluate(()=>{document.body.classList.remove('remote-night-clock');const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dashboardNow());const minute=Number(parts.find(x=>x.type==='hour').value)*60+Number(parts.find(x=>x.type==='minute').value);const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');remoteScreenSchedule={schedule:{enabled:true,wake:fmt((minute+1)%1440),sleep:fmt((minute+2)%1440),zone:'UTC'}}});
-   assert.equal(await updatePage.evaluate(()=>dashboardUpdateBlock()),'sleeping');
+   assert.equal(await updatePage.evaluate(()=>{document.body.classList.remove('remote-night-clock');const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dashboardNow());const minute=Number(parts.find(x=>x.type==='hour').value)*60+Number(parts.find(x=>x.type==='minute').value);const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');remoteScreenSchedule={schedule:{enabled:true,wake:fmt((minute+1)%1440),sleep:fmt((minute+2)%1440),zone:'UTC'}};return dashboardUpdateBlock()}),'sleeping');
    // Directly simulate a hidden/awake state-independent live overlay as well.
    await updatePage.evaluate(()=>{remoteScreenSchedule=null;$('gameTakeover').hidden=false});
    assert.equal(await updatePage.evaluate(()=>dashboardUpdateBlock()),'live');
