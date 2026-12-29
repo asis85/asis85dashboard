@@ -157,7 +157,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.12.2';
+const DASHBOARD_VERSION='4.13.0';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1755,8 +1755,6 @@ app.post('/dashboard-profiles/:id/assign',guard,(req,res)=>{
   device.profileId=profile.id;
   // An explicit assignment replaces a previous one-off custom dashboard.
   delete device.dashboardSettings;
-  delete device.controls.backgroundColor;
-  delete device.controls.textColor;
   device.dashboardRevision=(Number(device.dashboardRevision)||0)+1;
   device.controls.revision=(Number(device.controls.revision)||0)+1;
  }
@@ -1768,7 +1766,7 @@ app.post('/display/devices/:id/dashboard-source',guard,(req,res)=>{
  const source=req.body?.source;
  if(source!=='master')return res.status(400).json({error:'Choose the shared master or assign a profile'});
  delete device.profileId;delete device.dashboardSettings;
- delete device.controls.backgroundColor;delete device.controls.textColor;
+
  device.dashboardRevision=(Number(device.dashboardRevision)||0)+1;
  device.controls.revision=(Number(device.controls.revision)||0)+1;
  persist();res.json({device:safeDevice(device)});
@@ -1837,7 +1835,7 @@ app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
  device.photoFrame={revision:current.revision+1,config};persist();
  res.json({photoFrame:photoFrameFor(device)});
 });
-const management=installHomeOSManagement(app,{state,guard,persist,deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
+const management=installHomeOSManagement(app,{state,guard,persist,persistHealth:()=>writeDatabase(),deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
 function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
  return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),photoFrame:photoFrameFor(device),
@@ -1845,6 +1843,8 @@ function safeDevice(device){
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
   dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
+  displayColorOverride:!!(device.controls.backgroundColor||device.controls.textColor),
+  profilePalette:profileForDevice(device)?.appearance||(()=>{const cfg=device.dashboardSettings?.config||dashboardDocument().settings||{};const themes={digitaloxide:'#07111f',midnight:'#000000',ocean:'#031b35',aurora:'#32234e',sunset:'#492635',forest:'#10291e'};return profileAppearance({backgroundColor:cfg.dashboardBackgroundColor||themes[cfg.appearanceTheme]||(cfg.theme==='light'?'#f4f7fb':'#07111f'),textColor:cfg.dashboardTextColor||(cfg.theme==='light'?'#172435':'#edf6ff')})})(),
   profileId:device.profileId||null,profileName:profileForDevice(device)?.name||'',
   customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null,
   supportsScreenSchedule:device.supportsScreenSchedule===true,screenSchedule:device.supportsScreenSchedule===true?screenScheduleFor(device):null};
@@ -1868,7 +1868,7 @@ app.post('/dashboard-sync/profile-selection',(req,res)=>{
  if(!selectableProfiles(device).some(p=>p.id===id))return res.status(403).json({error:'Profile not allowed on this display'});
  if(!device.dashboardSettings&&(device.profileId||'master')===id)return res.json({ok:true,current:id});
  if(id==='master')delete device.profileId;else device.profileId=id;
- delete device.dashboardSettings;delete device.controls.backgroundColor;delete device.controls.textColor;
+ delete device.dashboardSettings;
  device.dashboardRevision=(Number(device.dashboardRevision)||0)+1;
  device.controls.revision=(Number(device.controls.revision)||0)+1;
  persist();res.json({ok:true,current:id});

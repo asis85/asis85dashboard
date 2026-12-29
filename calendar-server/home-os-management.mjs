@@ -2,6 +2,7 @@
 // executable arguments are accepted. Device tokens never authorize enrollment
 // of commands; the browser and native agent have independent heartbeats.
 import crypto from 'node:crypto';
+import {recordHealth,healthHistory,historyRanges} from './health-history.mjs';
 export const actions=Object.freeze(['restart-chromium','restart-os','shutdown','factory-reset','check-updates','install-update']);
 export const defaults=Object.freeze({sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceEnabled:false,maintenanceStart:'02:00',maintenanceEnd:'04:00',autoInstall:false});
 export const dimDefaults=Object.freeze({showDate:true,showTemperature:false,brightness:25});
@@ -50,7 +51,7 @@ function sanitizeLive(value){
  return {boot:typeof value.boot==='string'&&bootId.test(value.boot)?value.boot:null,
   ...(rebootReceipt?{rebootReceipt}:{}),...(value.dimClock===true?{dimClock:true}:{}),
   restart:typeof value.restart==='string'&&ident.test(value.restart)?value.restart:null,check:result,
-  progress:phases.has(progress?.phase)?{phase:progress.phase,percent:total!==null&&done!==null?Math.floor(100*done/total):null}:null};
+  progress:phases.has(progress?.phase)?{phase:progress.phase,percent:total!==null&&done!==null?Math.floor(100*done/total):null,...(total!==null&&done!==null?{done,total}:{})}:null};
 }
 // Dispatch expiry is independent of time allowed to observe the result.
 const observationMs={'restart-chromium':180000,'restart-os':300000,'check-updates':240000,'install-update':130*60000,'shutdown':90000,'factory-reset':90000};
@@ -104,8 +105,9 @@ export function healthAlerts(t){
 }
 // Only keep recent telemetry in memory, rather than rewriting the encrypted
 // store every polling interval. Settings and bounded action audit are durable.
-export function installHomeOSManagement(app,{state,guard,persist,deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats}){
+export function installHomeOSManagement(app,{state,guard,persist,persistHealth=persist,deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats}){
  const agents=new Map();
+ let lastHealthFlush=0;
  const current=d=>agents.get(d.id);
  const onlineWindow=r=>r?.data?.live?20000:75000;
  const config=d=>{try{return validatedConfig(d.managementConfig)}catch{return {...defaults}}};
@@ -125,6 +127,9 @@ export function installHomeOSManagement(app,{state,guard,persist,deviceFromReque
   const d=deviceFromRequest(req);if(!d)return res.status(401).json({error:'Paired device required'});
   let data;try{data=sanitizeTelemetry(req.body?.telemetry)}catch(e){return res.status(400).json({error:e.message})}
   const now=Date.now();agents.set(d.id,{at:now,data});
+  const heartbeat=displayHeartbeats.get(d.id);
+  const sampled=recordHealth(d,data,now,healthAlerts(data),onlineWindow(current(d)),!!heartbeat&&now-heartbeat.lastSeen<75000);
+  if(sampled&&now-lastHealthFlush>=5*60000){persistHealth();lastHealthFlush=now}
   if(!d.managementConfig){d.managementConfig={...defaults};persist()}
   expire(d,now);const c=d.managementCommand;
   const ack=req.body?.ack;let acknowledged=null;
@@ -150,6 +155,11 @@ export function installHomeOSManagement(app,{state,guard,persist,deviceFromReque
   const hb=displayHeartbeats.get(d.id);
   res.json({deviceId:d.id,serverTime:now,command,acknowledged,config:config(d),screenSchedule:screenScheduleFor(d),dimClock:dimClock(d),dimWeather:dimClock(d).showTemperature?freshWeather(hb?.dimWeather,now):null,
    maintenanceSafe:!!hb&&now-hb.lastSeen<45000&&hb.maintenanceSafe===true});
+ });
+ app.get('/display/devices/:id/health-history',guard,(req,res)=>{
+  const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
+  const range=req.query.range||'24h';if(!historyRanges.includes(range))return res.status(400).json({error:'Invalid history range'});
+  res.json(healthHistory(d,range,Date.now()));
  });
  app.put('/display/devices/:id/management',guard,(req,res)=>{
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
