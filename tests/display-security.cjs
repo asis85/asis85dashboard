@@ -37,6 +37,7 @@ let failNext=false,liveRequests=0,liveFail=false;
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
     else if(p==='/display/devices/hall/management'&&method==='PUT'){const {dimClock,...config}=route.request().postDataJSON();displays[1].management.config=config;if(dimClock)displays[1].management.dimClock=dimClock;writes.push({management:config});body={management:displays[1].management};}
+    else if(p.endsWith('/health-history')){const now=Date.now();body={from:now-86400000,to:now,step:60000,samples:[{at:now-60000,values:[78,30,90,45,80],min:[78,30,90,45,80],max:[78,30,90,45,80]}],events:[{at:now-60000,type:'reboot',label:'OS reboot observed'}]}}
     else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
@@ -128,13 +129,14 @@ let failNext=false,liveRequests=0,liveFail=false;
   await tab(kitchen,'device').click();
   assert.equal(await kitchen.locator('.device-label').inputValue(),'Kitchen renamed');
   assert.equal(displays[0].name,'Kitchen');
-  await tab(kitchen,'profiles').click();
+  await tab(kitchen,'device').click();
   assert.equal(await kitchen.locator('[data-local-profile-restrictions]').isVisible(),false);
   await kitchen.locator('[data-tv-option="allowLocalProfileSwitch"]').check();
   await kitchen.locator('[data-profile-restrict]').check();
   assert.equal(await kitchen.locator('.local-profile-list').isVisible(),true);
   await tab(kitchen,'appearance').click();
   assert.equal(await kitchen.locator('[data-tv-color="backgroundColor"]').isVisible(),true);
+  assert.equal(await kitchen.locator('[data-tv-color="backgroundColor"]').isDisabled(),true);
   await kitchen.locator('[data-readability="viewingDistance"]').selectOption('custom');
   await kitchen.locator('[data-readability="viewingDistanceFeet"]').fill('7');
   await kitchen.locator('[data-readability="viewingScreenInches"]').fill('15.6');
@@ -176,7 +178,7 @@ let failNext=false,liveRequests=0,liveFail=false;
   assert.equal(await kitchen.locator('.device-label').inputValue(),'Kitchen renamed');
   // Mobile detail is a page, not a modal; the tabs and content fit the screen.
   await page.setViewportSize({width:390,height:620});
-  for(const section of ['device','security','appearance','profiles','schedule']){
+  for(const section of ['device','security','appearance','schedule','health','updates','management']){
    await tab(kitchen,section).click();
    assert.equal(await visiblePanel(kitchen).getAttribute('data-device-panel'),section);
    const bounds=await kitchen.evaluate(el=>({
@@ -187,6 +189,7 @@ let failNext=false,liveRequests=0,liveFail=false;
    assert.ok(bounds.width<=bounds.viewport+1 && bounds.content<=bounds.client+1,section+': '+JSON.stringify(bounds));
    if(process.env.DX_ADMIN_SCREENSHOTS&&section==='security')await page.screenshot({path:'/tmp/dx49-mobile.png'});
   }
+  await tab(kitchen,'schedule').click();
   await kitchen.locator('[data-screen-schedule-enabled]').check();
   await kitchen.locator('[data-screen-wake]').fill('07:00');
   await kitchen.locator('[data-device="save-screen-schedule"]').click();
@@ -306,14 +309,14 @@ let failNext=false,liveRequests=0,liveFail=false;
   await tab(hall,'schedule').click();
   await hall.locator('[data-hdmi-mode]').selectOption('black');
   await tab(hall,'management').click();
-  await hall.locator('[data-os-password]').fill('draft password');
+  await hall.locator('[data-device-panel=management] [data-os-password]').fill('draft password');
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);
   displays[1].management.command={action:'restart-os',state:'completed',result:'reboot-observed'};
   displays[1].management.telemetry.uptime=123;
-  await hall.locator('[data-os-command-status]').filter({hasText:'Command Center OS reboot confirmed'}).waitFor();
+  await hall.locator('[data-device-panel=management] [data-os-command-status]').filter({hasText:'Command Center OS reboot confirmed'}).waitFor();
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),true);
   assert.equal(await hall.locator('[data-hdmi-mode]').inputValue(),'black');
-  assert.equal(await hall.locator('[data-os-password]').inputValue(),'draft password');
+  assert.equal(await hall.locator('[data-device-panel=management] [data-os-password]').inputValue(),'draft password');
   await tab(hall,'schedule').click();
   await hall.locator('[data-device=save-hdmi-mode]').click();
   await hall.locator('[data-hdmi-feedback]').filter({hasText:'HDMI behavior saved'}).waitFor();
@@ -332,10 +335,16 @@ let failNext=false,liveRequests=0,liveFail=false;
   assert.equal(displays[1].management.config.maintenanceStart,'02:00');
   await tab(hall,'management').click();
   liveFail=true;
-  await hall.locator('[data-os-live]').filter({hasText:'Retrying automatically'}).waitFor();
+  await hall.locator('[data-device-panel=management] [data-os-live]').filter({hasText:'Retrying automatically'}).waitFor();
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);
   liveFail=false;
-  await hall.locator('[data-os-live]').filter({hasText:'Live status'}).waitFor();
+  await hall.locator('[data-device-panel=management] [data-os-live]').filter({hasText:'Live status'}).waitFor();
+  await tab(hall,'health').click();
+  await hall.locator('[data-health-graphs] svg').first().waitFor();
+  assert.equal(await hall.locator('[data-health-graphs] svg').count(),5);
+  await hall.locator('[data-health-range]').selectOption('7d');
+  await tab(hall,'updates').click();
+  await hall.locator('[data-update-status]').getByText('Active slot',{exact:true}).waitFor();
   await tab(hall,'security').click();
   const count=liveRequests;
   await page.waitForTimeout(2300);

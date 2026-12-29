@@ -61,7 +61,14 @@ test('factory reset is device-scoped, account-owned, persisted and independent o
   assert.equal(devices.find(d=>d.id===first.id).controls.factoryResetLocked,true);
   const poll='/display/os-agent/poll',command=route+'/os-command',telemetry={alpha:5,protocol:1,busy:false,trial:false,version:'2.0.0 Alpha 3 Trial 5',dashboard:'unresponsive',live:{boot:'01234567-89ab-cdef-0123-456789abcdef'}};
   await req(poll,{method:'POST',body:{telemetry},status:401});
-  await req(poll,{method:'POST',headers:first.headers,body:{telemetry}});
+  await req(poll,{method:'POST',headers:first.headers,body:{telemetry:{...telemetry,cpuTemp:82.8}}});
+  const historyRoute=route+'/health-history?range=24h';
+  await req(historyRoute,{cookie:other,status:404});
+  await req(historyRoute,{headers:first.headers,status:401});
+  await req(route+'/health-history?range=bad',{cookie:owner,status:400});
+  const hist=(await req(historyRoute,{cookie:owner})).data;
+  assert.equal(hist.samples[0].values[0],82.8);
+  assert.equal(hist.events[0].type,'alert');
   await req(command,{method:'POST',cookie:other,body:{action:'restart-chromium',confirm:true,password},status:404});
   await req(command,{method:'POST',headers:first.headers,body:{action:'restart-chromium',confirm:true,password},status:401});
   await req(command,{method:'POST',cookie:owner,body:{action:'factory-reset',confirm:true,password},status:409});
@@ -92,6 +99,14 @@ test('factory reset is device-scoped, account-owned, persisted and independent o
   await locked(first,true);
   // Log in again after restart if sessions are stored in memory.
   const login=await req('/login',{method:'POST',body:{username:'admin',password}});
+  assert.equal((await req(historyRoute,{cookie:login.cookie})).data.samples[0].values[0],82.8);
+  await req(route,{method:'PATCH',cookie:login.cookie,body:{backgroundColor:'#123456',textColor:'#ABCDEF'}});
+  const profile=(await req('/dashboard-profiles',{method:'POST',cookie:login.cookie,body:{name:'Palette',settings:{name:'Palette'},appearance:{backgroundColor:'#010203',textColor:'#FFFFFF'}},status:201})).data.profile;
+  await req('/dashboard-profiles/'+profile.id+'/assign',{method:'POST',cookie:login.cookie,body:{deviceIds:[first.id]}});
+  const palette=(await req(route+'/management-status',{cookie:login.cookie})).data.device;
+  assert.equal(palette.displayColorOverride,true);assert.equal(palette.controls.backgroundColor,'#123456');
+  const inherited=(await req(route,{method:'PATCH',cookie:login.cookie,body:{backgroundColor:'',textColor:''}})).data.device;
+  assert.equal(inherited.displayColorOverride,false);assert.equal(inherited.controls.backgroundColor,'#010203');
   await req(route,{method:'PATCH',cookie:login.cookie,body:{factoryResetLocked:false}});
   await locked(first,false);
   await req(route,{method:'DELETE',cookie:login.cookie});

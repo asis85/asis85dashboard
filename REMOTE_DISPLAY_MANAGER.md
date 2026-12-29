@@ -156,7 +156,7 @@ To activate, rebuild/redeploy both `dashboard` and `calendar` from the latest `m
 
 ## v4.1 display controls
 
-Connected displays shows total, online and offline counts, search, status/platform filters, sorting, and inline profile assignment. Select multiple displays to assign one profile; a gear opens device-specific controls. Assigning a different profile replaces existing custom dashboard settings and color overrides.
+Connected displays shows total, online and offline counts, search, status/platform filters, sorting, and inline profile assignment. Select multiple displays to assign one profile; a gear opens device-specific controls. Assigning a different profile replaces existing custom dashboard settings but preserves explicitly configured per-display colors.
 
 To enable profile switching on a paired browser, open its gear, enable **Allow this screen to change its own profile**, optionally restrict the available profiles, and save. A Profile button appears when the display next syncs. The device token can only change its own assignment, and only to profiles permitted by its account owner. Switching is saved on the server. Existing native apps continue to use their assigned profile but do not yet have the local switcher.
 
@@ -193,7 +193,7 @@ The full-width Random Facts face now uses centered, substantially larger text wi
 
 - **Dashboard Profiles → Widgets** is the single widget manager for the selected destination. Choose a widget to edit its settings; badges show whether it is in the current layout or enabled for takeover. Weather (city/ZIP, units and native weather rotation), Sports, Photos, Stocks, News, Clock, Calendar, MyVoyageBoard, Birthdays & Holidays, Random facts, Now Playing, Home Energy and Services links are available here. Layout continues to determine which cards are shown, including the full-width fifth card. Smart Experience and Smart Takeover remain separate.
 - **Connected Services** is one account-scoped navigation item with Plex & webhooks, Calendars and MyVoyageBoard management cards. Existing Plex webhook URLs, media-server/TMDB artwork settings, calendar OAuth and account selections are retained. MyVoyageBoard's existing read-only connector is configured under the web dashboard's **Settings → Connections**; the read-only token is memory-only. Its manual countdown is configured per profile. There is no new server-side MyVoyageBoard credential store.
-- Save a new named profile and optionally select displays in the assignment dialog. Use **Assign later** to leave every existing assignment unchanged. Saved profiles show a compact **Manage assigned displays** button; select additional displays, or open an already-assigned display's controls to edit or change its assignment. Assignments replace custom layouts/colors only on explicitly selected, confirmed displays.
+- Save a new named profile and optionally select displays in the assignment dialog. Use **Assign later** to leave every existing assignment unchanged. Saved profiles show a compact **Manage assigned displays** button; select additional displays, or open an already-assigned display's controls to edit or change its assignment. Assignments replace custom layouts only on explicitly selected, confirmed displays; per-display color overrides are retained.
 - Old Admin bookmarks such as `#settings/weather`, `#settings/sports`, `#settings/photos`, `#settings/stocks`, `#settings/calendars` and `#plex` still open their corresponding new panels. OAuth redirects from calendar providers still return to the calendar management panel.
 
 This is an Admin-only reorganization; no new persisted schema, credential migration, data reset, or native Apple TV/iPad rebuild is required. Keep the existing `calendar_data` volume. Redeploy the dashboard service after merging; the current paired displays and native apps continue using their existing API contracts.
@@ -310,3 +310,13 @@ paired display credential immediately before accepting a confirmed local reset.
 An offline paired display, revoked token, or unrecognized response fails closed
 until the display reconnects and Admin authorizes it. Older Home OS releases
 do not enforce this setting. Unpaired displays may reset locally.
+
+## v4.13.0 — Display health and management
+
+Connected displays separates dashboard browser contact from native OS-agent contact. General contains the assigned profile and local profile-switching permissions. Appearance follows the assigned profile palette unless custom display colors are selected; switching back to the profile clears the overrides. Schedule retains the existing HDMI behavior and Dim Clock controls. Security contains the factory-reset policy and unpair action.
+
+Health & Monitoring shows current telemetry and selectable 1-hour, 24-hour (default), 7-day, and 30-day graphs for temperature, memory, Wi-Fi, and free OS/shared storage. Collection starts when the updated calendar server receives its first agent poll. One observed reading per minute is retained for 24 hours; 15-minute and hourly aggregates retain 7 and 30 days respectively, including minima and maxima. Missing contact is not a zero reading. Update and recovery records, observed reboots, connectivity transitions and health alerts appear on the time axis and activity timeline. Contact-loss events indicate lost communication, not proof of shutdown. Events are bounded to 3,000 per device; samples are bounded by retention and saved in the existing encrypted database periodically (up to five minutes between history-only writes). No pre-deployment history is fabricated.
+
+Software Updates shows signed update status, A/B slots, and phase-specific progress (including MiB when reported); the existing command authentication, maintenance restrictions, trial promotion and rollback behavior are unchanged. System Management contains other remote commands and existing reliability settings. OS-only tabs are not presented for unrelated platforms. The portal cannot infer the current visible screen mode from the agent's Dim Clock capability flag.
+
+Deploy **both dashboard and calendar containers** together using the existing data volume. No OS image or OTA is needed for this release. Older compatible native agents continue using the existing protocol; some status fields are unavailable on older releases.
