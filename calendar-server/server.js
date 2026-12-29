@@ -1,6 +1,6 @@
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
-import {installHomeOSManagement} from './home-os-management.mjs';
+import {installHomeOSManagement,weatherSample} from './home-os-management.mjs';
 import {createTrackingService,configureTracking,settingsView} from './package-tracking.mjs';
 import {installHouseholdDates,readability,migrateReadability,readabilityDefaults} from './household-dates.mjs';
 import {installChores} from './chores.mjs';
@@ -157,7 +157,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.12.1';
+const DASHBOARD_VERSION='4.12.2';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -2008,7 +2008,9 @@ app.post('/display/heartbeat',(req,res)=>{
    dashboardUpdate={target:update.target,state:update.state,reportedAt:Date.now()};
   }else dashboardUpdate=null;
  }
- displayHeartbeats.set(device.id,{lastSeen:Date.now(),dashboardUpdate,maintenanceSafe:client==='home-os'&&b.maintenanceSafe===true,
+ const now=Date.now();
+ const dimWeather=client==='home-os'?(Object.hasOwn(b,'dimWeather')?weatherSample(b.dimWeather,now):previous?.dimWeather||null):null;
+ displayHeartbeats.set(device.id,{lastSeen:now,dashboardUpdate,dimWeather,maintenanceSafe:client==='home-os'&&b.maintenanceSafe===true,
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,

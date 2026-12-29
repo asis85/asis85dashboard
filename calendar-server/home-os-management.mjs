@@ -4,6 +4,22 @@
 import crypto from 'node:crypto';
 export const actions=Object.freeze(['restart-chromium','restart-os','shutdown','factory-reset','check-updates','install-update']);
 export const defaults=Object.freeze({sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceEnabled:false,maintenanceStart:'02:00',maintenanceEnd:'04:00',autoInstall:false});
+export const dimDefaults=Object.freeze({showDate:true,showTemperature:false,brightness:25});
+export function validatedDimClock(value){
+ if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!==Object.keys(dimDefaults).sort().join(',')||
+ typeof value.showDate!=='boolean'||typeof value.showTemperature!=='boolean'||!Number.isInteger(value.brightness)||value.brightness<5||value.brightness>50)throw Error('Invalid dim clock settings');
+ return {showDate:value.showDate,showTemperature:value.showTemperature,brightness:value.brightness};
+}
+export function weatherSample(value,now){
+ if(!value||number(value.temperature,-150,150)===null||!['F','C'].includes(value.unit)||number(value.ageSeconds,0,2700)===null)return null;
+ return {temperature:value.temperature,unit:value.unit,reportedAt:now-value.ageSeconds*1000};
+}
+export function freshWeather(sample,now){
+ if(!sample)return null;
+ const ageSeconds=(now-sample.reportedAt)/1000;
+ if(!Number.isFinite(ageSeconds)||ageSeconds<0||ageSeconds>=2700)return null;
+ return {temperature:sample.temperature,unit:sample.unit,ageSeconds};
+}
 const hhmm=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const ident=/^[a-f0-9]{32}$/;
 const versions=/^2\.0\.0 Alpha [23567](?: Trial [1-9]\d{0,5})?$/;
@@ -32,7 +48,7 @@ function sanitizeLive(value){
  const result=check&&typeof check.generation==='string'&&ident.test(check.generation)&&['available','current','checking','failed'].includes(check.state)?{generation:check.generation,state:check.state}:null;
  const total=number(progress?.total,1,2**40),done=number(progress?.done,0,total??0);
  return {boot:typeof value.boot==='string'&&bootId.test(value.boot)?value.boot:null,
-  ...(rebootReceipt?{rebootReceipt}:{}),
+  ...(rebootReceipt?{rebootReceipt}:{}),...(value.dimClock===true?{dimClock:true}:{}),
   restart:typeof value.restart==='string'&&ident.test(value.restart)?value.restart:null,check:result,
   progress:phases.has(progress?.phase)?{phase:progress.phase,percent:total!==null&&done!==null?Math.floor(100*done/total):null}:null};
 }
@@ -93,13 +109,14 @@ export function installHomeOSManagement(app,{state,guard,persist,deviceFromReque
  const current=d=>agents.get(d.id);
  const onlineWindow=r=>r?.data?.live?20000:75000;
  const config=d=>{try{return validatedConfig(d.managementConfig)}catch{return {...defaults}}};
+ const dimClock=d=>{try{return validatedDimClock(d.dimClock)}catch{return {...dimDefaults}}};
  function expire(d,now){
   const c=d.managementCommand;
   if(c&&effectiveState(c,now)!==c.state){c.state=effectiveState(c,now);c.updated=now;audit(d,c)}
  }
  function view(d){
   const now=Date.now(),r=current(d),online=!!r&&now-r.at<onlineWindow(r);
-  return {supported:!!r||!!d.managementConfig,online,lastSeen:r?.at||null,telemetry:r?.data||null,alerts:online?healthAlerts(r.data):[],config:config(d),
+  return {supported:!!r||!!d.managementConfig,online,lastSeen:r?.at||null,telemetry:r?.data||null,alerts:online?healthAlerts(r.data):[],config:config(d),dimClock:dimClock(d),
    command:d.managementCommand?publicCommand(d.managementCommand,now):null,history:(d.managementAudit||[]).slice(-12)};
  }
  function publicCommand(c,now){return {id:c.id,action:c.action,created:c.created,expires:c.expires,state:effectiveState(c,now),updated:c.updated,result:c.result||null}}
@@ -131,13 +148,13 @@ export function installHomeOSManagement(app,{state,guard,persist,deviceFromReque
    else {c.state='dispatched';c.updated=now;audit(d,c);command={id:c.id,action:c.action,expires:c.expires};}
   }
   const hb=displayHeartbeats.get(d.id);
-  res.json({deviceId:d.id,serverTime:now,command,acknowledged,config:config(d),screenSchedule:screenScheduleFor(d),
+  res.json({deviceId:d.id,serverTime:now,command,acknowledged,config:config(d),screenSchedule:screenScheduleFor(d),dimClock:dimClock(d),dimWeather:dimClock(d).showTemperature?freshWeather(hb?.dimWeather,now):null,
    maintenanceSafe:!!hb&&now-hb.lastSeen<45000&&hb.maintenanceSafe===true});
  });
  app.put('/display/devices/:id/management',guard,(req,res)=>{
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
   if(!current(d)&&!d.managementConfig)return res.status(409).json({error:'Command Center OS agent has not connected'});
-  try{d.managementConfig=validatedConfig(req.body);persist();res.json({management:view(d)})}catch(e){res.status(400).json({error:e.message})}
+  try{const {dimClock:rawDim,...rawConfig}=req.body||{};const cfg=validatedConfig(rawConfig),dim=rawDim===undefined?undefined:validatedDimClock(rawDim);d.managementConfig=cfg;if(dim!==undefined)d.dimClock=dim;persist();res.json({management:view(d)})}catch(e){res.status(400).json({error:e.message})}
  });
  app.post('/display/devices/:id/os-command',guard,(req,res)=>{
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});

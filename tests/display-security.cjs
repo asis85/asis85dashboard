@@ -36,7 +36,7 @@ let failNext=false,liveRequests=0,liveFail=false;
     else if(p==='/dashboard-sync/settings')body={initialized:true,revision:1,settings};
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
-    else if(p==='/display/devices/hall/management'&&method==='PUT'){const config=route.request().postDataJSON();displays[1].management.config=config;writes.push({management:config});body={management:displays[1].management};}
+    else if(p==='/display/devices/hall/management'&&method==='PUT'){const {dimClock,...config}=route.request().postDataJSON();displays[1].management.config=config;if(dimClock)displays[1].management.dimClock=dimClock;writes.push({management:config});body={management:displays[1].management};}
     else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
@@ -318,6 +318,17 @@ let failNext=false,liveRequests=0,liveFail=false;
   await hall.locator('[data-device=save-hdmi-mode]').click();
   await hall.locator('[data-hdmi-feedback]').filter({hasText:'HDMI behavior saved'}).waitFor();
   assert.equal(displays[1].management.config.sleepMode,'black');
+  assert.equal(displays[1].management.config.maintenanceStart,'02:00');
+  await hall.locator('[data-hdmi-mode]').selectOption('night-clock');
+  assert.equal(await hall.locator('[data-dim-clock]').isVisible(),true);
+  await hall.locator('[data-dim-date]').uncheck();
+  await hall.locator('[data-dim-temperature]').check();
+  await hall.locator('[data-dim-brightness]').fill('35');
+  assert.equal(await hall.locator('[data-dim-brightness-value]').textContent(),'35%');
+  await hall.locator('[data-device=save-hdmi-mode]').click();
+  await hall.locator('[data-hdmi-feedback]').filter({hasText:'HDMI behavior saved'}).waitFor();
+  assert.deepEqual(displays[1].management.dimClock,{showDate:false,showTemperature:true,brightness:35});
+  assert.equal(displays[1].management.config.sleepMode,'night-clock');
   assert.equal(displays[1].management.config.maintenanceStart,'02:00');
   await tab(hall,'management').click();
   liveFail=true;
