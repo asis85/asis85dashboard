@@ -107,6 +107,18 @@ let failNext=false,liveRequests=0,liveFail=false;
   assert.equal(await page.locator('dialog:visible').count(),0);
   if(process.env.DX_ADMIN_SCREENSHOTS)await page.screenshot({path:'/tmp/dx49-desktop.png'});
   assert.equal(await visiblePanel(kitchen).getAttribute('data-device-panel'),'device');
+  // General's profile selector and action must have breathing room at every width.
+  for(const width of [1280,1050,768,390]){
+   await page.setViewportSize({width,height:720});
+   const bounds=await visiblePanel(kitchen).locator('.device-profile').evaluate(el=>{
+    const select=el.querySelector('[data-device-profile]').getBoundingClientRect();
+    const button=el.querySelector('[data-device="apply-profile"]').getBoundingClientRect();
+    const container=el.getBoundingClientRect();
+    return {gap:button.top-select.bottom,select:select.width,container:container.width,button:button.width,document:document.documentElement.scrollWidth,viewport:innerWidth};
+   });
+   assert.ok(bounds.gap>=12 && Math.abs(bounds.select-bounds.container)<=1 && bounds.button>0 && bounds.button<=bounds.container && bounds.document<=bounds.viewport+1,width+': '+JSON.stringify(bounds));
+  }
+  await page.setViewportSize({width:1280,height:720});
   await tab(kitchen,'photo-frame').click();
   await kitchen.locator('[data-frame=enabled]').check();
   await kitchen.locator('[data-frame=position]').selectOption('top-right');
