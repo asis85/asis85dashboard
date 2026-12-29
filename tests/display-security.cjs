@@ -37,7 +37,7 @@ let failNext=false,liveRequests=0,liveFail=false;
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
     else if(p==='/display/devices/hall/management'&&method==='PUT'){const {dimClock,...config}=route.request().postDataJSON();displays[1].management.config=config;if(dimClock)displays[1].management.dimClock=dimClock;writes.push({management:config});body={management:displays[1].management};}
-    else if(p.endsWith('/health-history')){const now=Date.now();body={from:now-86400000,to:now,step:60000,samples:[{at:now-60000,values:[78,30,90,45,80],min:[78,30,90,45,80],max:[78,30,90,45,80]}],events:[{at:now-60000,type:'reboot',label:'OS reboot observed'}]}}
+    else if(p.endsWith('/health-history')){const now=Date.now();body={from:now-86400000,to:now,step:60000,samples:[{at:now-60000,values:[78,30,90,45,80],min:[78,30,90,45,80],max:[78,30,90,45,80]}],events:[{at:now-90000,type:'offline',label:'OS agent contact lost'},{at:now-60000,type:'reconnect',label:'OS agent contact restored'},{at:now-60000,type:'reboot',label:'OS reboot observed'}]}}
     else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
@@ -354,6 +354,27 @@ let failNext=false,liveRequests=0,liveFail=false;
   await tab(hall,'health').click();
   await hall.locator('[data-health-graphs] svg').first().waitFor();
   assert.equal(await hall.locator('[data-health-graphs] svg').count(),5);
+  // A reboot and reconnect at the same timestamp remain individually visible.
+  for(const width of [1280,390]){
+   await page.setViewportSize({width,height:720});
+   const charts=await hall.locator('.health-chart svg').evaluateAll(svgs=>svgs.map(svg=>{
+    const sym=type=>svg.querySelector('[data-event-type="'+type+'"]');
+    const position=type=>sym(type).transform.baseVal.getItem(0).matrix;
+    const reboot=position('reboot'),offline=position('offline'),reconnect=position('reconnect');
+    const lines=[...svg.querySelectorAll('.health-event-line')];
+    return {sameTime:reboot.e===reconnect.e,earlier:offline.e<reboot.e,lanes:new Set([reboot.f,offline.f,reconnect.f]).size,
+     glyphs:[sym('reboot').querySelector('path')!==null,sym('offline').querySelector('rect')!==null,sym('reconnect').querySelector('circle')!==null],
+     strokes:lines.map(l=>[l.getAttribute('stroke-width'),l.getAttribute('vector-effect')]),shared:lines.some(l=>l.getAttribute('stroke')==='#e2e8f0'&&l.textContent.includes('OS reboot observed')&&l.textContent.includes('OS agent contact restored')),
+     inside:svg.getBoundingClientRect().right<=innerWidth+1};
+   }));
+   assert.equal(charts.length,5);
+   for(const c of charts){
+    assert.ok(c.sameTime&&c.earlier&&c.lanes===3&&c.glyphs.every(Boolean)&&c.shared&&c.inside,JSON.stringify(c));
+    assert.deepEqual(c.strokes,[['2.5','non-scaling-stroke'],['2.5','non-scaling-stroke']]);
+   }
+   if(process.env.DX_ADMIN_SCREENSHOTS)await hall.locator('.health-chart').first().screenshot({path:'/tmp/dx-health-marker-'+width+'.png'});
+  }
+  await page.setViewportSize({width:1280,height:720});
   await hall.locator('[data-health-range]').selectOption('7d');
   await tab(hall,'updates').click();
   await hall.locator('[data-update-status]').getByText('Active slot',{exact:true}).waitFor();

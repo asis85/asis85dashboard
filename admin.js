@@ -474,9 +474,33 @@ async function refreshManagement(card=$('displayDetailView').firstElementChild){
 }
 // Render actual samples with discontinuities; markers share each graph's time axis.
 const graphMetrics=[['CPU temperature','°C','#fbbf77',0,100],['Memory used','%','#65c7ff',0,100],['Wi-Fi signal','%','#63dcab',0,100],['OS storage free','%','#c4b5fd',0,100],['Shared storage free','%','#86efac',0,100]];
-const markerColors={update:'#58c8f4',reboot:'#c4b5fd',offline:'#fb7185',reconnect:'#63dcab',alert:'#fbbf77','alert-cleared':'#a9bfd2',recovery:'#93c5fd'};
+const markerColors={update:'#58c8f4',reboot:'#d8b4fe',offline:'#ff8296',reconnect:'#54e7ab',alert:'#fbbf77','alert-cleared':'#a9bfd2',recovery:'#93c5fd'};
+const markerTypes=['update','reboot','offline','reconnect','alert','recovery','alert-cleared','other'];
+const markerType=e=>markerTypes.includes(e.type)?e.type:'other';
+const markerColor=type=>markerColors[type]||'#a9bfd2';
+const markerTitle=events=>esc(events.map(e=>new Date(e.at).toLocaleString()+' · '+e.label+(e.detail?' · '+e.detail:'')).join('\n'));
+function healthEventSymbol(type,xx,yy,events){
+ const style=' fill="'+markerColor(type)+'" stroke="#0c192b" stroke-width="1.25" vector-effect="non-scaling-stroke"';
+ const shape=type==='reboot'?'<path d="M0 -9 L9 0 L0 9 L-9 0 Z"'+style+'/>':
+  type==='offline'?'<rect x="-7" y="-7" width="14" height="14" rx="1.5"'+style+'/>':
+  '<circle r="8"'+style+'/>';
+ return '<g class="health-event-symbol" data-event-type="'+type+'" transform="translate('+xx+' '+yy+')"><title>'+markerTitle(events)+'</title>'+shape+'</g>';
+}
 function healthGraph(h,index){
- const [name,unit,color,low,high]=graphMetrics[index],w=600,ht=170,L=39,R=13,T=15,B=29,pw=w-L-R,ph=ht-T-B,span=h.to-h.from;
+ const [name,unit,color,low,high]=graphMetrics[index],w=600,L=39,R=13,B=29,span=h.to-h.from;
+ // Each event type gets its own symbol lane. Exact timestamps stay aligned with the data.
+ // A reboot and reconnect at the same instant therefore never hide one another's symbol.
+ const groups=new Map();
+ for(const e of h.events){
+  if(!Number.isFinite(e.at)||e.at<h.from||e.at>h.to)continue;
+  if(!groups.has(e.at))groups.set(e.at,new Map());
+  const byType=groups.get(e.at),type=markerType(e);
+  if(!byType.has(type))byType.set(type,[]);
+  byType.get(type).push(e);
+ }
+ const present=new Set([...groups.values()].flatMap(g=>[...g.keys()]));
+ const lanes=markerTypes.filter(t=>present.has(t)),laneHeight=22;
+ const T=15+lanes.length*laneHeight,ht=170+lanes.length*laneHeight,pw=w-L-R,ph=ht-T-B;
  const x=t=>L+Math.max(0,Math.min(1,(t-h.from)/span))*pw;
  const samples=h.samples.filter(r=>Number.isFinite(r.values?.[index]));
  const realMax=Math.max(high,...samples.map(r=>r.max?.[index]??r.values[index]));
@@ -487,10 +511,18 @@ function healthGraph(h,index){
  for(const r of samples){const val=r.values[index],at=r.at,xx=x(at),yy=gy(val);path+=(previous!==null&&at-previous<=h.step*1.1?'L':'M')+xx.toFixed(2)+' '+yy.toFixed(2)+' ';previous=at;
   if(h.step>60000&&Number.isFinite(r.min?.[index])&&Number.isFinite(r.max?.[index]))envelope+='<line x1="'+xx+'" x2="'+xx+'" y1="'+gy(r.min[index])+'" y2="'+gy(r.max[index])+'" stroke="'+color+'" opacity=".35"/>';
  }
- const markers=h.events.map(e=>'<line x1="'+x(e.at)+'" x2="'+x(e.at)+'" y1="'+T+'" y2="'+(ht-B)+'" stroke="'+(markerColors[e.type]||'#a9bfd2')+'" opacity=".55" stroke-dasharray="4 3"><title>'+esc(new Date(e.at).toLocaleString()+' · '+e.label)+'</title></line>').join('');
+ let markers='',symbols='';
+ for(const [at,byType] of groups){
+  const xx=x(at),types=[...byType.keys()],shared=types.length>1;
+  const stroke=shared?'#e2e8f0':markerColor(types[0]);
+  const dash=shared?'':types[0]==='offline'?' stroke-dasharray="7 4"':types[0]==='reconnect'?' stroke-dasharray="2 4"':'';
+  markers+='<line class="health-event-line" x1="'+xx+'" x2="'+xx+'" y1="'+T+'" y2="'+(ht-B)+'" stroke="'+stroke+'" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linecap="round"'+dash+'><title>'+markerTitle([...byType.values()].flat())+'</title></line>';
+  for(const [type,events] of byType)symbols+=healthEventSymbol(type,xx,11+lanes.indexOf(type)*laneHeight,events);
+ }
+ const guides=lanes.map((_,i)=>'<line x1="'+L+'" x2="'+(w-R)+'" y1="'+(11+i*laneHeight)+'" y2="'+(11+i*laneHeight)+'" stroke="#30445b" opacity=".65"/>').join('');
  const ticks=[0,.25,.5,.75,1].map((n,i)=>'<text x="'+(L+n*pw)+'" y="'+(ht-6)+'" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'">'+esc(new Date(h.from+n*span).toLocaleString([],span<=86400000?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric'}))+'</text>').join('');
  const last=samples.at(-1)?.values[index],peak=samples.length?Math.max(...samples.map(r=>r.max?.[index]??r.values[index])):null;
- return '<article class="health-chart"><div class="row"><strong>'+name+'</strong><span class="subtle">'+(last==null?'No readings':'Last '+last.toFixed(1)+unit+' · Peak '+peak.toFixed(1)+unit)+'</span></div><svg role="img" aria-label="'+name+' history" viewBox="0 0 '+w+' '+ht+'">'+grid+markers+envelope+'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round"/>'+(samples.length===1?'<circle cx="'+x(samples[0].at)+'" cy="'+gy(samples[0].values[index])+'" r="3" fill="'+color+'"/>':'')+ticks+'</svg></article>';
+ return '<article class="health-chart"><div class="row"><strong>'+name+'</strong><span class="subtle">'+(last==null?'No readings':'Last '+last.toFixed(1)+unit+' · Peak '+peak.toFixed(1)+unit)+'</span></div><svg role="img" aria-label="'+name+' history" viewBox="0 0 '+w+' '+ht+'">'+guides+grid+markers+envelope+'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round"/>'+(samples.length===1?'<circle cx="'+x(samples[0].at)+'" cy="'+gy(samples[0].values[index])+'" r="3" fill="'+color+'"/>':'')+ticks+symbols+'</svg></article>';
 }
 let healthRequest=null;
 async function refreshHealthHistory(force=false){
@@ -501,9 +533,9 @@ async function refreshHealthHistory(force=false){
  try{const h=await api('/display/devices/'+encodeURIComponent(card.dataset.id)+'/health-history?range='+encodeURIComponent(range),{signal:controller.signal});
   if(healthRequest!==controller||!managementActive(card)||activeDeviceSection!=='health'||select.value!==range)return;
   if(!Array.isArray(h.samples)||!Array.isArray(h.events)||!(h.to>h.from)||!h.step)throw Error('Invalid health history');
-  const legend='<div class="graph-legend">'+[['update','Update'],['reboot','Reboot'],['offline','Contact lost'],['reconnect','Reconnected'],['alert','Alert'],['recovery','Recovery'],['alert-cleared','Alert cleared']].map(([key,label])=>'<span><i style="background:'+markerColors[key]+'"></i>'+label+'</span>').join('')+'</div>';
-  box.innerHTML=(h.samples.length?'<p class="subtle">Showing '+(h.step/60000)+'-minute '+(h.step>60000?'averages and min/max range':'samples')+' · No historical readings before collection began.</p>':'<p>No readings in this time range yet. History builds as the OS agent reports.</p>')+legend+graphMetrics.map((_,i)=>healthGraph(h,i)).join('')+
-   '<h4>Activity timeline</h4>'+ (h.events.length?h.events.slice().reverse().map(e=>'<p class="event-row"><i style="background:'+(markerColors[e.type]||'#a9bfd2')+'"></i><span>'+esc(new Date(e.at).toLocaleString())+'</span><strong>'+esc((e.type==='alert'||e.type==='alert-cleared'?((e.type==='alert-cleared'?'Cleared: ':'')+(healthLabels[e.label.split(':')[0]]||e.label.split(':')[0])+' · '+(e.label.split(':')[1]||'')):e.label)+(e.detail?' · '+e.detail:''))+'</strong></p>').join(''):'<p class="subtle">No events recorded in this range.</p>');
+  const legend='<div class="graph-legend">'+[['update','Update'],['reboot','Reboot'],['offline','Contact lost'],['reconnect','Reconnected'],['alert','Alert'],['recovery','Recovery'],['alert-cleared','Alert cleared']].map(([key,label])=>'<span><i aria-hidden="true" data-event-type="'+key+'" style="background:'+markerColor(key)+'"></i>'+label+'</span>').join('')+'</div>';
+  box.innerHTML=(h.samples.length?'<p class="subtle">Showing '+(h.step/60000)+'-minute '+(h.step>60000?'averages and min/max range':'samples')+' · No historical readings before collection began.</p>':'<p>No readings in this time range yet. History builds as the OS agent reports.</p>')+legend+(h.events.length?'<p class="subtle">Symbols above each graph mark events. A light vertical line marks simultaneous events; see the timeline below for exact times.</p>':'')+graphMetrics.map((_,i)=>healthGraph(h,i)).join('')+
+   '<h4>Activity timeline</h4>'+ (h.events.length?h.events.slice().reverse().map(e=>'<p class="event-row"><i aria-hidden="true" data-event-type="'+markerType(e)+'" style="background:'+markerColor(markerType(e))+'"></i><span>'+esc(new Date(e.at).toLocaleString())+'</span><strong>'+esc((e.type==='alert'||e.type==='alert-cleared'?((e.type==='alert-cleared'?'Cleared: ':'')+(healthLabels[e.label.split(':')[0]]||e.label.split(':')[0])+' · '+(e.label.split(':')[1]||'')):e.label)+(e.detail?' · '+e.detail:''))+'</strong></p>').join(''):'<p class="subtle">No events recorded in this range.</p>');
  }catch(e){if(healthRequest===controller&&managementActive(card)&&activeDeviceSection==='health')box.textContent='Health history unavailable. Retrying automatically.'}
  finally{clearTimeout(timeout);if(healthRequest===controller)healthRequest=null}
 }
