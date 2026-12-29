@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validatedConfig,defaults,sanitizeTelemetry,healthAlerts,commandObservation} from '../home-os-management.mjs';
+import {validatedDimClock,dimDefaults,weatherSample,freshWeather,validatedConfig,defaults,sanitizeTelemetry,healthAlerts,commandObservation} from '../home-os-management.mjs';
 test('native telemetry bounds, safe defaults and alert routing',()=>{
  assert.equal(defaults.autoInstall,false);
  assert.deepEqual(validatedConfig({...defaults}),defaults);
@@ -48,4 +48,15 @@ test('Alpha 7 reboot requires a correlated receipt and can reconcile a delayed r
   assert.equal(commandObservation(c,sanitizeTelemetry({...sample,live})),null);
  assert.equal(commandObservation({...c,state:'started'},sanitizeTelemetry({...sample,live:{boot:next}})),null);
  assert.equal(commandObservation(c,sanitizeTelemetry({...sample,dashboard:'starting'})),null);
+});
+
+test('dim clock options and per-display weather expire without changing the old agent config',()=>{
+ assert.deepEqual(validatedDimClock(dimDefaults),dimDefaults);
+ for(const bad of [{...dimDefaults,brightness:100},{...dimDefaults,brightness:5.5},{...dimDefaults,showDate:1},{...dimDefaults,other:true}])assert.throws(()=>validatedDimClock(bad));
+ const sample=weatherSample({temperature:45,unit:'F',ageSeconds:10},100000);
+ assert.deepEqual(freshWeather(sample,101000),{temperature:45,unit:'F',ageSeconds:11});
+ assert.equal(freshWeather(sample,2800000),null);
+ assert.equal(weatherSample({temperature:45,unit:'K',ageSeconds:10},100000),null);
+ assert.equal(sanitizeTelemetry({alpha:7,protocol:1,live:{dimClock:true}}).live.dimClock,true);
+ assert.deepEqual(validatedConfig(defaults),defaults);
 });

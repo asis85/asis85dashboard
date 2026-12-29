@@ -155,10 +155,24 @@ $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inv
 window.addEventListener('storage',e=>{if(e.key==='dx-account-change')location.reload()});
 function cleanName(input){return String(input||'').slice(0,60)}
 function hdmiBehaviorCard(d){
+ const dim={showDate:true,showTemperature:false,brightness:25,...d.management?.dimClock};
+ const mode=d.management?.config?.sleepMode||'power-save';
  return '<h4>HDMI sleep behavior</h4>'+
  (d.management?.supported?'<label>When the screen is scheduled to sleep<select data-hdmi-mode>'+[['power-save','Power save (DPMS) — monitor may sleep'],['black','Black screen — keep HDMI active'],['night-clock','Dim clock — keep HDMI active']].map(([v,l])=>'<option value="'+v+'" '+((d.management.config?.sleepMode||'power-save')===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
  '<p class="subtle">Black screen and dim clock keep the video signal active. Touch or a key press temporarily wakes the dashboard.</p>'+
+ '<div data-dim-clock '+(mode==='night-clock'?'':'hidden')+'><h4>Dim clock options</h4>'+
+ '<label class="check"><input type="checkbox" data-dim-date '+(dim.showDate?'checked':'')+'> Show date</label>'+
+ '<label class="check"><input type="checkbox" data-dim-temperature '+(dim.showTemperature?'checked':'')+'> Show outdoor temperature</label>'+
+ '<label>Clock text brightness: <output data-dim-brightness-value>'+dim.brightness+'%</output><input type="range" min="5" max="50" step="5" value="'+dim.brightness+'" data-dim-brightness></label>'+
+ '<p class="subtle">The clock shifts position periodically. After waking, two minutes of inactivity returns to Dim Clock. Brightness changes the clock text, not the monitor backlight.</p>'+
+ '<p class="subtle" data-dim-support '+(d.management.telemetry?.live?.dimClock?'hidden':'')+'>These options require the updated Command Center OS native agent. You can save them now.</p></div>'+
  '<button type="button" data-device="save-hdmi-mode">Save HDMI behavior</button><p data-hdmi-feedback role="status"></p>':'<p class="subtle">HDMI behavior requires the Command Center OS native management agent (Alpha 5 or later). Connect the device to enable this setting.</p>');
+}
+function updateDimClockEditor(card){
+ const mode=card.querySelector('[data-hdmi-mode]'),panel=card.querySelector('[data-dim-clock]');
+ if(!mode||!panel)return;
+ panel.hidden=mode.value!=='night-clock';
+ panel.querySelector('[data-dim-brightness-value]').textContent=panel.querySelector('[data-dim-brightness]').value+'%';
 }
 function screenScheduleCard(d){
  if(!d.supportsScreenSchedule)return /home-os/i.test(d.client||'')?'<p class="subtle">Daily screen schedule requires Command Center OS v1.4 or later.</p>':'';
@@ -382,8 +396,8 @@ function renderDevices(){
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
 $('page-displays').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(!card)return;if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
-$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDeviceDirty()}});
-$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDeviceDirty()}});
+$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));updateDeviceDirty()}});
+$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));updateDeviceDirty()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts and color overrides will be replaced.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 async function loadDevices(){
  try{
@@ -402,6 +416,7 @@ function managementActive(card){return activePage==='displays'&&activeDeviceSect
 function updateManagementDetail(card,d){
  const hdmi=card.querySelector('[data-hdmi-settings]');
  if(hdmi&&d.management?.supported&&!hdmi.querySelector('[data-hdmi-mode]'))hdmi.innerHTML=hdmiBehaviorCard(d);
+ const dimSupport=hdmi?.querySelector('[data-dim-support]');if(dimSupport)dimSupport.hidden=d.management?.telemetry?.live?.dimClock===true;
  const pane=card.querySelector('[data-device-panel=management]');
  if(!pane)return;
  if(d.management?.supported&&!pane.querySelector('[data-os-password]')){
@@ -475,10 +490,11 @@ $('page-displays').onclick=async e=>{
  }
  if(action==='save-hdmi-mode'){
   const feedback=card.querySelector('[data-hdmi-feedback]'),mode=card.querySelector('[data-hdmi-mode]').value;
+  const dimClock={showDate:card.querySelector('[data-dim-date]').checked,showTemperature:card.querySelector('[data-dim-temperature]').checked,brightness:Number(card.querySelector('[data-dim-brightness]').value)};
   button.disabled=true;feedback.textContent='Saving…';
   try{
-   const result=await api('/display/devices/'+encodeURIComponent(id)+'/management',{method:'PUT',body:{...old.management.config,sleepMode:mode}});
-   if(result.management?.config?.sleepMode!==mode)throw Error('Server did not confirm HDMI settings');
+   const result=await api('/display/devices/'+encodeURIComponent(id)+'/management',{method:'PUT',body:{...old.management.config,sleepMode:mode,dimClock}});
+   if(result.management?.config?.sleepMode!==mode||Object.keys(dimClock).some(k=>result.management?.dimClock?.[k]!==dimClock[k]))throw Error('Server did not confirm HDMI settings');
    old.management=result.management;
    if(saveGeneration===deviceEditGeneration)deviceDirty.delete('hdmi');
    updateDeviceDirty();feedback.textContent='HDMI behavior saved. The display applies it on its next native check-in.';

@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.12.1';
+const DASHBOARD_VERSION='4.12.2';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -810,6 +810,14 @@ function applyRemoteControls(controls){
 }
 const screenScheduleExtension='ojgghoeeeghdelepigfjcmlogkgmhole';
 let scheduleHeartbeatBusy=false,disconnectingDisplay=false;
+let dimWeatherSample=null;
+const dimWeatherPlace=()=>JSON.stringify([s.place?.lat,s.place?.lon,s.unit]);
+function dimWeatherReport(){
+ const sample=dimWeatherSample;
+ if(!weather||!sample||sample.place!==dimWeatherPlace()||!Number.isFinite(sample.temperature)||!['F','C'].includes(sample.unit))return null;
+ const ageSeconds=(performance.now()-sample.at)/1000;
+ return ageSeconds>=0&&ageSeconds<2700?{temperature:sample.temperature,unit:sample.unit,ageSeconds}:null;
+}
 function scheduleBridge(message){
  if(!homeOSPrefs.enabled||isProfilePreview||!window.chrome?.runtime?.sendMessage)return Promise.resolve(null);
  return new Promise(resolve=>{
@@ -837,7 +845,7 @@ async function heartbeatDisplay(){
   const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe()}:{})})});
+   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   if(response.status===401){
    // A proxy/auth outage can also return 401. Home OS discards credentials
@@ -2598,7 +2606,7 @@ function weatherDescription(code){
  return 'Forecast conditions';
 }
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
-async function refreshWeather(){const id=++seq;try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq)return;weather=w;render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq){render();refreshSmartExperience()}}catch{if(id===seq){weather=null;render()}}}
+async function refreshWeather(){const id=++seq,place=dimWeatherPlace();try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq||place!==dimWeatherPlace())return;weather=w;dimWeatherSample={temperature:w.current?.temperature_2m,unit:s.unit,place,at:performance.now()};render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq){render();refreshSmartExperience()}}catch{if(id===seq){weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
 const tabs=['Dashboard Sync','General','Smart Experience','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','Sports','Widgets','Connections','Backup'];
 const field=(k,l,type='text')=>'<label>'+l+'</label><input data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'">';
