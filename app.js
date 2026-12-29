@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.12.0';
+const DASHBOARD_VERSION='4.12.1';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -930,7 +930,7 @@ async function checkTvPairing(){
    $('tvPairMessage').textContent='Approved. Saving your display connection…';
    $('tvPairNew').disabled=true;
    if(!(await window.digitaloxidePairing.save(approvedToken))){
-    $('tvPairMessage').textContent='Approved, but Home OS could not verify permanent storage. Retrying automatically. Do not restart yet.';
+    $('tvPairMessage').textContent='Approved, but Command Center OS could not verify permanent storage. Retrying automatically. Do not restart yet.';
     return;
    }
    $('tvPairNew').disabled=false;
