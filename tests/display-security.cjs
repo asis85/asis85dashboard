@@ -36,6 +36,7 @@ let failNext=false,liveRequests=0,liveFail=false;
     else if(p==='/dashboard-sync/settings')body={initialized:true,revision:1,settings};
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
+    else if(p==='/display/devices/hall/management'&&method==='PUT'){const config=route.request().postDataJSON();displays[1].management.config=config;writes.push({management:config});body={management:displays[1].management};}
     else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
@@ -193,7 +194,7 @@ let failNext=false,liveRequests=0,liveFail=false;
   assert.equal(displays[0].screenSchedule.schedule.wake,'07:00');
   await close(kitchen);
   await chip('tablet').click();
-  assert.match(await visiblePanel(tablet).innerText(),/only a compatible Home OS installation enforces it/);
+  assert.match(await visiblePanel(tablet).innerText(),/only a compatible Command Center OS installation enforces it/);
   await close(tablet);
   await page.locator('#refreshDevices').click();
   await page.waitForFunction(()=>document.querySelector('[data-id="hall"] [data-device="manage-security"]')?.textContent==='Reset lock on');
@@ -299,18 +300,26 @@ let failNext=false,liveRequests=0,liveFail=false;
   await hall.locator('[data-device-panel="security"]').waitFor();
   assert.match(page.url(),/#displays\/hall\/security$/);
   // Live native telemetry updates without saving or replacing the editor.
-  displays[1].management={supported:true,online:true,lastSeen:Date.now(),telemetry:{alpha:5,version:'2.0.0 Alpha 3 Trial 7',busy:false,trial:false,active:'B',stable:'B',uptime:0,slots:{A:'2.0.0 Alpha 4 Storage Pilot'}},config:{sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceStart:'02:00',maintenanceEnd:'04:00'},command:{action:'restart-os',state:'started'},history:[]};
+  displays[1].management={supported:true,online:true,lastSeen:Date.now(),telemetry:{alpha:5,version:'2.0.0 Alpha 3 Trial 7',busy:false,trial:false,active:'B',stable:'B',uptime:0,slots:{A:'2.0.0 Alpha 4 Storage Pilot'}},config:{sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceStart:'02:00',maintenanceEnd:'04:00',maintenanceEnabled:false,autoInstall:false},command:{action:'restart-os',state:'started'},history:[]};
   await tab(hall,'management').click();
   await hall.locator('[data-os-status]').getByText('2.0.0 Alpha 4 Storage Pilot',{exact:true}).waitFor();
-  await hall.locator('[data-mgmt=sleepMode]').selectOption('black');
+  await tab(hall,'schedule').click();
+  await hall.locator('[data-hdmi-mode]').selectOption('black');
+  await tab(hall,'management').click();
   await hall.locator('[data-os-password]').fill('draft password');
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);
   displays[1].management.command={action:'restart-os',state:'completed',result:'reboot-observed'};
   displays[1].management.telemetry.uptime=123;
-  await hall.locator('[data-os-command-status]').filter({hasText:'Home OS reboot confirmed'}).waitFor();
+  await hall.locator('[data-os-command-status]').filter({hasText:'Command Center OS reboot confirmed'}).waitFor();
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),true);
-  assert.equal(await hall.locator('[data-mgmt=sleepMode]').inputValue(),'black');
+  assert.equal(await hall.locator('[data-hdmi-mode]').inputValue(),'black');
   assert.equal(await hall.locator('[data-os-password]').inputValue(),'draft password');
+  await tab(hall,'schedule').click();
+  await hall.locator('[data-device=save-hdmi-mode]').click();
+  await hall.locator('[data-hdmi-feedback]').filter({hasText:'HDMI behavior saved'}).waitFor();
+  assert.equal(displays[1].management.config.sleepMode,'black');
+  assert.equal(displays[1].management.config.maintenanceStart,'02:00');
+  await tab(hall,'management').click();
   liveFail=true;
   await hall.locator('[data-os-live]').filter({hasText:'Retrying automatically'}).waitFor();
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);

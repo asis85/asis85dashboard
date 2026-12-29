@@ -6,7 +6,7 @@ export const actions=Object.freeze(['restart-chromium','restart-os','shutdown','
 export const defaults=Object.freeze({sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceEnabled:false,maintenanceStart:'02:00',maintenanceEnd:'04:00',autoInstall:false});
 const hhmm=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const ident=/^[a-f0-9]{32}$/;
-const versions=/^2\.0\.0 Alpha [2356](?: Trial [1-9]\d{0,5})?$/;
+const versions=/^2\.0\.0 Alpha [23567](?: Trial [1-9]\d{0,5})?$/;
 const number=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?v:null;
 const enumValue=(v,allowed)=>allowed.includes(v)?v:null;
 const version=v=>typeof v==='string'&&(versions.test(v)||v==='2.0.0 Alpha 4 Storage Pilot')?v:null;
@@ -23,14 +23,16 @@ export function validatedConfig(value){
  return Object.fromEntries(Object.keys(defaults).map(k=>[k,value[k]]));
 }
 const bootId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const phases=new Set(['Checking for signed OTA updates','Preparing signed OTA update','Preparing signed USB update','Verifying OTA manifest signature','Verifying USB signature','Checking inactive root filesystem','Assigning unique root filesystem UUID','Verifying inactive root filesystem','Checking inactive boot filesystem','Preparing trial boot','Restarting into trial slot','Update failed',
- ...['root','boot'].flatMap(kind=>['Downloading and checking '+kind+' package','Copying and checking '+kind+' package','Writing '+kind+' partition','Syncing '+kind+' partition','Verifying '+kind+' partition'])]);
+const phases=new Set(['Checking for signed OTA updates','Preparing signed OTA update','Preparing signed USB update','Verifying OTA manifest signature','Verifying USB signature','Checking inactive root filesystem','Assigning unique root filesystem UUID','Verifying inactive root filesystem','Checking inactive boot filesystem','Preparing trial boot','Restarting into trial slot','Update failed','Downloading changed blocks','Using full signed package',
+ ...['root','boot'].flatMap(kind=>['Comparing '+kind+' partition','Downloading and checking '+kind+' package','Copying and checking '+kind+' package','Writing '+kind+' partition','Syncing '+kind+' partition','Verifying '+kind+' partition'])]);
 function sanitizeLive(value){
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
- const check=value.check,progress=value.progress;
+ const check=value.check,progress=value.progress,receipt=value.rebootReceipt;
+ const rebootReceipt=receipt&&typeof receipt.id==='string'&&ident.test(receipt.id)&&typeof receipt.before==='string'&&bootId.test(receipt.before)?{id:receipt.id,before:receipt.before}:null;
  const result=check&&typeof check.generation==='string'&&ident.test(check.generation)&&['available','current','checking','failed'].includes(check.state)?{generation:check.generation,state:check.state}:null;
  const total=number(progress?.total,1,2**40),done=number(progress?.done,0,total??0);
  return {boot:typeof value.boot==='string'&&bootId.test(value.boot)?value.boot:null,
+  ...(rebootReceipt?{rebootReceipt}:{}),
   restart:typeof value.restart==='string'&&ident.test(value.restart)?value.restart:null,check:result,
   progress:phases.has(progress?.phase)?{phase:progress.phase,percent:total!==null&&done!==null?Math.floor(100*done/total):null}:null};
 }
@@ -40,10 +42,13 @@ const pendingStates=['queued','dispatched','accepted','started'];
 const deadline=c=>c.state==='started'?(c.observeUntil||c.expires):c.expires;
 const effectiveState=(c,now)=>pendingStates.includes(c.state)&&deadline(c)<=now?(c.state==='queued'?'expired':'outcome-unknown'):c.state;
 export function commandObservation(c,t){
- if(c.state!=='started'||!c.baseline)return null;
  const base=c.baseline,live=t.live||{};
+ if(c.action==='restart-os'&&['started','outcome-unknown'].includes(c.state)&&base&&live.rebootReceipt?.id===c.id&&
+    base.boot===live.rebootReceipt.before&&live.boot&&live.boot!==base.boot&&t.dashboard==='healthy')
+  return {state:'completed',result:'reboot-observed'};
+ if(c.state!=='started'||!base)return null;
  if(c.action==='restart-chromium'&&live.restart===c.id&&t.dashboard==='healthy')return {state:'completed',result:'chromium-healthy'};
- if(c.action==='restart-os'&&base.boot&&live.boot&&base.boot!==live.boot)return {state:'completed',result:'reboot-observed'};
+ if(c.action==='restart-os'&&t.alpha<7&&base.boot&&live.boot&&base.boot!==live.boot)return {state:'completed',result:'reboot-observed'};
  if(c.action==='check-updates'&&live.check&&live.check.generation!==base.check&&live.check.state!=='checking')
   return {state:live.check.state==='failed'?'failed':'completed',result:'check-'+live.check.state};
  if(c.action==='install-update'){
@@ -61,7 +66,7 @@ export function commandObservation(c,t){
 }
 export function sanitizeTelemetry(b){
  const history=(rows,allowed,key)=>Array.isArray(rows)?rows.slice(-12).filter(x=>x&&allowed.includes(x[key])&&time(x.time)!==null).map(x=>({time:x.time,[key]:x[key],...(version(x.version)?{version:x.version}:{})})):[];
- if(!b||![5,6].includes(b.alpha)||b.protocol!==1)throw Error('Unsupported native agent protocol');
+ if(!b||![5,6,7].includes(b.alpha)||b.protocol!==1)throw Error('Unsupported native agent protocol');
  return {protocol:1,alpha:b.alpha,version:version(b.version),active:enumValue(b.active,['A','B']),stable:enumValue(b.stable,['A','B']),trial:b.trial===true,
   uptime:number(b.uptime,0,2**31),cpuTemp:number(b.cpuTemp,-20,150),memoryPercent:number(b.memoryPercent,0,100),wifiSignal:number(b.wifiSignal,0,100),
   root:storage(b.root),shared:storage(b.shared),undervoltage:b.undervoltage===true,network:enumValue(b.network,['connected','disconnected','unknown']),
@@ -114,7 +119,7 @@ export function installHomeOSManagement(app,{state,guard,persist,deviceFromReque
    }
    audit(d,c);acknowledged=c.id;
   }
-  if(c&&c.state==='started'&&!ack){
+  if(c&&['started','outcome-unknown'].includes(c.state)&&!ack&&now-c.created<=86400000){
    const observed=commandObservation(c,data);
    if(observed){Object.assign(c,observed,{updated:now});audit(d,c)}
   }
@@ -131,14 +136,14 @@ export function installHomeOSManagement(app,{state,guard,persist,deviceFromReque
  });
  app.put('/display/devices/:id/management',guard,(req,res)=>{
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
-  if(!current(d)&&!d.managementConfig)return res.status(409).json({error:'Home OS agent has not connected'});
+  if(!current(d)&&!d.managementConfig)return res.status(409).json({error:'Command Center OS agent has not connected'});
   try{d.managementConfig=validatedConfig(req.body);persist();res.json({management:view(d)})}catch(e){res.status(400).json({error:e.message})}
  });
  app.post('/display/devices/:id/os-command',guard,(req,res)=>{
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
   const action=req.body?.action,now=Date.now(),agent=current(d);
   if(!actions.includes(action)||req.body?.confirm!==true)return res.status(400).json({error:'Confirm a supported device command'});
-  if(!agent||now-agent.at>=Math.min(45000,onlineWindow(agent)))return res.status(409).json({error:'Native Home OS agent is not connected'});
+  if(!agent||now-agent.at>=Math.min(45000,onlineWindow(agent)))return res.status(409).json({error:'Command Center OS agent is not connected'});
   if(agent.data.busy||agent.data.trial)return res.status(409).json({error:'Device maintenance or trial is active'});
   if(action==='install-update'&&(!displayHeartbeats.get(d.id)?.maintenanceSafe||now-displayHeartbeats.get(d.id).lastSeen>=45000))return res.status(409).json({error:'Wait until the dashboard is idle'});
   if(action==='factory-reset'&&d.controls?.factoryResetLocked===true)return res.status(409).json({error:'Factory Reset is locked'});

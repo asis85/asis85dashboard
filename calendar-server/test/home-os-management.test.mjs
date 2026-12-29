@@ -38,3 +38,14 @@ test('live evidence confirms only the corresponding command and safe terminal st
  const invalid=sanitizeTelemetry({...sample,live:{boot:'invalid',restart:'invalid',check:{generation:gen,state:'secret'},progress:{phase:'private path',done:9,total:8}}});
  assert.deepEqual(invalid.live,{boot:null,restart:null,check:null,progress:null});
 });
+
+test('Alpha 7 reboot requires a correlated receipt and can reconcile a delayed return',()=>{
+ const id='a'.repeat(32),boot='01234567-89ab-cdef-0123-456789abcdef',next='11234567-89ab-cdef-0123-456789abcdef';
+ const c={id,action:'restart-os',state:'outcome-unknown',baseline:{boot}};
+ const sample={alpha:7,protocol:1,dashboard:'healthy',live:{boot:next,rebootReceipt:{id,before:boot}}};
+ assert.equal(commandObservation(c,sanitizeTelemetry(sample)).result,'reboot-observed');
+ for(const live of [{boot:next},{boot:next,rebootReceipt:{id:'b'.repeat(32),before:boot}},{boot,rebootReceipt:{id,before:boot}}])
+  assert.equal(commandObservation(c,sanitizeTelemetry({...sample,live})),null);
+ assert.equal(commandObservation({...c,state:'started'},sanitizeTelemetry({...sample,live:{boot:next}})),null);
+ assert.equal(commandObservation(c,sanitizeTelemetry({...sample,dashboard:'starting'})),null);
+});
