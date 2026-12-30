@@ -160,7 +160,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.14.2';
+const DASHBOARD_VERSION='4.14.3';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -918,7 +918,9 @@ function espnMatch(event,team){
  const comp=event?.competitions?.[0];if(!comp)return null;
  const sides=(comp.competitors||[]).map(c=>({abbr:teamAliases[String(c.team?.abbreviation||'')]||String(c.team?.abbreviation||''),name:String(c.team?.displayName||''),score:c.score==null||event?.status?.type?.state==='pre'?null:(()=>{const n=Number(typeof c.score==='object'?c.score.value??c.score.displayValue:c.score);return Number.isFinite(n)?n:null})(),home:c.homeAway==='home',winner:c.winner===true,...brandMetadata(c.team),record:competitorRecord(c)}));
  if(sides.length<2||!sides.some(x=>x.abbr===team))return null;
- return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status:espnStatus(event)};
+ const status=espnStatus(event);
+ return {id:String(event.id||''),date:event.date,opponent:sides.find(x=>x.abbr!==team)?.name||'',teams:sides,status,
+  ...(status.state==='live'?{timeouts:nflTimeoutSnapshot([comp.situation],status.period,event.season?.type)}:{})};
 }
 const nflTeamFallback=[{"code":"ARI","name":"Arizona Cardinals"},{"code":"ATL","name":"Atlanta Falcons"},{"code":"BAL","name":"Baltimore Ravens"},{"code":"BUF","name":"Buffalo Bills"},{"code":"CAR","name":"Carolina Panthers"},{"code":"CHI","name":"Chicago Bears"},{"code":"CIN","name":"Cincinnati Bengals"},{"code":"CLE","name":"Cleveland Browns"},{"code":"DAL","name":"Dallas Cowboys"},{"code":"DEN","name":"Denver Broncos"},{"code":"DET","name":"Detroit Lions"},{"code":"GB","name":"Green Bay Packers"},{"code":"HOU","name":"Houston Texans"},{"code":"IND","name":"Indianapolis Colts"},{"code":"JAX","name":"Jacksonville Jaguars"},{"code":"KC","name":"Kansas City Chiefs"},{"code":"LV","name":"Las Vegas Raiders"},{"code":"LAC","name":"Los Angeles Chargers"},{"code":"LAR","name":"Los Angeles Rams"},{"code":"MIA","name":"Miami Dolphins"},{"code":"MIN","name":"Minnesota Vikings"},{"code":"NE","name":"New England Patriots"},{"code":"NO","name":"New Orleans Saints"},{"code":"NYG","name":"New York Giants"},{"code":"NYJ","name":"New York Jets"},{"code":"PHI","name":"Philadelphia Eagles"},{"code":"PIT","name":"Pittsburgh Steelers"},{"code":"SEA","name":"Seattle Seahawks"},{"code":"SF","name":"San Francisco 49ers"},{"code":"TB","name":"Tampa Bay Buccaneers"},{"code":"TEN","name":"Tennessee Titans"},{"code":"WAS","name":"Washington Commanders"}];
 app.get('/public/nfl/teams',async(_req,res)=>{
@@ -1023,6 +1025,21 @@ function nflPossession(competition,currentDrive,coreSituation,summary){
 function nflReportedInt(value,min,max){
  if(typeof value!=='number'&&(typeof value!=='string'||!/^[-]?\d+$/.test(value.trim())))return null;
  const n=Number(value);return Number.isInteger(n)&&n>=min&&n<=max?n:null;
+}
+// Site scoreboard uses numeric homeTimeouts/awayTimeouts; Core may nest
+// timeoutsRemainingCurrent. A missing/invalid count is not zero.
+function nflTimeoutSnapshot(sources,period,seasonType){
+ const p=nflReportedInt(period,1,20),season=nflReportedInt(seasonType,1,3);
+ const limit=p===null?null:p<=4?3:season===2?2:season===3?3:null;
+ const count=side=>{
+  for(const source of sources){
+   const raw=source?.[side+'Timeouts'];
+   const value=nflReportedInt(raw&&typeof raw==='object'?raw.timeoutsRemainingCurrent:raw,0,limit??3);
+   if(value!==null)return value;
+  }
+  return null;
+ };
+ return {away:count('away'),home:count('home'),limit};
 }
 function nflDriveNumbers(d){
  const desc=String(d?.description||d?.summary||'');
@@ -1131,6 +1148,7 @@ app.get('/public/nfl/live',async(req,res)=>{
    possession:live?possession:'',
    possessionSource:live?offense.source:'',
    playClock:live?playClock:null,
+   timeouts:live?nflTimeoutSnapshot([coreSituation,competition.situation,summary.situation,summary.header?.situation],raw.period,summary.header?.season?.type):null,
    drive:live?drive:null,
    statusLabel,
    scoring:live&&scoreType&&scoreTeam?{playId:String(lastScoring.id||''),kind:scoreType,team:String(scoreTeam).toUpperCase()}:null,

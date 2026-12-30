@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.14.2';
+const DASHBOARD_VERSION='4.14.3';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -1241,6 +1241,37 @@ function nflPossessionBall(team,holder){
  if(!holder||String(team?.abbr||'').toUpperCase()!==holder)return '';
  return '<span class="nfl-possession-ball" role="img" aria-label="'+esc((team.name||holder)+' has possession')+'" title="Has possession">🏈</span>';
 }
+// Timeouts belong to this game and half. Do not carry a first-half count
+// into Q3, or regulation into overtime; only use fresh provider snapshots.
+function nflScoreTimeouts(game,team,detail,feed,now=Date.now()){
+ if(game?.status?.state!=='live'||!team)return null;
+ const fresh=(time,max)=>Number.isFinite(Number(time))&&now-Number(time)>=-5000&&now-Number(time)<=max;
+ const phase=p=>p<=2?1:p<=4?2:Math.floor((p-5)/2)+3;
+ const boardPeriod=nflReportedInt(game.status.period,1,20);
+ const matching=detail?.live&&!detail.stale&&String(detail.eventId||'')===String(game.id)&&fresh(detail.updatedAt,45000);
+ const detailPeriod=matching?nflReportedInt(detail.period,1,20):null;
+ const currentPeriod=Math.max(boardPeriod||0,detailPeriod||0);
+ if(!currentPeriod)return null;
+ const candidates=[];
+ if(matching&&detailPeriod&&phase(detailPeriod)===phase(currentPeriod))candidates.push({value:detail.timeouts,at:Number(detail.updatedAt)});
+ if(!feed?.stale&&fresh(feed?.updatedAt,90000)&&boardPeriod&&phase(boardPeriod)===phase(currentPeriod))candidates.push({value:game.timeouts,at:Number(feed.updatedAt)});
+ candidates.sort((a,b)=>b.at-a.at);
+ const knownLimit=currentPeriod<=4?3:candidates.map(c=>nflReportedInt(c.value?.limit,2,3)).find(x=>x!==null)??null;
+ for(const {value} of candidates){
+  const remaining=nflReportedInt(value?.[team.home?'home':'away'],0,knownLimit??3);
+  if(remaining!==null)return {remaining,limit:knownLimit};
+ }
+ return null;
+}
+function nflTimeoutHTML(game,team,detail,feed,accent){
+ if(game?.status?.state!=='live'||!team)return '';
+ const report=nflScoreTimeouts(game,team,detail,feed);
+ const color=DashboardLayout.brandMetadata({color:accent}).color||'#9BD9FF';
+ const label=report?report.remaining+' TO left':'TO —';
+ const description=(team.name||team.abbr||'Team')+': '+(report?report.remaining+' timeout'+(report.remaining===1?'':'s')+' remaining':'timeouts unavailable');
+ const bars=report&&report.limit!==null?Array.from({length:report.limit},(_,i)=>'<i class="nfl-timeout-bar'+(i<report.remaining?' available':'')+'"></i>').join(''):'';
+ return '<span class="nfl-timeouts" style="--timeout-color:'+color+'" role="img" aria-label="'+esc(description)+'" title="'+esc(description)+'"><span class="nfl-timeout-bars" aria-hidden="true">'+bars+'</span><span class="nfl-timeout-label" aria-hidden="true">'+label+'</span></span>';
+}
 function refreshGameTakeover(choice=coordinateTakeover()){
  const overlay=$('gameTakeover');if(!overlay)return;
  const item=allFavoriteGames().find(x=>x.key===choice&&x.data.game?.status?.state==='live');
@@ -1258,7 +1289,7 @@ function refreshGameTakeover(choice=coordinateTakeover()){
  const panel=(team,t)=>{
   const record=DashboardLayout.seasonRecord(team?.record)||(team?.abbr===data.team?DashboardLayout.seasonRecord(data.record):null);
   const score=esc(team?.score??'—');
-  const scoreMarkup=league==='nfl'?'<strong class="game-team-score"><span class="game-score-number">'+score+'</span><span class="game-score-possession-slot">'+nflPossessionBall(team,holder)+'</span></strong>':'<strong>'+score+'</strong>';
+  const scoreMarkup=league==='nfl'?'<strong class="game-team-score"><span class="game-score-number">'+score+'</span><span class="game-score-possession-slot">'+nflPossessionBall(team,holder)+'</span>'+nflTimeoutHTML(game,team,nflLiveDetail,data,t.accent)+'</strong>':'<strong>'+score+'</strong>';
   return '<div style="--team-panel:'+t.panel+';--team-accent:'+t.accent+'">'+logo(t)+'<small>'+esc(team?.name||t.code)+(record?'<span class="game-team-record" aria-label="Season record: '+esc(record)+'">'+esc(record)+'</span>':'')+'</small>'+scoreMarkup+'</div>';
  };
  overlay.classList.toggle('game-takeover-nfl',league==='nfl');
@@ -1777,7 +1808,7 @@ if(n==='Sports'){
   out+='<div class="nfl-game '+(live?'nfl-game-live':final?'nfl-game-final':'nfl-game-next')+'">'+
    '<div class="nfl-game-top"><strong class="'+(live?'nfl-live-label':'')+'">'+(live?'● LIVE':final?'FINAL':'NEXT GAME')+'</strong><small>'+esc(displayDate)+'</small></div>'+
    (scheduled?'<div class="nfl-kickoff" data-kickoff="'+esc(g.date)+'" data-sport="'+esc(league)+'" aria-live="off"></div>':'')+
-   '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span><strong>'+esc(away?.score??'–')+nflPossessionBall(away,holder)+'</strong><span>@</span><strong>'+esc(home?.score??'–')+nflPossessionBall(home,holder)+'</strong><span>'+esc(home?.abbr||'HOME')+'</span></div>'+
+   '<div class="nfl-score"><span>'+esc(away?.abbr||'AWAY')+'</span>'+nflCompactScore(away,g,d,league,holder)+'<span>@</span>'+nflCompactScore(home,g,d,league,holder)+'<span>'+esc(home?.abbr||'HOME')+'</span></div>'+
    (live?(league==='nfl'?nflLiveHTML():mlbLiveHTML())+'<p class="nfl-live">Live score · updates approximately every minute</p>':final?'<p class="nfl-final-note">Final result</p>':'')+'</div>';
  }else out+='<p class="status">'+(league==='mlb'?'No scheduled MLB game available. The season may be over; upcoming fixtures appear when the provider publishes them.':'No upcoming NFL game available from the current feed.')+'</p>';
  const actualError=error&&!/Browser fallback/.test(error);
@@ -1975,7 +2006,7 @@ async function nflBrowserFallback(chosen=String(s.nflTeam||'SEA').toUpperCase())
    state,detail:event.status?.type?.shortDetail||event.competitions?.[0]?.status?.type?.shortDetail||'',
    period:Number(event.status?.period||event.competitions?.[0]?.status?.period)||0,
    clock:String(event.status?.displayClock||event.competitions?.[0]?.status?.displayClock||'')
-  }};
+  },...(state==='live'?{timeouts:nflTimeoutSnapshot([event.competitions?.[0]?.situation],event.status?.period||event.competitions?.[0]?.status?.period,event.season?.type)}:{})};
  };
  const parsed=events.map(parseGame).filter(Boolean);
  const now=Date.now();
@@ -2030,6 +2061,21 @@ function nflBrowserPossession(competition,currentDrive,coreSituation,summary){
 function nflReportedInt(value,min,max){
  if(typeof value!=='number'&&(typeof value!=='string'||!/^[-]?\d+$/.test(value.trim())))return null;
  const n=Number(value);return Number.isInteger(n)&&n>=min&&n<=max?n:null;
+}
+// Site scoreboard uses numeric homeTimeouts/awayTimeouts; Core may nest
+// timeoutsRemainingCurrent. A missing/invalid count is not zero.
+function nflTimeoutSnapshot(sources,period,seasonType){
+ const p=nflReportedInt(period,1,20),season=nflReportedInt(seasonType,1,3);
+ const limit=p===null?null:p<=4?3:season===2?2:season===3?3:null;
+ const count=side=>{
+  for(const source of sources){
+   const raw=source?.[side+'Timeouts'];
+   const value=nflReportedInt(raw&&typeof raw==='object'?raw.timeoutsRemainingCurrent:raw,0,limit??3);
+   if(value!==null)return value;
+  }
+  return null;
+ };
+ return {away:count('away'),home:count('home'),limit};
 }
 function nflDriveNumbers(d){
  const desc=String(d?.description||d?.summary||'');
@@ -2099,6 +2145,7 @@ async function refreshNFLLiveDetail(){
       possession, possessionSource:offense.source,
       drive:nflCurrentDrive(c,body?.drives?.current,possession),statusLabel:nflStatusLabel(status),
       playClock:nflReportedInt(core?.playClock??c.situation?.playClock,0,40),
+      timeouts:nflTimeoutSnapshot([core,c.situation,body.situation,body.header?.situation],status.period,body.header?.season?.type),
       downDistance,fieldPosition:spot,lastPlay:last.text||'',updatedAt:Date.now(),
       field:yards===null?null:{away,home,yards,spot,possession,
        firstDownYards:target!==null&&target>0&&target<100?target:null,source:'browser fallback'}};
@@ -2311,7 +2358,24 @@ function favoriteTeams(league){const a=s[league+'Teams'];return Array.isArray(a)
 function gamePriority(data){const g=data?.game;if(!g)return 4;if(g.status?.state==='live')return 0;const t=new Date(g.date).getTime();if(g.status?.state==='scheduled'&&t-Date.now()<=SPORT_LEAD_TIME)return 1;if(g.status?.state==='final'&&Date.now()-t<=SPORT_FINAL_GRACE)return 2;return 3}
 function allFavoriteGames(){const rows=[],seen=new Set();for(const league of ['nfl','mlb']){if(s['sports'+league.toUpperCase()]===false)continue;for(const data of favoriteFeeds[league].length?favoriteFeeds[league]:[league==='nfl'?nflData:mlbData]){if(!data)continue;const key=league+':'+(data.game?.id||data.teamName);if(seen.has(key))continue;seen.add(key);rows.push({league,data,key})}}return rows.sort((a,b)=>gamePriority(a.data)-gamePriority(b.data)||new Date(a.data.game?.date||0)-new Date(b.data.game?.date||0))}
 function activeFavoriteGames(){const rows=allFavoriteGames();return s.sportsAutoSeason===false?rows:rows.filter(x=>gamePriority(x.data)<3||x.data.stale||x.data.seasonKnown===false)}
-function favoriteScoreboardHTML(){const rows=activeFavoriteGames().filter(x=>x.data.game);if(!rows.length)return '<p class="status">No active selected games.</p>';const pages=Math.ceil(rows.length/3),page=sportsPage%pages;return '<div class="favorite-scoreboard">'+rows.slice(page*3,page*3+3).map(({league,data})=>{const g=data.game,away=g.teams?.find(t=>!t.home),home=g.teams?.find(t=>t.home),holder=league==='nfl'?nflScorePossession(g,nflLiveDetail):'';return '<div class="favorite-game"><small>'+league.toUpperCase()+' · '+esc(g.status?.detail||g.status?.state||'')+'</small><strong>'+esc(away?.abbr||away?.name||'Away')+' '+esc(away?.score??'—')+nflPossessionBall(away,holder)+' <span>–</span> '+esc(home?.score??'—')+nflPossessionBall(home,holder)+' '+esc(home?.abbr||home?.name||'Home')+'</strong></div>'}).join('')+'</div>'+(pages>1?'<div class="row"><small>Page '+(page+1)+' of '+pages+' · '+rows.length+' games</small><button type="button" data-sports-next>Next</button></div>':'')}
+function nflCompactScore(team,game,data,league,holder){
+ const score='<strong>'+esc(team?.score??'–')+nflPossessionBall(team,holder)+'</strong>';
+ if(league!=='nfl'||game.status?.state!=='live')return score;
+ const theme=DashboardLayout.sportsTheme('nfl',team,s.sportsBranding,s.sportsBrandLogos,'');
+ return '<div class="nfl-score-stack">'+score+nflTimeoutHTML(game,team,nflLiveDetail,data,theme.accent)+'</div>';
+}
+function favoriteScoreboardHTML(){
+ const rows=activeFavoriteGames().filter(x=>x.data.game);
+ if(!rows.length)return '<p class="status">No active selected games.</p>';
+ const pages=Math.ceil(rows.length/3),page=sportsPage%pages;
+ return '<div class="favorite-scoreboard">'+rows.slice(page*3,page*3+3).map(({league,data})=>{
+  const g=data.game,away=g.teams?.find(t=>!t.home),home=g.teams?.find(t=>t.home),holder=league==='nfl'?nflScorePossession(g,nflLiveDetail):'';
+  const score=league==='nfl'&&g.status?.state==='live'
+   ?'<div class="favorite-nfl-score"><b>'+esc(away?.abbr||'Away')+'</b>'+nflCompactScore(away,g,data,league,holder)+'<span>–</span>'+nflCompactScore(home,g,data,league,holder)+'<b>'+esc(home?.abbr||'Home')+'</b></div>'
+   :'<strong>'+esc(away?.abbr||away?.name||'Away')+' '+esc(away?.score??'—')+nflPossessionBall(away,holder)+' <span>–</span> '+esc(home?.score??'—')+nflPossessionBall(home,holder)+' '+esc(home?.abbr||home?.name||'Home')+'</strong>';
+  return '<div class="favorite-game"><small>'+league.toUpperCase()+' · '+esc(g.status?.detail||g.status?.state||'')+'</small>'+score+'</div>';
+ }).join('')+'</div>'+(pages>1?'<div class="row"><small>Page '+(page+1)+' of '+pages+' · '+rows.length+' games</small><button type="button" data-sports-next>Next</button></div>':'');
+}
 function chooseFavorite(league){const rows=allFavoriteGames().filter(x=>x.league===league);const current=league==='nfl'?nflData:mlbData;const active=rows.find(x=>x.key===activeGameKey&&x.data.game?.status?.state==='live');const previous=rows.find(x=>x.data.game?.id&&x.data.game.id===current?.game?.id);const data=(active||(previous&&gamePriority(previous.data)===gamePriority(rows[0]?.data)?previous:null)||rows[0])?.data||null;if(league==='nfl')nflData=data;else mlbData=data}
 // Baseline each game on first sight; only observed transitions produce notices.
 let sportsNoticeScope='',sportsNoticeQueue=[],sportsNoticeUntil=0;

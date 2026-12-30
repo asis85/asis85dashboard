@@ -51,3 +51,7 @@ This is based on the selected team's available schedule, not a fixed date range;
 ## Multi-team favorites (v4.1)
 
 In Dashboard Profiles → Widgets → Sports favorites, choose one to five NFL teams and one to five MLB teams. The Sports page also exposes favorites for existing destination settings. Pick single game (live priority), rotating games, or a paginated multi-game scoreboard. The same game is shown once when both participating teams are selected. Live games take priority; the scoreboard lists up to three games per page. Game Day takeover follows a live game until it ends or is dismissed. The legacy single-team fields retain the first selected team for existing native apps.
+
+### NFL timeouts (v4.14.3)
+
+Live NFL scores display remaining timeouts under each score in the Sports card, multi-game scoreboard and Game Day takeover. Filled bars are available timeouts; outlines are used. Counts come from the reported ESPN scoreboard or live situation, including the direct-browser fallback. Missing or stale values display `TO —` rather than zero. Halftime and overtime use new reported values, not locally guessed resets. If the overtime limit is unknown, only the reported number is shown. Native Apple apps have not changed.
