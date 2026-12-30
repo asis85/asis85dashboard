@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.14.4';
+const DASHBOARD_VERSION='4.15.0';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -18,7 +18,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,miniCalendarView:'month',calendarWeekStart:'sunday',calendarEventColors:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerStyle:'detailed',stockTickerMovement:'scroll',stockTickerSpeed:'medium',stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'20',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -71,6 +71,11 @@ let voyageSlide=0,voyageLast=Date.now();
 
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let calendarLastSuccessful=0,calendarStale=false;
+let calendarControl={mode:'dashboard',view:'month',seconds:120,quick:true};
+if(dedicatedDisplay&&s.cachedCalendarControls)calendarControl={...calendarControl,...s.cachedCalendarControls};
+let calendarView=calendarControl.view,calendarAnchor='',calendarOverride=null,calendarRotated=false,calendarElapsed=0,calendarModeLast=Date.now(),calendarViewSignature='',calendarMiniDay='';
+let gridCalendarScope='',gridCalendarCache=new Map(),gridCalendarPending=new Map();
+
 
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
@@ -117,7 +122,7 @@ const sharedFields=[
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
- 'photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','showUSHolidays','showBirthdayEvents',
+ 'photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','events',
  'voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -811,6 +816,7 @@ function applyRemoteControls(controls){
  lastDeviceRefreshNonce=nonce;
  $('displayProfileButton').hidden=!pairedDeviceToken||controls.allowLocalProfileSwitch!==true;
  if(revision===lastDeviceRevision)return;
+ setCalendarControls(controls);
  lastDeviceRevision=revision;
  if(typeof controls.viewingDistance==='string'){remoteReadability={viewingDistance:controls.viewingDistance,viewingDistanceFeet:controls.viewingDistanceFeet,viewingScreenInches:controls.viewingScreenInches,displayTextScale:controls.displayTextScale||100};Object.assign(s,remoteReadability)}
  tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\s*room\s*tv/i.test(deviceName)?'tv':'standard');
@@ -830,7 +836,7 @@ function applyRemoteControls(controls){
  if(controls.nightClock)hideMorningBriefing();
  render();
  refreshGameTakeover();
- tick();
+ tick();calendarModeTick();
 }
 const screenScheduleExtension='ojgghoeeeghdelepigfjcmlogkgmhole';
 let scheduleHeartbeatBusy=false,disconnectingDisplay=false;
@@ -1007,7 +1013,7 @@ const sizeLabels={small:'Small',medium:'Medium',large:'Wide'};
 function tileSize(name){const chosen=s.tileSizes?.[name];return Object.hasOwn(tileWidths,chosen)?chosen:'medium'}
 function applyTileSize(card,name){card.dataset.tileSize=tileSize(name);card.style.gridColumn='span '+tileWidths[tileSize(name)]}
 function layoutControlsHTML(name){return '<div class="tile-editor"><span class="tile-drag" draggable="true" role="button" tabindex="0" aria-label="Drag '+esc(name)+' to reorder" title="Drag to move">⠿ Move</span><span class="tile-size-name">'+sizeLabels[tileSize(name)]+'</span><button class="tile-step" data-layout-shift="-1" aria-label="Move '+esc(name)+' up">↑</button><button class="tile-step" data-layout-shift="1" aria-label="Move '+esc(name)+' down">↓</button><button class="tile-resizer" data-tile-resize title="Drag to resize, or click to cycle sizes" aria-label="Resize '+esc(name)+': '+sizeLabels[tileSize(name)]+'. Drag or click to change">↘</button></div>'}
-const widgetIcons={'Chores':'✓','Household Messages':'▤','Package Tracking':'📦','News':'▤','Plex Now Playing':'▣','Clock':'◷','Weather':'☁',"Today's Weather":'☀','7-Day Forecast':'☁','Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Photos':'▧','Birthdays & Holidays':'🎂','Stocks':'↗','Sports':'🏆'};
+const widgetIcons={'Chores':'✓','Household Messages':'▤','Package Tracking':'📦','News':'▤','Plex Now Playing':'▣','Clock':'◷','Weather':'☁',"Today's Weather":'☀','7-Day Forecast':'☁','Calendar':'▦','Mini Calendar':'▦','Now Playing':'♫','MyVoyageBoard':'⚓','Home Energy':'ϟ','Photos':'▧','Birthdays & Holidays':'🎂','Stocks':'↗','Sports':'🏆'};
 const SPORT_LEAD_TIME=21*86400000, SPORT_FINAL_GRACE=36*3600000;
 function sportSeasonState(league,now=Date.now()){
  const data=allFavoriteGames().find(x=>x.league===league)?.data||(league==='nfl'?nflData:mlbData);
@@ -1528,7 +1534,7 @@ function browserCardHTML(name){
  if(DashboardLayout.familyWidgets.includes(name))return familyHTML(name);
  if(name==='Plex Now Playing'||name==='Now Playing'&&s.plexMode==='card')return plexMediaHTML();
  const content=widget(name);
- return ['Clock','Calendar','Photos','MyVoyageBoard'].includes(name)||content.startsWith('<div class="tv-forecast-cards"')?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
+ return ['Clock','Calendar','Mini Calendar','Photos','MyVoyageBoard'].includes(name)||content.startsWith('<div class="tv-forecast-cards"')?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
 }
 function fitHeaderlessClock(card,content){
  content.style.removeProperty('--clock-headerless-size');
@@ -1705,6 +1711,7 @@ function updateClockInfo(){const box=$('clockInfo');if(!box)return;const html=cl
 function widget(n){
 if(n==='Clock')return clockCardHTML();
 if(n==='Weather'||weatherChoices.includes(n))return weather?(browserFourCardActive()||weatherChoices.includes(n)?compactWeatherHTML(n):weatherHTML()):'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';
+if(n==='Mini Calendar')return miniCalendarHTML();
 if(n==='Calendar'){
  if(browserFourCardActive())return pagedCalendarHTML();
  const today=localDayKey(dashboardNow());
@@ -1900,6 +1907,164 @@ function federalHolidays(year){
  ];
  return records.map(([title,date])=>({title,date:date.toISOString().slice(0,10),type:'holiday'}));
 }
+// Calendar grids use date-only keys for civil days (including all-day events),
+// not UTC midnight timestamps. Timed events use the display's configured zone.
+function calendarDate(key){return new Date(key+'T12:00:00Z')}
+function calendarMonthOffset(day,offset){
+ const d=calendarDate(day);return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+offset,1,12)).toISOString().slice(0,10);
+}
+function calendarGridDays(day,view){
+ const first=view==='month'?day.slice(0,7)+'-01':day;
+ const start=displayClock.shiftDay(first,-((calendarDate(first).getUTCDay()+(s.calendarWeekStart==='monday'?6:0))%7));
+ const count=view==='month'?42:7;
+ return Array.from({length:count},(_,i)=>displayClock.shiftDay(start,i));
+}
+function calendarGridScope(){return JSON.stringify([syncAccountId,syncRole,pairedDeviceToken,syncKey,isProfilePreview,profilePreviewReady])}
+function calendarGridRecord(month){
+ const scope=calendarGridScope();
+ if(scope!==gridCalendarScope){gridCalendarScope=scope;gridCalendarCache.clear();for(const pending of gridCalendarPending.values())pending.abort();gridCalendarPending.clear()}
+ return gridCalendarCache.get(month);
+}
+function fetchCalendarGrid(month){
+ const existing=calendarGridRecord(month);
+ if(existing&&Date.now()-existing.checked<120000||gridCalendarPending.has(month))return;
+ if(!(syncIdentityKnown&&syncRole!=='none'||isProfilePreview&&profilePreviewReady))return;
+ const scope=gridCalendarScope;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
+ gridCalendarPending.set(month,controller);
+ syncRequest('calendar-grid?month='+encodeURIComponent(month),{signal:controller.signal}).then(data=>{
+  if(scope!==calendarGridScope()||gridCalendarPending.get(month)!==controller)return;
+  if(data.month!==month||!Array.isArray(data.events))throw Error('Invalid calendar response');
+  gridCalendarCache.delete(month);gridCalendarCache.set(month,{events:data.events,stale:data.stale===true,checked:Date.now()});
+  while(gridCalendarCache.size>4)gridCalendarCache.delete(gridCalendarCache.keys().next().value);
+ }).catch(error=>{
+  if(scope!==calendarGridScope()||gridCalendarPending.get(month)!==controller)return;
+  gridCalendarCache.set(month,{events:error.status===401||error.status===409?[]:existing?.events||[],stale:true,checked:Date.now()});
+  while(gridCalendarCache.size>4)gridCalendarCache.delete(gridCalendarCache.keys().next().value);
+ }).finally(()=>{
+  clearTimeout(timeout);if(gridCalendarPending.get(month)===controller)gridCalendarPending.delete(month);
+  if(scope===calendarGridScope()){replaceWidgetOnly('Mini Calendar',false);renderCalendarView()}
+ });
+}
+function gridCalendarEvents(month,days){
+ const record=calendarGridRecord(month);
+ const holidays=s.showUSHolidays===false?[]:[...new Set(days.map(d=>Number(d.slice(0,4))))].flatMap(y=>federalHolidays(y)).map(e=>({...e,day:e.date,allDay:true,source:'holiday'}));
+ const special=householdOccasions.filter(e=>e.calendar).map(e=>({...e,day:e.date,allDay:true,source:'special-dates'}));
+ const manual=[...(Array.isArray(s.events)?s.events:[]),...(Array.isArray(remote.events)?remote.events:[])];
+ // Until a month response arrives, existing agenda events provide a useful
+ // preview, explicitly labelled as incomplete. Never use family feed data.
+ const connected=record?record.events:(syncRole!=='none'||isProfilePreview&&profilePreviewReady)?calendarEvents:[];
+ const seen=new Set(),out=new Map(days.map(d=>[d,[]]));
+ for(const e of [...manual,...connected,...special,...holidays]){
+  if(!e?.title||!e.date||!Number.isFinite(Date.parse(e.date)))continue;
+  const from=eventDayKey(e);if(!from)continue;
+  const allDay=isDisplayAllDay(e);
+  let through=from;
+  if(allDay&&/^\d{4}-\d{2}-\d{2}$/.test(e.endDay||''))through=displayClock.shiftDay(e.endDay,-1);
+  else if(e.end&&Number.isFinite(Date.parse(e.end))&&Date.parse(e.end)>Date.parse(e.date))through=localDayKey(new Date(Date.parse(e.end)-1));
+  if(through<from)through=from;
+  for(const day of days){
+   if(day<from||day>through)continue;
+   const key=JSON.stringify([day,e.title,allDay?'all-day':e.date,e.calendar||'',e.source||'']);
+   if(seen.has(key))continue;seen.add(key);
+   out.get(day).push({...e,allDay,continuation:day!==from});
+  }
+ }
+ for(const events of out.values())events.sort((a,b)=>Number(b.allDay)-Number(a.allDay)||Date.parse(a.date)-Date.parse(b.date));
+ return {out,note:record?(record.stale?'Some calendar events may be unavailable':''):syncIdentityKnown&&syncRole==='none'?'Sign in or pair to load connected events':'Loading connected events…'};
+}
+function gridEventColor(e){
+ if(s.calendarEventColors===false)return '#7dd3fc';
+ if(e.source==='holiday')return '#6ee7a0';
+ if(e.source==='special-dates'||/birthday|anniversary/i.test(e.title))return '#f9a8d4';
+ const colors=['#7dd3fc','#c4b5fd','#fcd34d','#5eead4','#fda4af','#93c5fd'];
+ let hash=0;for(const c of String(e.calendar||e.source||'personal'))hash=(hash*31+c.charCodeAt(0))>>>0;
+ return colors[hash%colors.length];
+}
+function gridEventTime(e){return e.allDay?'All day':e.continuation?'Continues':displayFormat(new Date(e.date),{hour:'numeric',minute:'2-digit'});}
+function calendarGridHTML(day,view,mini=false){
+ const today=localDayKey(dashboardNow()),month=day.slice(0,7);
+ const days=view==='agenda'?Array.from({length:7},(_,i)=>displayClock.shiftDay(day,i)):calendarGridDays(day,view);
+ const {out,note}=gridCalendarEvents(month,days);
+ const heading=view==='month'?displayClock.format(calendarDate(day),{month:'long',year:'numeric'},undefined,'UTC'):shortDayLabel(days[0])+' – '+shortDayLabel(days[days.length-1]);
+ const noteHTML=note?'<div class="calendar-grid-note" role="status">'+esc(note)+'</div>':'';
+ if(view==='agenda'){
+  const rows=days.flatMap(d=>out.get(d).map(e=>({d,e})));
+  return '<div class="calendar-grid-face calendar-agenda-face"><strong class="calendar-grid-heading">'+esc(heading)+'</strong><div class="calendar-grid-agenda">'+(rows.length?rows.slice(0,mini?5:100).map(({d,e})=>'<div class="calendar-grid-agenda-row"><span>'+esc(shortDayLabel(d))+'<small>'+esc(gridEventTime(e))+'</small></span><span style="border-left-color:'+gridEventColor(e)+'">'+esc(e.title)+'</span></div>').join(''):'<p>No events in this week'+(note?' received yet':'')+'</p>')+(rows.length>(mini?5:100)?'<small>+'+(rows.length-(mini?5:100))+' more events</small>':'')+'</div>'+noteHTML+'</div>';
+ }
+ const weekdays=days.slice(0,7).map(d=>'<span>'+esc(displayClock.format(calendarDate(d),{weekday:'short'},undefined,'UTC'))+'</span>').join('');
+ return '<div class="calendar-grid-face'+(mini?' mini':'')+'"><strong class="calendar-grid-heading">'+esc(heading)+'</strong><div class="calendar-weekdays">'+weekdays+'</div><div class="calendar-date-grid '+view+'" style="--calendar-rows:'+(days.length/7)+'">'+days.map(d=>{
+  const events=out.get(d),classes='calendar-date-cell'+(d===today?' current':'')+(view==='month'&&d.slice(0,7)!==month?' outside':'');
+  const labels=events.map(e=>e.title).join(', '),label=shortDayLabel(d)+(labels?' · '+labels:'');
+  const dots=[...new Set(events.map(gridEventColor))].slice(0,4).map(c=>'<i style="background:'+c+'"></i>').join('');
+  const titles=events.slice(0,view==='week'?7:2).map(e=>'<span class="calendar-event-chip" style="border-left-color:'+gridEventColor(e)+'">'+esc((view==='week'?gridEventTime(e)+' · ':'')+e.title)+'</span>').join('');
+  const remaining=events.length-(view==='week'?7:2);
+  return mini?'<span class="'+classes+'" aria-label="'+esc(label)+'"><b>'+Number(d.slice(8))+'</b><span class="calendar-dots">'+dots+'</span></span>':'<button type="button" class="'+classes+'" data-calendar-day="'+d+'" aria-label="'+esc(label)+'"><b>'+Number(d.slice(8))+'</b><span class="calendar-cell-events">'+titles+(remaining>0?'<small>+'+remaining+' more</small>':'')+'</span></button>';
+ }).join('')+'</div>'+noteHTML+'</div>';
+}
+function miniCalendarHTML(){
+ const today=localDayKey(dashboardNow()),view=['week','agenda'].includes(s.miniCalendarView)?s.miniCalendarView:'month';
+ return '<button type="button" class="mini-calendar-open" data-open-calendar aria-label="Open full-screen calendar">'+calendarGridHTML(today,view,true)+'</button>';
+}
+function setCalendarControls(controls){
+ const next={mode:['calendar','rotate','hybrid'].includes(controls.calendarDisplayMode)?controls.calendarDisplayMode:'dashboard',view:['week','agenda'].includes(controls.calendarView)?controls.calendarView:'month',seconds:[30,60,120,300].includes(controls.calendarRotateSeconds)?controls.calendarRotateSeconds:120,quick:controls.calendarQuickAccess!==false};
+ if(JSON.stringify(next)!==JSON.stringify(calendarControl)){
+  calendarControl=next;calendarView=next.view;calendarAnchor='';calendarOverride=null;calendarRotated=false;calendarElapsed=0;calendarViewSignature='';
+  if(dedicatedDisplay){s.cachedCalendarControls=next;cacheDashboardLocally()}
+ }
+}
+function calendarOpen(day){
+ calendarAnchor=day||localDayKey(dashboardNow());calendarView=calendarControl.view;calendarOverride=true;calendarRotated=true;calendarElapsed=0;calendarModeTick();
+ if(!$('calendarOverlay').hidden)$('calendarClose').focus();
+}
+function calendarClose(){
+ calendarOverride=false;calendarElapsed=0;calendarRotated=false;calendarModeTick();
+ if(!$('calendarButton').hidden)$('calendarButton').focus();
+}
+function calendarViewMove(direction){
+ const today=localDayKey(dashboardNow()),anchor=calendarAnchor||today;
+ const next=calendarView==='month'?calendarMonthOffset(anchor,direction):displayClock.shiftDay(anchor,direction*7);
+ const offset=(Number(next.slice(0,4))-Number(today.slice(0,4)))*12+Number(next.slice(5,7))-Number(today.slice(5,7));
+ if(Math.abs(offset)>12)return;
+ calendarAnchor=next;calendarViewSignature='';renderCalendarView();fetchCalendarGrid(next.slice(0,7));
+}
+function renderCalendarView(){
+ const overlay=$('calendarOverlay');if(!overlay||overlay.hidden)return;
+ const today=localDayKey(dashboardNow()),day=calendarAnchor||today,month=day.slice(0,7);
+ const p=activeAppearance||effectiveAppearance();
+ overlay.style.setProperty('--calendar-bg',p.backgroundColor);overlay.style.setProperty('--calendar-fg',p.textColor);overlay.style.setProperty('--calendar-accent',p.accentColor);
+ overlay.classList.toggle('calendar-hybrid',calendarControl.mode==='hybrid');
+ const html=calendarGridHTML(day,calendarView);
+ if(html!==calendarViewSignature){$('calendarViewContent').innerHTML=html;calendarViewSignature=html}
+ for(const button of overlay.querySelectorAll('[data-calendar-view]'))button.setAttribute('aria-pressed',String(button.dataset.calendarView===calendarView));
+ $('calendarSidebarTime').textContent=displayFormat(dashboardNow(),{hour:'numeric',minute:'2-digit'});
+ $('calendarSidebarDate').textContent=displayFormat(dashboardNow(),{weekday:'long',month:'long',day:'numeric'});
+ $('calendarSidebarWeather').textContent=weather?.current?Math.round(weather.current.temperature_2m)+'°'+s.unit:'Weather unavailable';
+ const sidebar=upcomingCalendarEvents().slice(0,4).map(e=>'<p><small>'+esc(shortDayLabel(eventDayKey(e))+' · '+(isDisplayAllDay(e)?'All day':gridEventTime(e)))+'</small>'+esc(e.title)+'</p>').join('')||'<p>No upcoming events</p>';
+ if($('calendarSidebarAgenda').innerHTML!==sidebar)$('calendarSidebarAgenda').innerHTML=sidebar;
+}
+function calendarModeTick(){
+ const overlay=$('calendarOverlay');if(!overlay)return;
+ const now=Date.now(),dt=Math.min(1500,Math.max(0,now-calendarModeLast));calendarModeLast=now;
+ const today=localDayKey(dashboardNow());
+ $('calendarButton').hidden=!calendarControl.quick||isProfilePreview;
+ const blocked=takeoverBlocked()||dashboardScreenSleeping()||Date.now()<nativeSettingsHoldUntil||['gameTakeover','plexOverlay','photoFrame','pairingRestoreNotice','dashboardStartupNotice'].some(id=>$(id)?.hidden===false);
+ if(!blocked&&calendarControl.mode==='rotate'){
+  calendarElapsed+=dt;
+  if(calendarElapsed>=calendarControl.seconds*1000){calendarElapsed=0;calendarOverride=null;calendarRotated=!calendarRotated}
+ }
+ const wanted=calendarOverride!==null?calendarOverride:calendarControl.mode==='calendar'||calendarControl.mode==='hybrid'||calendarControl.mode==='rotate'&&calendarRotated;
+ const show=!!wanted&&!blocked&&(!dedicatedDisplay||syncIdentityKnown&&syncRole==='display');
+ if(show&&overlay.hidden)calendarViewSignature='';
+ overlay.hidden=!show;
+ const main=document.querySelector('main');if(main&&main.inert!==show)main.inert=show;
+ if(show){renderCalendarView();fetchCalendarGrid((calendarAnchor||today).slice(0,7))}
+ if($('grid')?.querySelector('[data-widget="Mini Calendar"]')){
+  fetchCalendarGrid(today.slice(0,7));
+  if(calendarMiniDay!==today){calendarMiniDay=today;replaceWidgetOnly('Mini Calendar',false)}
+ }
+}
+
 function upcomingOccasions(){
  const today=localDayKey(dashboardNow());
  const cutoff=displayClock.shiftDay(today,65);
@@ -3118,9 +3283,9 @@ async function refreshHouseholdFeed(){
   if(generation!==householdGeneration||householdScopeKey()!==householdScope)return;
   const changed=JSON.stringify(householdOccasions)!==JSON.stringify(data.occasions||[]);
   householdOccasions=Array.isArray(data.occasions)?data.occasions:[];scheduledMessages=Array.isArray(data.messages)?data.messages:[];
-  if(changed){replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');updateClockInfo()}
+  if(changed){replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');replaceWidgetOnly('Mini Calendar',false);renderCalendarView();updateClockInfo()}
   scheduledMessageTick();
- }catch(error){if(generation===householdGeneration){scheduledMessages=[];if(error.status===401){householdOccasions=[];hideScheduledMessage();replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');updateClockInfo()}}}
+ }catch(error){if(generation===householdGeneration){scheduledMessages=[];if(error.status===401){householdOccasions=[];hideScheduledMessage();replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('Calendar');replaceWidgetOnly('Mini Calendar',false);renderCalendarView();updateClockInfo()}}}
  finally{clearTimeout(timeout);if(generation===householdGeneration)householdBusy=false}
 }
 function hideScheduledMessage(){
@@ -3495,3 +3660,21 @@ $('photoFrameButton').onclick=()=>{frameManual=true;framePauseUntil=0;photoFrame
 $('photoFrame').addEventListener('click',leavePhotoFrame);
 document.addEventListener('keydown',e=>{if(!$('photoFrame').hidden&&(e.key==='Escape'||e.key==='Enter'||e.key===' ')){leavePhotoFrame();e.preventDefault()}});
 setInterval(photoFrameTick,1000);
+
+$('calendarButton').addEventListener('click',()=>calendarOpen());
+$('calendarClose').addEventListener('click',calendarClose);
+$('calendarPrevious').addEventListener('click',()=>calendarViewMove(-1));
+$('calendarNext').addEventListener('click',()=>calendarViewMove(1));
+$('calendarToday').addEventListener('click',()=>{calendarAnchor=localDayKey(dashboardNow());calendarViewSignature='';calendarModeTick()});
+$('calendarOverlay').addEventListener('click',e=>{
+ const button=e.target.closest('[data-calendar-view],[data-calendar-day]');
+ if(!button)return;
+ if(button.dataset.calendarView)calendarView=button.dataset.calendarView;
+ else{calendarAnchor=button.dataset.calendarDay;calendarView='agenda'}
+ calendarViewSignature='';calendarModeTick();
+ if(button.dataset.calendarDay)$('calendarOverlay').querySelector('[data-calendar-view=agenda]').focus();
+});
+$('grid').addEventListener('click',e=>{if(e.target.closest('[data-open-calendar]'))calendarOpen()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('calendarOverlay').hidden){e.preventDefault();calendarClose()}});
+setInterval(calendarModeTick,1000);
+calendarModeTick();

@@ -141,6 +141,19 @@ test('Google/Microsoft connect, explicit purpose, iCloud recurrence, cache race,
   assert.deepEqual(standard.events.map(e=>e.title),['Work meeting']);
   assert.ok(!JSON.stringify(standard).includes('PRIVATE'));
   assert.deepEqual((await req('/dashboard-sync/calendar',{headers:device,cookie:guest})).data.events.map(e=>e.title),['Work meeting']);
+  const month=new Date().toISOString().slice(0,7),gridPath='/dashboard-sync/calendar-grid?month='+month;
+  await req(gridPath,{status:401});
+  await req('/dashboard-sync/calendar-grid?month=bad',{cookie:admin,status:400});
+  await req('/dashboard-sync/calendar-grid?month=1900-01',{cookie:admin,status:400});
+  const grid=(await req(gridPath,{headers:device,cookie:guest})).data;
+  assert.equal(grid.month,month);assert.deepEqual(grid.events.map(e=>e.title),['Work meeting']);
+  assert.ok(grid.events[0].end);assert.ok(!JSON.stringify(grid).includes('PRIVATE'));
+  assert.deepEqual((await req(gridPath,{cookie:guest})).data.events,[]);
+  assert.deepEqual((await req(gridPath,{cookie:admin})).data.events,grid.events);
+  // A cached month is invalidated on calendar purpose changes, too.
+  await select('google',{selected:['work','family'],familyCalendarIds:['work','family']});
+  assert.deepEqual((await req(gridPath,{headers:device})).data.events,[]);
+  await select('google',{selected:['work','family'],familyCalendarIds:['family']});
   const family=(await req('/family-calendar',{cookie:admin})).data;
   assert.deepEqual(new Set(family.messages.map(e=>e.title)),new Set(['Family message','Outlook family','iCloud family']));
   assert.equal(family.messages.filter(e=>e.title==='iCloud family').length,2);

@@ -382,3 +382,12 @@ markers and history retention are unchanged.
 - Viewing distance only shows custom feet for Custom; screen diagonal is inactive in Standard; the calculated text-size estimate uses the dashboard layout formula (before profile overrides and fitting).
 - Software update history shows five events and an expandable remainder. System Management puts device commands first; command/recovery histories are collapsed and retain their existing server/device reporting limits.
 - Destructive commands still require confirmation and password, with factory reset in Security; password is cleared on cancellation or submission. Maintenance options are shown only when enabled.
+
+### Calendar Mode (v4.15.0)
+
+- **Profiles → Layout:** select **Mini Calendar** in any of the four rotating slots. Set the slot rotation interval, or choose Do not rotate for a permanent calendar. The existing Calendar agenda widget is unchanged.
+- **Profiles → Widgets → Calendar:** select Month, Week or Agenda for the Mini Calendar, choose Sunday or Monday as the first weekday, and enable/disable color-coded events.
+- **Connected Displays → Display preferences:** select Standard dashboard, Full-screen calendar, Rotate dashboard and calendar, or Calendar + dashboard. Choose the default view, rotation duration and optional Calendar header button, then Save device. Changes apply at the next display heartbeat.
+- On a touchscreen or using browser keyboard navigation, open Calendar from the header or Mini Calendar, navigate up to twelve months in either direction, choose a view, or select a day to see its events. Return to Dashboard or press Escape. In rotation mode the selected face rotates automatically; active Sports/Plex, photo frame, reminders, chores, pairing and screen sleep take precedence.
+- The hybrid view includes the calendar alongside the current clock, date, weather and next events. Events respect the assigned display time zone and existing selected calendar accounts. Month reads are authenticated and tenant-scoped; calendars designated for household messages/packages remain excluded. Existing provider connections need no migration or reconnection. Special dates follow the existing household feed and US holiday profile preference.
+- Calendar Mode and Mini Calendar currently run on web, Samsung browsers and Home OS. Older native Apple apps retain their existing compatible slots and agenda; native calendar presentation requires a separate app update.
