@@ -160,7 +160,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.0';
+const DASHBOARD_VERSION='4.15.1';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -858,7 +858,7 @@ app.get('/public/stocks',async(req,res)=>{
    // the entire range, not yesterday. Prefer an explicit regular close or
    // the last candle of the immediately preceding observed session.
    const previous=positive(meta?.regularMarketPreviousClose)??previousSessionClose;
-   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous,openPrice:openingPrice,openingDay,dayHigh:positive(meta?.regularMarketDayHigh)??dayHigh,dayLow:positive(meta?.regularMarketDayLow)??dayLow,currency:String(meta?.currency||'').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
+   const quote={symbol,name:String(meta?.shortName||meta?.longName||symbol).slice(0,80),price,previous,openPrice:openingPrice,openingDay,dayHigh:positive(meta?.regularMarketDayHigh)??dayHigh,dayLow:positive(meta?.regularMarketDayLow)??dayLow,yearHigh:positive(meta?.fiftyTwoWeekHigh),yearLow:positive(meta?.fiftyTwoWeekLow),currency:String(meta?.currency||'').slice(0,5),marketTime:meta?.regularMarketTime||null,state,chart:series,chartDay:dayKey,source:'Yahoo Finance (unofficial, may be delayed)'};
    putCache(marketCache,symbol,quote);return quote;
   }catch(error){
    const stored=marketCache.get(symbol)?.data;
@@ -1544,7 +1544,7 @@ const dashboardConfigKeys=new Set([
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1661,10 +1661,11 @@ function sanitizeDashboardConfig(input){
   if(key==='viewingScreenInches'&&(!Number.isFinite(value)||(value!==0&&(value<7||value>120))))throw Error('Invalid screen size');
   if(key==='stockLogos'&&typeof value!=='boolean')throw Error('Invalid stock logo preference');
   if(key==='stockLogoSize'&&![80,100,125].includes(value))throw Error('Invalid stock logo size');
+  if(key==='stockTickerLayout'&&!['auto','large','balanced','compact'].includes(value))throw Error('Invalid stock ticker layout');
   if(key==='stockTickerStyle'&&!['detailed','compact'].includes(value))throw Error('Invalid stock ticker style');
   if(key==='stockTickerMovement'&&!['scroll','rotate'].includes(value))throw Error('Invalid stock ticker movement');
   if(key==='stockTickerSpeed'&&!['slow','medium','fast'].includes(value))throw Error('Invalid stock ticker speed');
-  if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
+  if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
   if(key==='miniCalendarView'&&!['month','week','agenda'].includes(value))throw Error('Invalid mini calendar view');
   if(key==='calendarWeekStart'&&!['sunday','monday'].includes(value))throw Error('Invalid calendar week start');
   if(key==='calendarEventColors'&&typeof value!=='boolean')throw Error('Invalid calendar event colors');

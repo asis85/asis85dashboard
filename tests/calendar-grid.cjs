@@ -46,6 +46,15 @@ const events=[{title:'Past event',date:'2026-12-04T15:00:00Z',source:'google',ca
   assert.equal(await mini.locator('.calendar-date-cell[aria-label*="Past event"] .calendar-dots i').count(),1);
   const miniBounds=await mini.evaluate(e=>({content:e.querySelector('.widget-content').getBoundingClientRect().bottom,grid:e.querySelector('.calendar-date-grid').getBoundingClientRect().bottom}));
   assert.ok(miniBounds.grid<=miniBounds.content+1);
+  // Larger wall text and colored indicators must remain inside every date cell.
+  await page.evaluate(()=>{s.viewingDistance='room';s.viewingScreenInches=14;render()});
+  for(const [width,height] of [[1920,1080],[1366,768],[1024,600]]){
+   await page.setViewportSize({width,height});await page.waitForTimeout(100);
+   const dates=await mini.locator('.calendar-date-cell').evaluateAll(cells=>cells.map(c=>{const r=c.getBoundingClientRect(),b=c.querySelector('b').getBoundingClientRect();return {day:c.innerText,clipped:b.top<r.top-1||b.bottom>r.bottom+1||[...c.querySelectorAll('.calendar-dots i')].some(i=>i.getBoundingClientRect().bottom>r.bottom+1)}}));
+   assert.ok(dates.every(d=>!d.clipped),JSON.stringify({width,height,dates}));
+   assert.equal(await mini.locator('.calendar-date-cell.current b').evaluate(e=>getComputedStyle(e).color),'rgb(56, 189, 248)');
+  }
+  await page.setViewportSize({width:1366,height:768});
   assert.equal(network,1);
   await mini.locator('[data-open-calendar]').click();
   const overlay=page.locator('#calendarOverlay');

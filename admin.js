@@ -1,3 +1,5 @@
+const tickerFieldControls=[['profileTickerNames', 'stockTickerNames'], ['profileTickerSymbol', 'stockTickerSymbol'], ['profileTickerPrice', 'stockTickerPrice'], ['profileTickerDollarChange', 'stockTickerDollarChange'], ['profileTickerPercentChange', 'stockTickerPercentChange'], ['profileTickerOpen', 'stockTickerOpen'], ['profileTickerPrevious', 'stockTickerPrevious'], ['profileTickerRange', 'stockTickerRange'], ['profileTickerYearRange', 'stockTickerYearRange'], ['profileTickerCharts', 'stockTickerCharts'], ['profileTickerMarket', 'stockTickerMarket'], ['profileTickerUpdated', 'stockTickerUpdated']];
+const tickerDefault=(key,settings)=>['stockTickerPrevious','stockTickerYearRange'].includes(key)?settings[key]===true:settings[key]!==false;
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1055,10 +1057,9 @@ function cloneProfileConfig(source){
  initial.viewingScreenInches=Number.isFinite(initial.viewingScreenInches)&&initial.viewingScreenInches>=7&&initial.viewingScreenInches<=120?initial.viewingScreenInches:0;
  initial.stockLogos=initial.stockLogos!==false;
  initial.stockLogoSize=[80,100,125].includes(initial.stockLogoSize)?initial.stockLogoSize:100;
- initial.stockTickerStyle=initial.stockTickerStyle==='compact'?'compact':'detailed';
- initial.stockTickerMovement=initial.stockTickerMovement==='rotate'?'rotate':'scroll';
- initial.stockTickerSpeed=['slow','medium','fast'].includes(initial.stockTickerSpeed)?initial.stockTickerSpeed:'medium';
- for(const key of ['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'])initial[key]=initial[key]!==false;
+ initial.stockTickerLayout=['auto','large','balanced','compact'].includes(initial.stockTickerLayout)?initial.stockTickerLayout:'auto';
+ for(const [,key] of tickerFieldControls)initial[key]=tickerDefault(key,initial);
+ initial.stockRotateInterval=String(initial.stockRotateInterval??'15');
  initial.sportsBranding=['full','subtle','neutral'].includes(initial.sportsBranding)?initial.sportsBranding:'full';
  initial.sportsBrandLogos=initial.sportsBrandLogos===true;
  initial.familyMessagesSkipEmpty=initial.familyMessagesSkipEmpty!==false;
@@ -1219,11 +1220,9 @@ function renderProfileStudio(){
  $('profileTickerSymbols').value=profileDraft.settings.stockSymbols??'AAPL,MSFT,NVDA';
  $('profileStockLogos').checked=profileDraft.settings.stockLogos!==false;
  $('profileStockLogoSize').value=String(profileDraft.settings.stockLogoSize);
- $('profileTickerStyle').value=profileDraft.settings.stockTickerStyle;
- $('profileTickerMovement').value=profileDraft.settings.stockTickerMovement;
- $('profileTickerSpeed').value=profileDraft.settings.stockTickerSpeed;
- setProfileSelect('profileTickerRotation',profileDraft.settings.stockRotateInterval??'20');
- for(const [id,key] of [['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']])$(id).checked=profileDraft.settings[key]!==false;
+ $('profileTickerLayout').value=profileDraft.settings.stockTickerLayout;
+ setProfileSelect('profileTickerRotation',profileDraft.settings.stockRotateInterval??'15');
+ for(const [id,key] of tickerFieldControls)$(id).checked=tickerDefault(key,profileDraft.settings);
  $('profileSportsSettings').innerHTML=sportsSettingsHTML(profileDraft.settings);
  for(const [id,key] of profileExperienceFields){const el=$(id);if(el.type==='checkbox')el.checked=profileDraft.settings[key]===true;else el.value=profileDraft.settings[key]}
  updateProfileLayoutControls();
@@ -1249,9 +1248,7 @@ function updateProfileLayoutControls(){
  updateSettingsNavigation();
  $('profileNewsShortcut').hidden=!DashboardLayout.bottomWidgets(profileDraft.settings).includes('news');
  updateNewsControls();
- $('profileTickerDetails').hidden=profileDraft.settings.stockTickerStyle==='compact';
- $('profileTickerRotationRow').hidden=false;
- $('profileTickerSpeed').disabled=profileDraft.settings.stockTickerMovement==='rotate';
+
 }
 function updateTakeoverControls(){
  const s=profileDraft.settings,mode=s.plexMode||'off';
@@ -1596,9 +1593,14 @@ for(const [id,field] of [['profileBottomStripMode','bottomStripMode'],['profileB
   const label=$('profileTVSlots').querySelector('[data-select-slot="4"] strong');if(label)label.textContent=bottomLabel(profileDraft.settings);markProfileChanged();
  };
 }
-for(const [id,key] of [['profileStockLogos','stockLogos'],['profileStockLogoSize','stockLogoSize'],['profileTickerStyle','stockTickerStyle'],['profileTickerMovement','stockTickerMovement'],['profileTickerSpeed','stockTickerSpeed'],['profileTickerRotation','stockRotateInterval'],['profileTickerNames','stockTickerNames'],['profileTickerCharts','stockTickerCharts'],['profileTickerOpen','stockTickerOpen'],['profileTickerRange','stockTickerRange']]){
+for(const [id,key] of [['profileStockLogos','stockLogos'],['profileStockLogoSize','stockLogoSize'],['profileTickerLayout','stockTickerLayout'],['profileTickerRotation','stockRotateInterval'],...tickerFieldControls]){
  $(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:key==='stockLogoSize'?Number(e.target.value):e.target.value;markProfileChanged()};
 }
+for(const [id,all] of [['profileTickerAll',true],['profileTickerEssential',false]])$(id).onclick=()=>{
+ if(!profileDraft)return;
+ for(const [field,key] of tickerFieldControls){const checked=all||['stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerMarket'].includes(key);profileDraft.settings[key]=checked;$(field).checked=checked}
+ profileDraft.settings.stockLogos=true;$('profileStockLogos').checked=true;markProfileChanged();
+};
 $('profileTickerSymbols').oninput=e=>{if(!profileDraft)return;profileDraft.settings.stockSymbols=e.target.value;markProfileChanged()};
 for(const [id,key] of profileExperienceFields)$(id).onchange=e=>{if(!profileDraft)return;profileDraft.settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;markProfileChanged()};
 $('profileWeatherRotation').onchange=e=>{
