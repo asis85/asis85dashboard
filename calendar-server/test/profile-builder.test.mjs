@@ -64,8 +64,9 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileStripSection').hidden,true);
   change($('profileLayoutMode'),'five');
   assert.equal($('profileClassicWidgets'),null);
-  assert.equal($('profileTickerStyle').value,'detailed');
-  assert.equal($('profileTickerMovement').value,'scroll');
+  assert.equal($('profileTickerLayout').value,'auto');
+  assert.equal($('profileTickerPrevious').checked,false);
+  assert.equal($('profileTickerDollarChange').checked,true);
   $('profileTabs').querySelector('[data-profile-tab="widgets"]').click();
   assert.equal(doc.querySelector('[data-profile-panel="layout"]').hidden,true);
   assert.equal(doc.querySelector('[data-profile-panel="widgets"]').hidden,false);
@@ -75,7 +76,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   change($('profileTakeoverPriority'),'rotate');assert.equal($('profileTakeoverRotationControls').hidden,false);change($('profileTakeoverPlexSeconds'),'120');change($('profileTakeoverSportsSeconds'),'15');$('profileSportsNotify').click();change($('profileSportsNotifyPosition'),'top');
   change($('profilePlexMode'),'takeover');assert.equal($('profilePlexSlotControls').hidden,false);assert.equal($('profileCinemaControls').hidden,true);change($('profilePlexSlot'),'2');change($('profilePlexPlayer'),'Living room');
   change($('profilePlexArtworkSource'),'plex');change($('profilePlexEpisodeArt'),'season');change($('profilePlexMode'),'full');assert.equal($('profilePlexSlotControls').hidden,true);assert.equal($('profileCinemaControls').hidden,false);change($('profilePlexDimming'),'55');$('profilePlexBackdrop').click();assert.equal($('profilePlexDimmingControls').hidden,true);$('profilePlexBackdrop').click();change($('profilePlexMode'),'takeover');$('profilePlexFinish').click();
-  change($('profileTickerSpeed'),'fast');
+  change($('profileTickerLayout'),'balanced');$('profileTickerPrevious').click();$('profileTickerUpdated').click();
   change($('profileTheme'),'ocean');input($('profileOpacity'),'35');
   change($('profileAppearanceSlot'),'4');
   input($('profileCardColors').querySelector('[data-card-color="textColor"]'),'#f4d78a');
@@ -183,7 +184,9 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal(saved[0].settings.bottomStripEnabled,true);
   assert.equal(saved[0].settings.bottomStripHeight,18);
   assert.equal(saved[0].settings.appearanceTheme,'ocean');assert.equal(saved[0].settings.cardOpacity,35);assert.equal(saved[0].settings.cardAppearance['4'].textColor,'#f4d78a');
-  assert.equal(saved[0].settings.stockTickerSpeed,'fast');
+  assert.equal(saved[0].settings.stockTickerLayout,'balanced');
+  assert.equal(saved[0].settings.stockTickerPrevious,true);
+  assert.equal(saved[0].settings.stockTickerUpdated,false);
   assert.equal(saved[0].settings.stockTickerCharts,false);
   assert.equal(saved[0].settings.stockSymbols,'NCLH,AAPL');
   // The unified browser layout reuses legacy native slots and strip choices.

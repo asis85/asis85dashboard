@@ -127,16 +127,10 @@ function landscape(bounds){
   const mobile=await layoutBounds(page);assert.equal(mobile.cards[0].x,mobile.cards[1].x);assert.ok(mobile.strip.y>=mobile.cards[3].bottom);assert.ok(mobile.page[0]<=390);
   await page.setViewportSize({width:1920,height:1080});
   await page.evaluate(()=>{
-   s.stockTickerMovement='scroll';s.stockTickerStyle='detailed';s.bottomStripMode='stocks';
+   s.stockTickerLayout='auto';s.bottomStripMode='stocks';s.stockTickerCharts=true;
    marketData={quotes:[marketData.quotes[0]]};renderBrowserBottomStrip();
   });
-  const track=page.locator('.ticker-track.ticker-moving');
-  await track.waitFor();
-  const animation=await track.evaluate(el=>{
-   const style=getComputedStyle(el);
-   return {count:style.animationIterationCount,distance:parseFloat(style.getPropertyValue('--ticker-distance')),copies:el.querySelectorAll('.ticker-copy').length};
-  });
-  assert.equal(animation.count,'infinite');
+  await page.locator('.ticker-track.ticker-static').waitFor();
   await page.locator('.ticker-card .stock-company-logo').first().waitFor();
   await page.waitForFunction(()=>document.querySelector('.ticker-card .stock-company-logo')?.naturalWidth>0);
   assert.ok(await page.locator('.ticker-card .stock-sparkline').count()>0);
@@ -144,8 +138,39 @@ function landscape(bounds){
   assert.equal(await page.locator('.ticker-card .stock-company-logo').count(),0);
   assert.ok(await page.locator('.ticker-card .stock-sparkline').count()>0);
   await page.evaluate(()=>{s.stockLogos=true;renderBrowserBottomStrip()});
-
-  assert.ok(animation.distance<0&&animation.copies>1);
+  assert.equal(await page.locator('.ticker-copy').count(),0);
+  // With every field enabled, the cards must fit the real display rather
+  // than clip a statistic or silently remove it. Include long issuer names.
+  const fullQuotes=quotes.map((q,i)=>({...q,name:i===0?'A Long International Corporation Name':q.name,price:1234.56,previous:1245.26,openPrice:1240.15,dayHigh:1255.65,dayLow:1222.31,yearHigh:1456.78,yearLow:945.32,marketTime:1798644000}));
+  await page.evaluate(data=>{
+   Object.assign(s,{bottomStripWidgets:['stocks'],stockTickerLayout:'auto',viewingDistance:'room',viewingScreenInches:14,viewingDistanceFeet:7});
+   for(const key of tickerFields)s[key]=true;
+   marketData={quotes:data};tickerPageStart=0;tickerPageLast=Date.now();renderBrowserBottomStrip();
+  },fullQuotes);
+  const inspectTicker=()=>page.locator('.ticker-group').evaluate(group=>{
+   const view=group.closest('.ticker-viewport').getBoundingClientRect();
+   return [...group.children].map(c=>({symbol:c.getAttribute('aria-label'),text:c.textContent,font:parseFloat(getComputedStyle(c.querySelector('.ticker-price-line>b')).fontSize),clipped:[...c.querySelectorAll('.ticker-name,.ticker-price-line,.ticker-stats span,.ticker-quote-status,.stock-sparkline')].some(el=>{const r=el.getBoundingClientRect();return r.left<view.left-1||r.right>view.right+1||r.top<view.top-1||r.bottom>view.bottom+1||el.scrollWidth>el.clientWidth+1})}));
+  });
+  for(const [width,height] of [[1920,1080],[1366,768],[1024,600],[390,844]]){
+   await page.setViewportSize({width,height});await page.waitForTimeout(150);
+   const cards=await inspectTicker();
+   assert.ok(cards.length>=1,JSON.stringify({width,height,cards}));
+   assert.ok(cards.every(c=>!c.clipped&&/Prev. close.*52w high.*52w low/s.test(c.text)&&c.text.includes('Updated')),JSON.stringify({width,height,cards}));
+   assert.ok(cards.every(c=>c.font>=15),JSON.stringify({width,height,cards}));
+   if(width===1366)await page.screenshot({path:'/tmp/dx-adaptive-preview.png'});
+  }
+  await page.setViewportSize({width:1366,height:768});
+  await page.waitForTimeout(150);
+  const denseCount=await page.locator('.ticker-group .ticker-card').count();
+  await page.evaluate(()=>{for(const key of tickerFields)s[key]=['stockTickerSymbol','stockTickerPrice','stockTickerPercentChange'].includes(key);renderBrowserBottomStrip()});
+  await page.waitForTimeout(150);
+  assert.ok(await page.locator('.ticker-group .ticker-card').count()>denseCount,'fewer selected fields should fit more stocks');
+  assert.equal(await page.locator('.ticker-stats').count(),0);
+  assert.equal(await page.locator('.ticker-quote-status').count(),0);
+  assert.equal(await page.locator('.ticker-change').first().innerText().then(t=>t.includes('$')),false);
+  await page.evaluate(()=>{tickerPageLast=0;rotateBrowserBottomStrip()});
+  await page.waitForTimeout(150);
+  await page.setViewportSize({width:1920,height:1080});
   await page.evaluate(()=>{s.bottomStripEnabled=false;render()});
   assert.equal(await page.locator('#browserBottomStrip').count(),0);
   assert.equal(await page.locator('.browser-four-card').count(),4);
@@ -165,7 +190,7 @@ function landscape(bounds){
   assert.match(await page.locator('#plexOverlay').evaluate(el=>el.style.getPropertyValue('--plex-backdrop')),/data:image\/png/);
   plexPlayback=null;await page.evaluate(()=>refreshPlex());
   assert.equal(await page.locator('#plexOverlay').isVisible(),false);
-  assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation and continuous single-symbol ticker passed.');
+  assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation and selectable adaptive ticker passed.');
   await page.close();
   // The reported regression occurs in a wide, short browser window. Test
   // the inner text/metric geometry, not only whether the card itself fits.
