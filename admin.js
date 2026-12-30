@@ -259,6 +259,15 @@ function deviceReadabilityHTML(d){
  '<label>Screen diagonal in inches (0 = no size adjustment)<input type="number" data-readability="viewingScreenInches" min="0" max="120" step="any" value="'+inches+'"></label>'+
  '<label>Additional text scaling<select data-readability="displayTextScale">'+[80,90,100,110,120,130,140,150,160].map(n=>'<option value="'+n+'" '+(n===scale?'selected':'')+'>'+n+'%</option>').join('')+'</select></label><p class="subtle">Applies only to this display, regardless of profile. Detailed cards adapt to viewing distance. Additional scaling applies to all cards; individual profile card scales and fit limits may override the calculated size.</p><p class="readability-estimate" data-readability-estimate></p>';
 }
+function calendarDeviceHTML(d){
+ const c=d.controls||{},options=(field,values,def)=>values.map(([value,label])=>'<option value="'+value+'" '+(String(c[field]??def)===String(value)?'selected':'')+'>'+label+'</option>').join('');
+ return '<h4>Calendar &amp; display mode</h4><p class="subtle">Controls the web or Home OS display. Native Apple apps use their existing calendar card until updated.</p>'+
+ '<label>Default display mode<select data-calendar-device="calendarDisplayMode">'+options('calendarDisplayMode',[['dashboard','Standard dashboard'],['calendar','Full-screen calendar'],['rotate','Rotate dashboard and calendar'],['hybrid','Calendar + dashboard']], 'dashboard')+'</select></label>'+
+ '<label>Default calendar view<select data-calendar-device="calendarView">'+options('calendarView',[['month','Month'],['week','Week'],['agenda','Agenda']],'month')+'</select></label>'+
+ '<label>Rotation interval<select data-calendar-device="calendarRotateSeconds">'+options('calendarRotateSeconds',[[30,'30 seconds'],[60,'1 minute'],[120,'2 minutes'],[300,'5 minutes']],120)+'</select></label>'+
+ '<label class="check"><input type="checkbox" data-calendar-device="calendarQuickAccess" '+(c.calendarQuickAccess!==false?'checked':'')+'> Show calendar quick-access button</label>';
+}
+function deviceCalendarValues(card){return Object.fromEntries([...card.querySelectorAll('[data-calendar-device]')].map(el=>[el.dataset.calendarDevice,el.type==='checkbox'?el.checked:el.dataset.calendarDevice==='calendarRotateSeconds'?Number(el.value):el.value]))}
 function deviceReadabilityValues(card){return Object.fromEntries([...card.querySelectorAll('[data-readability]')].map(el=>[el.dataset.readability,el.dataset.readability==='viewingDistance'?el.value:Number(el.value)]))}
 function updateReadabilityEditor(card){
  const values=deviceReadabilityValues(card),custom=card.querySelector('[data-custom-distance]'),diagonal=card.querySelector('[data-readability="viewingScreenInches"]');
@@ -397,7 +406,7 @@ function deviceEditor(d){
  '<section class="device-panel" data-device-panel="appearance" hidden><h3>Display preferences</h3><div class="device-actions">'+
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label></div>'+
- deviceReadabilityHTML(d)+deviceAppearanceHTML(d)+
+ deviceReadabilityHTML(d)+deviceAppearanceHTML(d)+calendarDeviceHTML(d)+
  '<h4>Dashboard header buttons</h4><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+'</label>').join('')+
@@ -703,6 +712,7 @@ $('page-displays').onclick=async e=>{
     allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
     localProfileIds:card.querySelector('[data-profile-restrict]').checked?[...card.querySelectorAll('[data-allowed-profile]:checked')].map(el=>el.value):null,
     ...deviceReadabilityValues(card),
+    ...deviceCalendarValues(card),
     displayTimeZone:card.querySelector('[data-display-zone]').value,
     name:cleanName(card.querySelector('.device-label').value),
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
@@ -1083,7 +1093,7 @@ function activeProfileSlots(settings){return settings.tvBrowserSlots||splitLegac
 function storeProfileSlots(settings,slots){
  settings.tvBrowserSlots=slots;
  const previous=DashboardLayout.slots(settings);
- settings.tvSlots=slots.map((slot,i)=>{const widgets=[...new Set(slot.widgets.filter(w=>w!=='News'&&w!=='Chores'&&!DashboardLayout.familyWidgets.includes(w)).map(w=>weatherChoices.includes(w)?'Weather':w))];return {...slot,widgets:widgets.length||!slot.widgets.some(w=>w==='News'||w==='Chores'||DashboardLayout.familyWidgets.includes(w))?widgets:previous[i].widgets}});
+ settings.tvSlots=slots.map((slot,i)=>{const widgets=[...new Set(slot.widgets.filter(w=>w!=='News'&&w!=='Chores'&&w!=='Mini Calendar'&&!DashboardLayout.familyWidgets.includes(w)).map(w=>weatherChoices.includes(w)?'Weather':w))];return {...slot,widgets:widgets.length||!slot.widgets.some(w=>w==='News'||w==='Chores'||w==='Mini Calendar'||DashboardLayout.familyWidgets.includes(w))?widgets:previous[i].widgets}});
 }
 function defaultTVSlots(){
  return [
@@ -1117,6 +1127,7 @@ function profileSample(widget){
   "Today's Weather":['☀','68°F','Current conditions'],
   '7-Day Forecast':['☁','Mon – Sun','Highs, lows and rain'],
   'Calendar':['▤','Upcoming','3 events today'],
+  'Mini Calendar':['▦','Month at a glance','Calendar dates and event indicators'],
   'Photos':['▧','Family Photos','Rotating album'],
   'Now Playing':['♫','Now Playing','Apple TV'],
   'Sports':['🏈','SEA 24 – NYG 10','Q3 · Live'],
@@ -1280,7 +1291,7 @@ const widgetDefinitions=[
  ['weather','☀','Weather',["Weather","Today's Weather","7-Day Forecast"]],
  ['sports','🏈','Sports',['Sports']],['news','▤','News',['News','news']],
  ['stocks','↑','Stocks',['Stocks','stocks']],['photos','▧','Photos',['Photos']],
- ['calendar','▤','Calendar',['Calendar']],['clock','◷','Clock',['Clock']],
+ ['calendar','▤','Calendar',['Calendar','Mini Calendar']],['clock','◷','Clock',['Clock']],
  ['voyage','⚓','MyVoyageBoard',['MyVoyageBoard']],['birthdays','🎂','Birthdays & Holidays',['Birthdays & Holidays']],
  ['facts','✧','Random facts',['facts']],['playing','♫','Now Playing',['Now Playing']],
  ['energy','⚡','Home Energy',['Home Energy']],
@@ -1291,7 +1302,7 @@ const widgetFields=[
  ['profileWeatherUnit','unit','F'],['profileWeatherRotate','weatherRotateInterval','20'],['profileForecastLayout','forecastLayout','list'],
  ['profilePhotoAlbum','photoAlbum',''],['profilePhotoInterval','photoInterval','20'],
  ['profileStockCount','stockDisplayCount','2'],['profileStockCharts','showStockCharts',true],
- ['profileClockSeconds','seconds',true],['profileMidnightAllDay','midnightAsAllDay',true],
+ ['profileClockSeconds','seconds',true],['profileMidnightAllDay','midnightAsAllDay',true],['profileMiniCalendarView','miniCalendarView','month'],['profileCalendarWeekStart','calendarWeekStart','sunday'],['profileCalendarEventColors','calendarEventColors',true],
  ['profileHolidays','showUSHolidays',true],['profileBirthdays','showBirthdayEvents',true],
  ['profileVoyageName','voyageName',''],['profileVoyageDate','voyageDate',''],['profileVoyageShip','voyageShip',''],['profileVoyagePort','voyagePort',''],
  ['profileEnergyCapacity','energyCapacity','5'],['profileEnergyPercent','energyPercent',''],['profileEnergyLoad','energyLoad',''],['profileEnergySolar','energySolar',''],
@@ -1512,7 +1523,7 @@ function slotEditorHTML(slots,index=0,settings=null){
  if(index===4)return map;
  return map+'<div class="profile-slot-editor" data-profile-slot="'+index+'">'+
  '<h3>'+profilePositions[index]+'</h3>'+
- '<div class="profile-slot-picks">'+[names[0],...weatherChoices,...names.slice(2),'News','Chores',...DashboardLayout.familyWidgets].map(n=>
+ '<div class="profile-slot-picks">'+[names[0],...weatherChoices,...names.slice(2),'Mini Calendar','News','Chores',...DashboardLayout.familyWidgets].map(n=>
  '<label><input type="checkbox" data-tv-widget="'+esc(n)+'" '+(slot.widgets.includes(n)?'checked':'')+'>'+esc(n)+'</label>').join('')+
  '</div>'+(slot.widgets.includes('News')?'<p class="subtle">News requires native app build 21 or later. Configure categories under Widgets → News.</p>':'')+(slot.widgets.some(w=>DashboardLayout.familyWidgets.includes(w))?'<p class="subtle">Family widgets require the updated native app (build 25 or later). Configure empty behavior under Widgets.</p>':'')+'<p class="profile-slot-order">'+esc(slot.widgets.length?slot.widgets.join(' → '):'No widgets selected')+'</p>'+
  '<label>Rotate every</label><select data-tv-rotate aria-label="Rotation interval for '+profilePositions[index]+'">'+rotationOptions(slot.seconds,true)+'</select></div>';

@@ -160,7 +160,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.14.4';
+const DASHBOARD_VERSION='4.15.0';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -287,27 +287,31 @@ function familyEvent(event,description,end,endDay){
  const title=plainCalendarText(event.title==='Untitled event'?'':event.title,180);
  return {...event,title,description:plainCalendarText(description),end:typeof end==='string'?end:null,...(endDay?{endDay}:{})};
 }
-async function fetchEvents(p,start,end,purpose='standard',a=state.accounts[p]){
+async function fetchEvents(p,start,end,purpose='standard',a=state.accounts[p],grid=false){
  if(!a)return [];
  const selected=selectedCalendars(a,purpose);
  if(!selected.length)return [];
- if(p==='icloud')return icloudEvents(start,end,purpose,a,selected);
+ if(p==='icloud')return icloudEvents(start,end,purpose,a,selected,grid);
  const token=await access(p),events=[];
  if(state.accounts[p]!==a)throw Error('Calendar connection changed');
  for(const cal of selected){
   let url;
   if(p==='google'){
    const params=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',orderBy:'startTime',maxResults:'250'});
-   if(purpose==='standard')params.set('fields','items(summary,start,status),nextPageToken');
+   if(purpose==='standard')params.set('fields',grid?'items(summary,start,end,status),nextPageToken':'items(summary,start,status),nextPageToken');
    url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(cal.id)+'/events?'+params.toString();
   }else{
    const params=new URLSearchParams({startDateTime:start,endDateTime:end,$top:'250'});
-   params.set('$select',purpose==='family'?'subject,start,end,isAllDay,isCancelled,body':'subject,start,isAllDay,isCancelled');
+   params.set('$select',purpose==='family'?'subject,start,end,isAllDay,isCancelled,body':grid?'subject,start,end,isAllDay,isCancelled':'subject,start,isAllDay,isCancelled');
    url='https://graph.microsoft.com/v1.0/me/calendars/'+encodeURIComponent(cal.id)+'/calendarView?'+params.toString();
   }
   const headers=p==='microsoft'?{Prefer:purpose==='family'?'outlook.timezone="UTC", outlook.body-content-type="text"':'outlook.timezone="UTC"'}:{};
-  const v=await getJSON(url,token,headers);
-  for(const e of (p==='google'?v.items:v.value)||[]){
+  // Month views may contain many more events than the ordinary upcoming feed.
+  // Follow provider cursors only on the bounded grid path; fail rather than
+  // silently presenting a truncated month as empty.
+  for(let page=0;url;page++){
+   const v=await getJSON(url,token,headers);
+   for(const e of (p==='google'?v.items:v.value)||[]){
    if(e.isCancelled||e.status==='cancelled')continue;
    const date=p==='google'?(e.start?.dateTime||e.start?.date):graphDate(e.start?.dateTime);
    if(!date||!Number.isFinite(Date.parse(date)))continue;
@@ -316,7 +320,17 @@ async function fetchEvents(p,start,end,purpose='standard',a=state.accounts[p]){
     const endDate=p==='google'?(e.end?.dateTime||e.end?.date):graphDate(e.end?.dateTime);
     const endDay=event.allDay?(p==='google'?e.end?.date:String(e.end?.dateTime||'').slice(0,10)):undefined;
     events.push(familyEvent(event,p==='google'?e.description:e.body?.content,endDate,endDay));
+   }else if(grid){
+    const endDate=p==='google'?(e.end?.dateTime||e.end?.date):graphDate(e.end?.dateTime);
+    events.push({...event,end:endDate||null,endDay:event.allDay?(p==='google'?e.end?.date:String(e.end?.dateTime||'').slice(0,10)):undefined});
    }else events.push(event);
+   }
+   if(!grid)break;
+   if(p==='google'&&v.nextPageToken){const next=new URL(url);next.searchParams.set('pageToken',v.nextPageToken);url=next.toString()}
+   else if(p==='microsoft'&&v['@odata.nextLink']){
+    const next=new URL(v['@odata.nextLink']);if(next.origin!=='https://graph.microsoft.com')throw Error('Invalid calendar page');url=next.toString();
+   }else url=null;
+   if(url&&page>=9)throw Error('Calendar month exceeds page limit');
   }
  }
  return events;
@@ -330,7 +344,7 @@ async function dav(url,body,method='PROPFIND',depth='0',a=state.accounts.icloud)
 const propBody=props=>'<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>'+props+'</d:prop></d:propfind>';
 async function discoverDav(a){const root='https://caldav.icloud.com/';const x=await dav(root,propBody('<d:current-user-principal/>'),'PROPFIND','0',a);const principal=extractHref(findProps(first(x?.response))['current-user-principal']);if(!principal)throw Error('iCloud principal unavailable');const principalURL=secureDav(new URL(principal,root));const y=await dav(principalURL,propBody('<c:calendar-home-set/>'),'PROPFIND','0',a);const home=extractHref(findProps(first(y?.response))['calendar-home-set']);if(!home)throw Error('iCloud calendar home unavailable');return secureDav(new URL(home,principalURL))}
 async function icloudCalendars(a=state.accounts.icloud){const home=await discoverDav(a);a.home=home;const x=await dav(home,propBody('<d:displayname/><d:resourcetype/>'),'PROPFIND','1',a);const out=[];for(const item of x?.response||[]){const props=findProps(item);if(!props.resourcetype||!Object.prototype.hasOwnProperty.call(props.resourcetype,'calendar'))continue;const u=secureDav(new URL(extractHref(item.href),home));out.push({id:u,name:typeof props.displayname==='string'?props.displayname:'iCloud Calendar'})}return out}
-function parseICS(raw,source,calendar,purpose='standard',rangeStart=Date.now()-86400000,rangeEnd=Date.now()+35*86400000){
+function parseICS(raw,source,calendar,purpose='standard',rangeStart=Date.now()-86400000,rangeEnd=Date.now()+35*86400000,grid=false){
  const out=[];
  try{
   const parsed=new ICAL.Component(ICAL.parse(raw));
@@ -339,9 +353,9 @@ function parseICS(raw,source,calendar,purpose='standard',rangeStart=Date.now()-8
    try{
     const uid=v.getFirstPropertyValue('uid');
     const exceptions=components.filter(component=>component.hasProperty('recurrence-id')&&component.getFirstPropertyValue('uid')===uid);
-    if(purpose==='family'&&v.hasProperty('recurrence-id')&&components.some(component=>!component.hasProperty('recurrence-id')&&component.getFirstPropertyValue('uid')===uid))continue;
-    const ev=purpose==='family'&&!v.hasProperty('recurrence-id')?new ICAL.Event(v,{exceptions,strictExceptions:true}):new ICAL.Event(v);
-    if(purpose==='family'&&String(v.getFirstPropertyValue('status')||'').toUpperCase()==='CANCELLED')continue;
+    if((purpose==='family'||grid)&&v.hasProperty('recurrence-id')&&components.some(component=>!component.hasProperty('recurrence-id')&&component.getFirstPropertyValue('uid')===uid))continue;
+    const ev=(purpose==='family'||grid)&&!v.hasProperty('recurrence-id')?new ICAL.Event(v,{exceptions,strictExceptions:true}):new ICAL.Event(v);
+    if((purpose==='family'||grid)&&String(v.getFirstPropertyValue('status')||'').toUpperCase()==='CANCELLED')continue;
     const originalAllDay=Boolean(ev.startDate?.isDate);
     const makeEvent=t=>({
      title:ev.summary||'Untitled event',
@@ -349,12 +363,16 @@ function parseICS(raw,source,calendar,purpose='standard',rangeStart=Date.now()-8
      source,calendar,allDay:originalAllDay,
      day:originalAllDay?t.toString().slice(0,10):undefined
     });
-    if(purpose==='family'){
+    if(purpose==='family'||grid){
      const append=(t,item=ev,end=item.endDate)=>{
       if(String(item.component.getFirstPropertyValue('status')||'').toUpperCase()==='CANCELLED')return;
       const startTime=t.toJSDate().getTime(),endTime=end.toJSDate().getTime();
       if(startTime<=rangeEnd&&Math.max(startTime,endTime)>=rangeStart)
-       out.push(familyEvent({title:item.summary||'Untitled event',date:t.toJSDate().toISOString(),source,calendar,allDay:t.isDate,day:t.isDate?t.toString().slice(0,10):undefined},item.description,end.toJSDate().toISOString(),t.isDate?end.toString().slice(0,10):undefined));
+       {
+        const event={title:item.summary||'Untitled event',date:t.toJSDate().toISOString(),source,calendar,allDay:t.isDate,day:t.isDate?t.toString().slice(0,10):undefined};
+        const endDay=t.isDate?end.toString().slice(0,10):undefined;
+        out.push(grid?{...event,end:end.toJSDate().toISOString(),endDay}:familyEvent(event,item.description,end.toJSDate().toISOString(),endDay));
+       }
      };
      if(ev.isRecurring()){
       const it=ev.iterator();for(let i=0;i<12000;i++){const t=it.next();if(!t||t.toJSDate().getTime()>rangeEnd)break;const detail=ev.getOccurrenceDetails(t);append(detail.startDate,detail.item,detail.endDate)}
@@ -373,14 +391,14 @@ function parseICS(raw,source,calendar,purpose='standard',rangeStart=Date.now()-8
  }catch(e){console.error('Could not parse calendar response:',e.message)}
  return out;
 }
-async function icloudEvents(start,end,purpose='standard',a=state.accounts.icloud,selected=selectedCalendars(a,purpose)){
+async function icloudEvents(start,end,purpose='standard',a=state.accounts.icloud,selected=selectedCalendars(a,purpose),grid=false){
  const items=[];
  for(const cal of selected){
   const body='<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="'+start.replace(/[-:]/g,'').replace('.000','')+'" end="'+end.replace(/[-:]/g,'').replace('.000','')+'"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>';
   const x=await dav(cal.id,body,'REPORT','1',a);
-  for(const r of x?.response||[]){const data=findProps(r)['calendar-data'];if(typeof data==='string')items.push(...parseICS(data,'icloud',cal.name,purpose,Date.parse(start),Date.parse(end)))}
+  for(const r of x?.response||[]){const data=findProps(r)['calendar-data'];if(typeof data==='string')items.push(...parseICS(data,'icloud',cal.name,purpose,Date.parse(start),Date.parse(end),grid))}
  }
- return purpose==='family'?items:items.filter(e=>new Date(e.date)>=new Date(start)&&new Date(e.date)<=new Date(end));
+ return purpose==='family'||grid?items:items.filter(e=>new Date(e.date)>=new Date(start)&&new Date(e.date)<=new Date(end));
 }
 app.get('/calendars',guard,(_req,res)=>{
  const result={};
@@ -1526,7 +1544,7 @@ const dashboardConfigKeys=new Set([
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion',
  'events','voyageName','voyageDate','voyageShip','voyagePort',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1623,7 +1641,7 @@ function sanitizeDashboardConfig(input){
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardHeaderMode'&&!['full','hidden','icon','custom'].includes(value))throw Error('Invalid card header mode');
   if(key==='widgetHeaders'){
-   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Household Messages','Package Tracking','Chores'];
+   const widgets=['Clock',"Today's Weather",'7-Day Forecast','Calendar','Mini Calendar','Photos','News','Stocks','Sports','MyVoyageBoard','Birthdays & Holidays','Random facts','Now Playing','Home Energy','Household Messages','Package Tracking','Chores'];
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([widget,mode])=>!widgets.includes(widget)||!['full','title','icon','hidden'].includes(mode)))throw Error('Invalid widget header settings');
   }
   if(key==='cardAppearance'){
@@ -1647,9 +1665,12 @@ function sanitizeDashboardConfig(input){
   if(key==='stockTickerMovement'&&!['scroll','rotate'].includes(value))throw Error('Invalid stock ticker movement');
   if(key==='stockTickerSpeed'&&!['slow','medium','fast'].includes(value))throw Error('Invalid stock ticker speed');
   if(['stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames'].includes(key)&&typeof value!=='boolean')throw Error('Invalid stock ticker toggle');
+  if(key==='miniCalendarView'&&!['month','week','agenda'].includes(value))throw Error('Invalid mini calendar view');
+  if(key==='calendarWeekStart'&&!['sunday','monday'].includes(value))throw Error('Invalid calendar week start');
+  if(key==='calendarEventColors'&&typeof value!=='boolean')throw Error('Invalid calendar event colors');
   if(key==='tvSlots'||key==='tvBrowserSlots'){
    const allowed=new Set(['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports']);
-   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News');allowed.add('Household Messages');allowed.add('Package Tracking');allowed.add('Chores')}
+   if(key==='tvBrowserSlots'){allowed.add("Today's Weather");allowed.add('7-Day Forecast');allowed.add('News');allowed.add('Mini Calendar');allowed.add('Household Messages');allowed.add('Package Tracking');allowed.add('Chores')}
    if(!Array.isArray(value)||value.length!==4||
       value.some((slot,i)=>!slot||typeof slot!=='object'||Array.isArray(slot)||
        slot.id!==i||!Array.isArray(slot.widgets)||slot.widgets.length>allowed.size||
@@ -1990,6 +2011,9 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  if(!device)return res.status(404).json({error:'Device not found'});
  const input=req.body||{};
  if(input.displayTimeZone!==undefined&&!validTimeZone(input.displayTimeZone,true))return res.status(400).json({error:'Choose a valid display time zone'});
+ for(const [key,values] of Object.entries({calendarDisplayMode:['dashboard','calendar','rotate','hybrid'],calendarView:['month','week','agenda'],calendarRotateSeconds:[30,60,120,300],calendarQuickAccess:[true,false]})){
+  if(input[key]!==undefined&&!values.includes(input[key]))return res.status(400).json({error:'Invalid '+key});
+ }
  let appearance;try{if(input.displayAppearance!==undefined)appearance=Appearance.validate(input.displayAppearance)}catch(e){return res.status(400).json({error:e.message})}
  let read;try{read=readability(input,true)}catch(e){return res.status(400).json({error:e.message})}
  if(input.factoryResetLocked!==undefined&&typeof input.factoryResetLocked!=='boolean')return res.status(400).json({error:'Invalid factory reset lock'});
@@ -2031,6 +2055,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  if(input.allowLocalProfileSwitch!==undefined)device.controls.allowLocalProfileSwitch=input.allowLocalProfileSwitch;
  if(input.localProfileIds!==undefined){if(input.localProfileIds===null)delete device.controls.localProfileIds;else device.controls.localProfileIds=[...new Set(input.localProfileIds)]}
  if(input.displayTimeZone!==undefined){if(input.displayTimeZone==='inherit')delete device.controls.displayTimeZone;else device.controls.displayTimeZone=input.displayTimeZone}
+ for(const key of ['calendarDisplayMode','calendarView','calendarRotateSeconds','calendarQuickAccess'])if(input[key]!==undefined)device.controls[key]=input[key];
  Object.assign(device.controls,read);
  if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
  device.controls.revision=(device.controls.revision||0)+1;
@@ -2121,6 +2146,49 @@ app.get('/dashboard-sync/status',(req,res)=>{
 app.get('/dashboard-sync/calendar',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view the calendar'});
  res.json({...await readCalendarFeed('standard'),authoritative:true});
+});
+// Read-only, tenant-scoped month data. Month padding covers leading/trailing
+// week cells and extreme timezone offsets; the daily agenda remains unchanged.
+app.get('/dashboard-sync/calendar-grid',async(req,res)=>{
+ if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view the calendar'});
+ const month=String(req.query.month||'');
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return res.status(400).json({error:'Choose a valid month'});
+ const year=Number(month.slice(0,4)),m=Number(month.slice(5))-1,now=new Date();
+ if(Math.abs(year*12+m-(now.getUTCFullYear()*12+now.getUTCMonth()))>13)return res.status(400).json({error:'Month outside the available calendar range'});
+ const start=new Date(Date.UTC(year,m,-7)).toISOString(),end=new Date(Date.UTC(year,m+1,9)).toISOString();
+ const runtime=tenantRuntime(),snapshot=calendarSnapshot(state.accounts);
+ runtime.gridCache||=new Map();runtime.gridInflight||=new Map();
+ const saved=runtime.gridCache.get(month);
+ const valid=saved&&sameCalendarSnapshot(saved.snapshot,state.accounts);
+ if(valid&&Date.now()-saved.time<120000)return res.json(saved.payload);
+ const current=runtime.gridInflight.get(month);
+ if(current&&sameCalendarSnapshot(current.snapshot,state.accounts)){
+  const payload=await current.promise;
+  if(!payload||!sameCalendarSnapshot(snapshot,state.accounts))return res.status(409).json({error:'Calendar selection changed; refreshing'});
+  return res.json(payload);
+ }
+ if(runtime.gridInflight.size>=4&&!current)return res.status(429).json({error:'Calendar is loading; try again shortly'});
+ const promise=(async()=>{
+ const events=[],errors={};
+ for(const {provider,account} of snapshot){
+  try{events.push(...await fetchEvents(provider,start,end,'standard',account,true))}
+  catch{errors[provider]='Sync unavailable'}
+ }
+ if(!sameCalendarSnapshot(snapshot,state.accounts))return null;
+ const stale=Object.keys(errors).length>0;
+ if(events.length>2500)errors.limit='Too many events; only the first 2500 are shown';
+ const payload={month,events:events.length||!stale?events.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)).slice(0,2500):valid?saved.payload.events:[],errors,stale:Object.keys(errors).length>0};
+ runtime.gridCache.delete(month);
+ runtime.gridCache.set(month,{snapshot,time:Date.now(),payload});
+ while(runtime.gridCache.size>4)runtime.gridCache.delete(runtime.gridCache.keys().next().value);
+ return payload;
+ })();
+ runtime.gridInflight.set(month,{snapshot,promise});
+ try{
+  const payload=await promise;
+  if(!payload||!sameCalendarSnapshot(snapshot,state.accounts))return res.status(409).json({error:'Calendar selection changed; refreshing'});
+  res.json(payload);
+ }finally{if(runtime.gridInflight.get(month)?.promise===promise)runtime.gridInflight.delete(month)}
 });
 installChores(app,{guard,users:()=>database.users,persist,dashboardRole});
 installHouseholdDates(app,{state,guard,persist,dashboardRole,deviceFromRequest,accountTimeZone,screenScheduleFor,displayZone:req=>scopedDashboardDocument(req).effectiveTimeZone});
