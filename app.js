@@ -1,12 +1,12 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.14.0';
+const DASHBOARD_VERSION='4.14.1';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
 const weatherChoices=["Today's Weather",'7-Day Forecast'];
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports'];
-const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
+const Appearance=DigitaloxideAppearance;
 const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
 function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
@@ -111,7 +111,7 @@ document.addEventListener('error',event=>{
 // One server-controlled dashboard shared across screens. The browser keeps only
 // device-specific display choices and a last-known copy for offline operation.
 const sharedFields=[
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
@@ -130,6 +130,9 @@ let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
 let tvLayoutMode='standard',tvCompact=false,tvKeepAwake=false,wakeLockSentinel=null;
 let tvButtonVisibility={night:true,full:true,settings:true};
 let browserTVColors={backgroundColor:null,textColor:null};
+let displayAppearance=null,inheritedAppearance=null,activeAppearance=null;
+if(dedicatedDisplay&&s.cachedDisplayAppearance){try{displayAppearance=Appearance.validate(s.cachedDisplayAppearance);inheritedAppearance=s.cachedInheritedAppearance||null}catch{}}
+
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
@@ -551,16 +554,30 @@ async function loadProfileBrowserPreview(){
 
 function browserFourCardActive(){return true}
 function browserTVSlots(){return DashboardLayout.browserSlots(s)}
+function effectiveAppearance(){
+ const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
+ const p=Appearance.profile(s,displayAppearance?inheritedAppearance:browserTVColors,light);
+ const t=displayClock.parts(dashboardNow());
+ return Appearance.resolve(p,displayAppearance,t.hour*60+t.minute);
+}
 function browserTVRefreshTheme(){
  document.body.classList.add('browser-apple-tv');
- const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
- document.body.style.setProperty('--tv-profile-bg',browserTVColors.backgroundColor||(light?'#F4F7FB':'#07111F'));
- document.body.style.setProperty('--tv-profile-fg',browserTVColors.textColor||s.dashboardTextColor||(light?'#172435':'#EDF6FF'));
- const theme=appearanceThemes[s.appearanceTheme],base=browserTVColors.backgroundColor||s.dashboardBackgroundColor||(theme?.[0]||(light?'#F4F7FB':'#07111F'));
- document.body.style.setProperty('--tv-profile-bg',base);
- document.body.style.setProperty('--dashboard-surface',theme&&base.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':base);
- document.body.style.setProperty('--dashboard-accent',theme?.[2]||(light?'#0878bd':'#38bdf8'));
+ const p=effectiveAppearance();
+ activeAppearance=p;
+ document.body.style.setProperty('--tv-profile-bg',p.backgroundColor);
+ document.body.style.setProperty('--tv-profile-fg',p.textColor);
+ document.body.style.setProperty('--dashboard-surface',Appearance.surface(p));
+ document.body.style.setProperty('--dashboard-accent',p.accentColor);
 }
+function refreshScheduledAppearance(){
+ if(!displayAppearance?.schedule?.enabled)return;
+ const next=effectiveAppearance();
+ if(JSON.stringify(next)===JSON.stringify(activeAppearance))return;
+ browserTVRefreshTheme();
+ document.querySelectorAll('[data-tv-slot]').forEach(el=>applySlotAppearance(el,Number(el.dataset.tvSlot)||0));
+ const strip=$('browserBottomStrip');if(strip)applySlotAppearance(strip,4);
+}
+
 function browserTVExclusions(){return (sportsOffseasonHidden()?['Sports']:[]).concat(familyExclusions())}
 function browserTVChooseCards(){
  const selected=DashboardLayout.choose(s,browserTVSlide,browserTVExclusions());
@@ -798,6 +815,9 @@ function applyRemoteControls(controls){
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
  tvKeepAwake=controls.keepAwake===true;
  browserTVColors={backgroundColor:/^#[a-f\d]{6}$/i.test(controls.backgroundColor||'')?controls.backgroundColor:null,textColor:/^#[a-f\d]{6}$/i.test(controls.textColor||'')?controls.textColor:null};
+ try{displayAppearance=controls.displayAppearance?Appearance.validate(controls.displayAppearance):null}catch{displayAppearance=null}
+ inheritedAppearance=controls.inheritedAppearance||null;
+ if(displayAppearance){s.cachedDisplayAppearance=displayAppearance;s.cachedInheritedAppearance=inheritedAppearance}else{delete s.cachedDisplayAppearance;delete s.cachedInheritedAppearance}
  tvButtonVisibility={night:controls.showNightButton!==false,full:controls.showFullscreenButton!==false,settings:controls.showSettingsButton!==false};
  applyTVButtonVisibility();
  applyTVLayout();browserTVRefreshTheme();syncTVWakeLock();
@@ -1351,7 +1371,7 @@ function render(){
  refreshPlexOverlay();updatePlexTiming();
  tick();updatePhotoSlide();scheduleGridLayout();
 }
-function applySlotAppearance(el,index){cardStyle(el,s.cardAppearance?.[String(index)]||{},s.cardOpacity??10,browserTVColors.textColor||s.dashboardTextColor||((s.theme==='light')?'#172435':'#edf6ff'),appearanceThemes[s.appearanceTheme]?.[2]||'#38bdf8');
+function applySlotAppearance(el,index){const p=activeAppearance||effectiveAppearance();cardStyle(el,s.cardAppearance?.[String(index)]||{},p.cardOpacity,p.textColor,p.accentColor);
  const name=el.dataset.widget==='Weather'?(String(s.weatherRotateInterval)==='0'||weatherSlide===1?'7-Day Forecast':"Today's Weather"):el.dataset.widget;
  el.style.setProperty('--readability-scale',String(DashboardLayout.readabilityScale(s,index,name)));
  el.style.setProperty('--stock-logo-scale',String(DashboardLayout.stockLogoScale(s)));
@@ -2919,7 +2939,7 @@ if(homeOSSettingsButton){
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,30*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,30*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&(browserFourCardActive()?weather?.current:weather?.hourly?.time?.length)&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);

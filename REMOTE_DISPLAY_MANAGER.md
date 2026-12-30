@@ -350,3 +350,27 @@ Deploy **both dashboard and calendar containers** together using the existing da
 - No native OS image or OTA is required for this release. Deploy both the
   web dashboard and calendar/API service. Native Apple apps do not yet
   support the uploaded Photo Frame albums.
+
+### Dashboard appearance and day/night palettes (v4.14.1)
+
+In **Connected displays → Manage → Appearance**, select the assigned profile's
+palette, an independent named palette, or custom background, text, accent and
+card opacity. The same 16 presets are available in Dashboard Profiles. Existing
+display color overrides remain intact until appearance settings are changed.
+The preview shows the selected source and warns about low text/accent contrast;
+explicit individual card appearance settings continue to take precedence.
+Restore profile appearance clears the independent override and disables the
+palette schedule.
+
+Enable **Day and night palettes** to switch at two distinct local times, using
+the display's effective time zone. Each phase can use the selected source, the
+assigned profile, or a named palette. Web dashboards apply the switch without
+reloading the page and cache the configuration for offline operation. This
+does not change HDMI behavior, Dim Clock, the screen schedule or photo frame.
+Older native app clients retain the static background/text compatibility
+values; live theme schedules and expanded palette rendering require a web
+dashboard or a future native app update.
+
+In **Health & Monitoring**, the activity timeline shows five newest events.
+Expand **Show N older events** for the rest of the selected time range. Graph
+markers and history retention are unchanged.

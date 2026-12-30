@@ -6,6 +6,7 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 const html=await readFile(new URL('../../admin.html',import.meta.url),'utf8');
 const timeScript=await readFile(new URL('../../dashboard-time.js',import.meta.url),'utf8');
 const layoutScript=await readFile(new URL('../../dashboard-layout.js',import.meta.url),'utf8');
+const appearanceScript=await readFile(new URL('../appearance-palettes.js',import.meta.url),'utf8');
 const script=await readFile(new URL('../../admin.js',import.meta.url),'utf8');
 const names=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','Services'];
 const slots=[{id:0,widgets:['Sports','Clock'],seconds:75},{id:1,widgets:['Weather'],seconds:30},{id:2,widgets:['Calendar'],seconds:30},{id:3,widgets:['Photos'],seconds:30}];
@@ -40,7 +41,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
  const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}))};
  const input=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))};
  try{
-  window.eval(timeScript);window.eval(layoutScript);window.eval(script);
+  window.eval(timeScript);window.eval(layoutScript);window.eval(appearanceScript);window.eval(script);
   await eventually(()=>$('page-profiles').hidden===false&&$('profileScreenGrid').children.length===5);
   assert.equal($('profileLayoutMode').value,'five');
   assert.deepEqual([...$('displayCounts').querySelectorAll('strong')].map(x=>x.textContent),['2','1','1']);
@@ -268,7 +269,7 @@ test('unified Admin: widget scope, legacy routes, service connections and option
  const input=(id,value)=>{const el=$(id);el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))};
  const widget=id=>$('profileWidgetGrid').querySelector('[data-widget-choice="'+id+'"]');
  try{
-  window.eval(timeScript);window.eval(layoutScript);window.eval(script);
+  window.eval(timeScript);window.eval(layoutScript);window.eval(appearanceScript);window.eval(script);
   await eventually(()=>$('profileSelect').value==='__default__'&&!$('page-profiles').hidden);
   assert.equal(doc.querySelector('#adminSidebar [data-page="settings"]'),null);
   assert.equal(doc.querySelectorAll('#adminSidebar [data-page="services"]').length,1);
@@ -379,7 +380,7 @@ test('Admin time zone settings save shared preference and expose profile overrid
  };
  window.confirm=()=>true;
  try{
-  window.eval(timeScript);window.eval(layoutScript);window.eval(script);
+  window.eval(timeScript);window.eval(layoutScript);window.eval(appearanceScript);window.eval(script);
   await eventually(()=>!$('page-account').hidden&&!$('accountTimeZoneSave').disabled);
   $('accountTimeZone').value='America/Los_Angeles';$('accountTimeZoneForm').dispatchEvent(new window.Event('submit',{cancelable:true}));
   await eventually(()=>$('accountTimeZoneStatus').textContent.includes('Saved'));

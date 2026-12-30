@@ -74,6 +74,26 @@ const img='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCA
   libraryOffline=false;libraryRemoved=true;await page.evaluate(async()=>{frameLibraryLast=0;await syncFrameLibrary()});
   await page.waitForFunction(()=>frameLibraryReport?.state==='ready'&&frameLibraryReport.cached===1);
   assert.equal(await page.evaluate(async()=> (await frameLibraryCache.keys()).length),1);
+  // The display changes palettes at local civil time without a reload,
+  // preserving the card DOM and explicit per-card appearance overrides.
+  const colors=await page.evaluate(()=>{
+   localStorage.setItem('dx-palette-test','unchanged');
+   const A=DigitaloxideAppearance;
+   const appearance={...A.defaults(A.preset('digitaloxide')),source:'palette',palette:'forest',schedule:{enabled:true,dayStart:'06:00',nightStart:'20:00',dayPalette:'arctic',nightPalette:'night-vision'}};
+   applyRemoteControls({revision:lastDeviceRevision+1,displayAppearance:appearance});
+   s.cardAppearance={'0':{textColor:'#fedcba'}};
+   render();
+   const first=document.querySelector('[data-tv-slot="0"]');
+   const signature=()=>({bg:document.body.style.getPropertyValue('--tv-profile-bg'),fg:document.body.style.getPropertyValue('--tv-profile-fg'),accent:document.body.style.getPropertyValue('--dashboard-accent'),card:first.style.getPropertyValue('--slot-fg')});
+   displayClock.sync(Date.parse('2026-12-28T19:59:58Z'),displayClock.mono());refreshScheduledAppearance();
+   const day=signature();
+   displayClock.sync(Date.parse('2026-12-28T20:00:00Z'),displayClock.mono());refreshScheduledAppearance();
+   const night=signature();
+   return {day,night,same:first===document.querySelector('[data-tv-slot="0"]'),cached:JSON.parse(localStorage.getItem('dxhome')).cachedDisplayAppearance,marker:localStorage.getItem('dx-palette-test')};
+  });
+  assert.deepEqual(colors.day,{bg:'#101e30',fg:'#edf6ff',accent:'#bae6fd',card:'#fedcba'});
+  assert.deepEqual(colors.night,{bg:'#080000',fg:'#f8b1a7',accent:'#ef6464',card:'#fedcba'});
+  assert.equal(colors.same,true);assert.equal(colors.cached.schedule.enabled,true);assert.equal(colors.marker,'unchanged');
   assert.deepEqual(errors,[]);
   console.log('Photo frame browser test passed: schedule, clock, rotation, manual exit, interruption and sleep.');
  }finally{await browser.close()}
