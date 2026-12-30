@@ -170,6 +170,38 @@ function landscape(bounds){
   assert.equal(await page.locator('.ticker-change').first().innerText().then(t=>t.includes('$')),false);
   await page.evaluate(()=>{tickerPageLast=0;rotateBrowserBottomStrip()});
   await page.waitForTimeout(150);
+  // User's wall display: logo only (no repeated symbol or company name),
+  // one quote with the usual trade details. Use the entire 14-inch strip.
+  await page.evaluate(data=>{
+   Object.assign(s,{stockLogos:true,stockTickerSymbol:false,stockTickerNames:false,stockTickerPrice:true,stockTickerDollarChange:true,stockTickerPercentChange:true,stockTickerOpen:true,stockTickerPrevious:false,stockTickerRange:true,stockTickerYearRange:false,stockTickerCharts:true,stockTickerMarket:true,stockTickerUpdated:true});
+   marketData={quotes:[data]};tickerPageStart=0;tickerPageLast=Date.now();renderBrowserBottomStrip();
+  },{...fullQuotes[0],symbol:'COST',name:'Costco Wholesale Corporation'});
+  await page.waitForTimeout(180);
+  const inline=page.locator('.ticker-group .ticker-card');
+  await inline.locator('.ticker-logo .stock-company-logo').waitFor();
+  const inlineBounds=await inline.evaluate(c=>{
+   const rect=el=>el.getBoundingClientRect();
+   const logo=rect(c.querySelector('.ticker-logo')),price=rect(c.querySelector('.ticker-price-line>b')),card=rect(c),chart=rect(c.querySelector('.stock-sparkline'));
+   return {logoRight:logo.right,priceLeft:price.left,logoTop:logo.top,logoBottom:logo.bottom,priceTop:price.top,priceBottom:price.bottom,cardLeft:card.left,cardRight:card.right,chartRight:chart.right,font:parseFloat(getComputedStyle(c.querySelector('.ticker-price-line>b')).fontSize),stripWidth:c.closest('.ticker-viewport').clientWidth,bottomWidth:c.closest('#browserBottomStrip').clientWidth};
+  });
+  assert.equal(await inline.locator('.ticker-name').count(),0,'logo-only preferences must not recreate a name row');
+  assert.ok(inlineBounds.logoRight<=inlineBounds.priceLeft+1&&inlineBounds.logoTop<inlineBounds.priceBottom&&inlineBounds.logoBottom>inlineBounds.priceTop,JSON.stringify(inlineBounds));
+  assert.ok(inlineBounds.stripWidth/inlineBounds.bottomWidth>.97,'no separate heading column');
+  assert.ok(inlineBounds.chartRight>inlineBounds.cardRight-30,'use the entire strip');
+  assert.ok(inlineBounds.font>=42,JSON.stringify(inlineBounds));
+  await page.screenshot({path:'/tmp/dx-inline-logo-preview.png'});
+  // No logo metadata: symbol fallback; no invented logo. Then emulate an
+  // issuer image that fails after it was reported as available.
+  await page.evaluate(()=>{marketData.quotes[0].logoAvailable=false;renderBrowserBottomStrip()});
+  assert.equal(await inline.locator('.stock-company-logo').count(),0);
+  assert.equal(await inline.locator('.ticker-logo-fallback').innerText(),'COST');
+  assert.ok(await inline.locator('.ticker-logo-fallback').isVisible());
+  await page.evaluate(()=>{marketData.quotes[0].logoAvailable=true;renderBrowserBottomStrip()});
+  await inline.locator('.stock-company-logo').waitFor();
+  await inline.locator('.stock-company-logo').dispatchEvent('error');
+  assert.ok(await inline.locator('.ticker-logo-fallback').isVisible());
+  await page.evaluate(()=>{s.stockLogos=false;renderBrowserBottomStrip()});
+  assert.equal(await inline.locator('.ticker-logo').count(),0,'explicit logo-off must stay off');
   await page.setViewportSize({width:1920,height:1080});
   await page.evaluate(()=>{s.bottomStripEnabled=false;render()});
   assert.equal(await page.locator('#browserBottomStrip').count(),0);
@@ -190,7 +222,7 @@ function landscape(bounds){
   assert.match(await page.locator('#plexOverlay').evaluate(el=>el.style.getPropertyValue('--plex-backdrop')),/data:image\/png/);
   plexPlayback=null;await page.evaluate(()=>refreshPlex());
   assert.equal(await page.locator('#plexOverlay').isVisible(),false);
-  assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation and selectable adaptive ticker passed.');
+  assert.deepEqual(errors,[]);console.log('Web dashboard: TV/mobile sizing, branding, stock/fact rotation, full-width adaptive ticker, inline logo fallback and growing text passed.');
   await page.close();
   // The reported regression occurs in a wide, short browser window. Test
   // the inner text/metric geometry, not only whether the card itself fits.
@@ -326,7 +358,7 @@ function landscape(bounds){
   assert.ok((await todayCard.locator('.widget-content').boundingBox()).height>shown.height+10);
   assert.ok((await photo.boundingBox()).height>photoShown.height+10);
   assert.equal(await stockTitle.isVisible(),false);
-  assert.equal(await weatherPage.locator('.ticker-heading>span').isVisible(),true);
+  assert.equal(await weatherPage.locator('.ticker-heading>span').first().isVisible(),true);
   await checkTodayBounds(1600,700,14,'Winter Storm Warning');
   const clock=weatherPage.locator('[data-widget="Clock"]');
   for(const [width,height] of [[1920,1080],[1600,680],[1024,600],[390,844]]){
