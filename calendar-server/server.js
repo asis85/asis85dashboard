@@ -160,7 +160,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.14.1';
+const DASHBOARD_VERSION='4.14.2';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1797,13 +1797,17 @@ function validateScreenSchedule(value){
  if(typeof value.enabled!=='boolean'||typeof value.wake!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value.wake)||typeof value.sleep!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value.sleep)||value.wake===value.sleep||!validTimeZone(value.zone,true))throw Error('Choose different wake/sleep times and a valid time zone');
  return {enabled:value.enabled,wake:value.wake,sleep:value.sleep,zone:value.zone};
 }
+function assignedDisplayZone(device){
+ return effectiveTimeZone(device?.dashboardSettings?.config||profileForDevice(device)?.settings||dashboardDocument().settings);
+}
+function displayZoneOverride(device){const zone=device?.controls?.displayTimeZone;return validTimeZone(zone)?zone:null}
+function deviceTimeZone(device){return displayZoneOverride(device)||assignedDisplayZone(device)}
 function screenScheduleFor(device){
  const stored=device.screenSchedule;
  let schedule=defaultScreenSchedule;
  try{if(stored?.schedule)schedule=validateScreenSchedule(stored.schedule)}catch{}
- const settings=device.dashboardSettings?.config||profileForDevice(device)?.settings||dashboardDocument().settings;
  return {deviceId:device.id,revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,schedule,
-  effectiveZone:effectiveTimeZone(settings),serverTime:Date.now()};
+  effectiveZone:deviceTimeZone(device),serverTime:Date.now()};
 }
 function saveScreenSchedule(device,req,res){
  if(device.supportsScreenSchedule!==true)return res.status(409).json({error:'This display has not connected with a compatible Home OS build'});
@@ -1830,8 +1834,7 @@ function photoFrameFor(device){
  const stored=device.photoFrame;
  let config=photoFrameDefaults;
  try{if(stored?.config)config=validatePhotoFrame(stored.config,validTimeZone)}catch{}
- const settings=device.dashboardSettings?.config||profileForDevice(device)?.settings||dashboardDocument().settings;
- return {revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,config:filterAlbumIds(config,state.photoLibrary),effectiveZone:effectiveTimeZone(settings)};
+ return {revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,config:filterAlbumIds(config,state.photoLibrary),effectiveZone:deviceTimeZone(device)};
 }
 app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
@@ -1861,6 +1864,7 @@ function safeDevice(device){
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
   dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
+  displayTimeZone:displayZoneOverride(device)||'inherit',assignedTimeZone:assignedDisplayZone(device),effectiveTimeZone:deviceTimeZone(device),
   displayColorOverride:!!(device.controls.backgroundColor||device.controls.textColor),
   profilePalette:deviceProfilePalette(device),
   displayAppearance:device.controls.displayAppearance||Appearance.defaults(deviceProfilePalette(device),device.controls),
@@ -1967,6 +1971,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Device not found'});
  const input=req.body||{};
+ if(input.displayTimeZone!==undefined&&!validTimeZone(input.displayTimeZone,true))return res.status(400).json({error:'Choose a valid display time zone'});
  let appearance;try{if(input.displayAppearance!==undefined)appearance=Appearance.validate(input.displayAppearance)}catch(e){return res.status(400).json({error:e.message})}
  let read;try{read=readability(input,true)}catch(e){return res.status(400).json({error:e.message})}
  if(input.factoryResetLocked!==undefined&&typeof input.factoryResetLocked!=='boolean')return res.status(400).json({error:'Invalid factory reset lock'});
@@ -2007,6 +2012,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  if(input.factoryResetLocked!==undefined)device.controls.factoryResetLocked=input.factoryResetLocked;
  if(input.allowLocalProfileSwitch!==undefined)device.controls.allowLocalProfileSwitch=input.allowLocalProfileSwitch;
  if(input.localProfileIds!==undefined){if(input.localProfileIds===null)delete device.controls.localProfileIds;else device.controls.localProfileIds=[...new Set(input.localProfileIds)]}
+ if(input.displayTimeZone!==undefined){if(input.displayTimeZone==='inherit')delete device.controls.displayTimeZone;else device.controls.displayTimeZone=input.displayTimeZone}
  Object.assign(device.controls,read);
  if(input.refresh===true)device.controls.refreshNonce=(device.controls.refreshNonce||0)+1;
  device.controls.revision=(device.controls.revision||0)+1;
@@ -2064,16 +2070,16 @@ function scopedDashboardDocument(req){
  const profile=profileForDevice(device);
  if(override?.config)return {
   initialized:true,revision:Number(device.dashboardRevision||override.revision)||0,updatedAt:override.updatedAt||0,
-  settings:upgradeSportsSettings(override.config),effectiveTimeZone:effectiveTimeZone(override.config),source:'device',deviceId:device.id,
+  settings:upgradeSportsSettings(override.config),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),source:'device',deviceId:device.id,
   syncTag:'device:'+device.id+':'+(Number(device.dashboardRevision||override.revision)||0)
  };
  if(profile)return {
   initialized:true,revision:requested?(Number(device.dashboardRevision)||0):profile.revision,
-  updatedAt:profile.updatedAt,settings:upgradeSportsSettings(profile.settings),effectiveTimeZone:effectiveTimeZone(profile.settings),
+  updatedAt:profile.updatedAt,settings:upgradeSportsSettings(profile.settings),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),
   source:'profile',profileId:profile.id,profileName:profile.name,deviceId:device.id,
   syncTag:'profile:'+profile.id+':'+profile.revision
  };
- return {...master,effectiveTimeZone:accountTimeZone(),revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
+ return {...master,effectiveTimeZone:device?deviceTimeZone(device):accountTimeZone(),displayTimeZone:displayZoneOverride(device),revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
   syncTag:'master:'+(req.owner?.id||'none')+':'+(Number(master.revision)||0)};
 }
 // Read-only policy: only an authenticated individual display can query its
@@ -2088,7 +2094,7 @@ app.get('/dashboard-sync/status',(req,res)=>{
  if(document.error)return res.status(document.error).json({error:document.message});
  res.json({role,accountId:req.owner?.id||null,initialized:document.initialized,revision:document.revision,
   updatedAt:document.updatedAt,source:document.source,syncTag:document.syncTag,
-  effectiveTimeZone:role==='none'?'local':document.effectiveTimeZone,serverTime:Date.now(),
+  effectiveTimeZone:role==='none'?'local':document.effectiveTimeZone,displayTimeZone:role==='none'?null:document.displayTimeZone,serverTime:Date.now(),
   deviceId:device?.id||null,deviceControls:device?deviceEffectiveControls(device):null,
   hasDisplayKey:role==='admin'&&!!state.dashboardSync?.displayKeyHash});
 });

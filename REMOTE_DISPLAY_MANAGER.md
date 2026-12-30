@@ -374,3 +374,11 @@ dashboard or a future native app update.
 In **Health & Monitoring**, the activity timeline shows five newest events.
 Expand **Show N older events** for the rest of the selected time range. Graph
 markers and history retention are unchanged.
+
+### Admin Portal polish (v4.14.2)
+
+- Display connection and OS agent badges are grouped; General includes the assigned profile, display time zone and dashboard actions.
+- A display can inherit its assigned dashboard time zone or explicitly override it. Dashboard time, inherited screen/photo schedules, and web palette schedules use the effective display zone. The existing screen- and photo-specific overrides remain intact. Native OS local preferences and Apple native apps are not reconfigured by this web release.
+- Viewing distance only shows custom feet for Custom; screen diagonal is inactive in Standard; the calculated text-size estimate uses the dashboard layout formula (before profile overrides and fitting).
+- Software update history shows five events and an expandable remainder. System Management puts device commands first; command/recovery histories are collapsed and retain their existing server/device reporting limits.
+- Destructive commands still require confirmation and password, with factory reset in Security; password is cleared on cancellation or submission. Maintenance options are shown only when enabled.

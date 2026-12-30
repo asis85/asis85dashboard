@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.14.1';
+const DASHBOARD_VERSION='4.14.2';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -49,7 +49,7 @@ migrateSportsLayout(s);
 const displayClock=DashboardTime.create();
 const homeOSPrefs=DashboardTime.devicePreferences(location.search,previewRequested);
 document.documentElement.classList.toggle("home-os-display",homeOSPrefs.enabled);
-displayClock.setZone(homeOSPrefs.zone||(dedicatedDisplay?s.cachedEffectiveTimeZone:'local'));
+displayClock.setZone((dedicatedDisplay&&s.cachedDisplayZoneOverride)||homeOSPrefs.zone||(dedicatedDisplay?s.cachedEffectiveTimeZone:'local'));
 const dashboardNow=()=>new Date(displayClock.now());
 const dashboardEpoch=()=>displayClock.now();
 const displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
@@ -57,7 +57,9 @@ function updateDisplayTime(data,started){
  const before=dashboardEpoch();
  if(data.serverTime!=null)displayClock.sync(data.serverTime,started);
  const inheritedZone=typeof data.effectiveTimeZone==='string'?(DashboardTime.validZone(data.effectiveTimeZone)||'local'):null;
- const changed=inheritedZone!==null&&displayClock.setZone(homeOSPrefs.zone||inheritedZone);
+ const override=data.displayTimeZone==='local'?'local':DashboardTime.validZone(data.displayTimeZone);
+ const changed=inheritedZone!==null&&displayClock.setZone(override||homeOSPrefs.zone||inheritedZone);
+ if(dedicatedDisplay&&inheritedZone!==null){const next=data.role==='none'?null:override;if((s.cachedDisplayZoneOverride||null)!==next){if(next)s.cachedDisplayZoneOverride=next;else delete s.cachedDisplayZoneOverride;cacheDashboardLocally()}}
  if(dedicatedDisplay&&inheritedZone!==null&&data.role!=='none'&&s.cachedEffectiveTimeZone!==inheritedZone){s.cachedEffectiveTimeZone=inheritedZone;cacheDashboardLocally()}
  if(dedicatedDisplay&&data.role==='none'&&s.cachedEffectiveTimeZone){delete s.cachedEffectiveTimeZone;cacheDashboardLocally()}
  return changed||Math.abs(dashboardEpoch()-before)>1500;
@@ -3211,7 +3213,7 @@ function setPhotoFrame(value){
  const next=JSON.stringify(value);
  if(frameConfig&&next===frameConfig.serial)return;
  frameConfig={...value.config,serial:next};
- frameZone=frameConfig.zone==='inherit'?(homeOSPrefs.zone||value.effectiveZone||displayClock.getZone()):frameConfig.zone;
+ frameZone=frameConfig.zone==='inherit'?(s.cachedDisplayZoneOverride||homeOSPrefs.zone||value.effectiveZone||displayClock.getZone()):frameConfig.zone;
  framePauseUntil=0;frameManual=false;frameLast=0;
  if(!frameConfig.offlineCache){clearFrameCache();pruneFrameCaches()}
 }
