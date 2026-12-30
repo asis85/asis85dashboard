@@ -174,6 +174,30 @@ function updateDimClockEditor(card){
  panel.hidden=mode.value!=='night-clock';
  panel.querySelector('[data-dim-brightness-value]').textContent=panel.querySelector('[data-dim-brightness]').value+'%';
 }
+function displayZoneOptions(selected,assigned){
+ const zones=[...new Set(['local','UTC','America/Los_Angeles','America/Denver','America/Chicago','America/New_York',...(selected&&selected!=='inherit'?[selected]:[]),...availableZones,...(typeof Intl.supportedValuesOf==='function'?Intl.supportedValuesOf('timeZone'):[])])];
+ return '<option value="inherit" '+(selected==='inherit'?'selected':'')+'>Use assigned dashboard time zone'+(assigned?' · '+esc(zoneLabel(assigned)):'')+'</option>'+zones.map(z=>'<option value="'+esc(z)+'" '+(z===selected?'selected':'')+'>'+esc(zoneLabel(z))+'</option>').join('');
+}
+function displayZoneCard(d){
+ const selected=d.displayTimeZone||'inherit',assigned=d.assignedTimeZone||d.screenSchedule?.effectiveZone||d.photoFrame?.effectiveZone||accountTimeZone;
+ return '<h4>Date &amp; time</h4><label>Time zone<select data-display-zone>'+displayZoneOptions(selected,assigned)+'</select></label><p class="subtle" data-display-zone-effective></p><p class="subtle">Used by the dashboard, inherited screen and photo schedules, and day/night palettes. Command Center OS local time settings and native apps may differ; existing schedule overrides are preserved.</p>';
+}
+function updateDisplayZoneUI(card,d=devices.find(x=>x.id===card.dataset.id)){
+ if(!d)return;
+ const select=card.querySelector('[data-display-zone]');if(!select)return;
+ const assigned=d.assignedTimeZone||d.screenSchedule?.effectiveZone||d.photoFrame?.effectiveZone||accountTimeZone;
+ if(!deviceDirty.has('settings')){select.innerHTML=displayZoneOptions(d.displayTimeZone||'inherit',assigned)}
+ const zone=select.value==='inherit'?assigned:select.value;
+ card.querySelector('[data-display-zone-effective]').textContent='Effective time zone: '+zoneLabel(zone);
+ const scheduleZone=card.querySelector('[data-screen-zone]'),hint=card.querySelector('[data-screen-zone-hint]');
+ if(scheduleZone&&hint){
+   const saved=d.effectiveTimeZone||d.screenSchedule?.effectiveZone||assigned;
+   if(!deviceDirty.has('schedule')&&d.screenSchedule?.schedule)scheduleZone.value=d.screenSchedule.schedule.zone;
+   const selected=scheduleZone.value;
+   scheduleZone.options[0].textContent='Use display time zone · '+zoneLabel(saved);
+   hint.textContent=selected==='inherit'?'Schedule uses '+zoneLabel(saved)+' · configured under General':'Schedule-specific time zone: '+zoneLabel(selected);
+ }
+}
 function screenScheduleCard(d){
  if(!d.supportsScreenSchedule)return /home-os/i.test(d.client||'')?'<p class="subtle">Daily screen schedule requires Command Center OS v1.4 or later.</p>':'';
  const remote=d.screenSchedule||{},schedule=remote.schedule||{enabled:false,wake:'06:00',sleep:'21:00',zone:'inherit'};
@@ -181,7 +205,8 @@ function screenScheduleCard(d){
  return '<div class="screen-schedule-settings"><h3>Daily screen schedule</h3><label class="check"><input type="checkbox" data-screen-schedule-enabled '+(schedule.enabled?'checked':'')+'> Enable scheduled wake and sleep</label>'+
  '<div class="field-grid"><label>Wake at<input type="time" data-screen-wake value="'+esc(schedule.wake)+'"></label>'+
  '<label>Sleep at<input type="time" data-screen-sleep value="'+esc(schedule.sleep)+'"></label></div>'+
- '<label>Time zone<select data-screen-zone>'+zones.map(z=>'<option value="'+esc(z)+'" '+(z===schedule.zone?'selected':'')+'>'+esc(z==='inherit'?'Use assigned dashboard time zone ('+(remote.effectiveZone||'local')+')':zoneLabel(z))+'</option>').join('')+'</select></label>'+
+ '<p class="subtle"><span data-screen-zone-hint></span> <button type="button" class="back-link" data-device="general-zone">Change in General</button></p>'+
+ '<details class="older-events" '+(schedule.zone!=='inherit'?'open':'')+'><summary>Advanced: schedule-specific time zone</summary><label>Time zone override<select data-screen-zone>'+zones.map(z=>'<option value="'+esc(z)+'" '+(z===schedule.zone?'selected':'')+'>'+esc(z==='inherit'?'Use display time zone':zoneLabel(z))+'</option>').join('')+'</select></label><p class="subtle">Leave inherited unless this screen schedule needs a different time zone.</p></details>'+
  '<p class="subtle">Daily hours apply only to this display. The Raspberry Pi stays connected while the screen sleeps.</p>'+
   '<button type="button" data-device="save-screen-schedule">Save screen schedule</button>'+
  '</div>';
@@ -194,7 +219,7 @@ function deviceSecurityCard(d){
  '<button type="button" class="'+(locked?'':'primary')+'" data-device="save-factory-reset">'+(locked?'Unlock Factory Reset':'Lock Factory Reset')+'</button></div>'+
  '<p class="subtle">Command Center OS (formerly Home OS) v1.6.4 and newer checks this policy online before a local factory reset. Other settings and dashboard profiles are unaffected. Changes save immediately.</p>'+
  (displayPlatform(d)!=='Home OS'?'<p class="subtle">This display is not currently identified as Command Center OS. The policy can still be saved, but only a compatible Command Center OS installation enforces it.</p>':'')+
- '<p class="device-feedback" data-reset-feedback role="status" aria-live="polite"></p><h4>Remove display</h4><p class="subtle">Unpairs this display from your account. It must be paired again to reconnect.</p><button type="button" data-device="remove" class="danger">Remove display</button></section>';
+ '<p class="device-feedback" data-reset-feedback role="status" aria-live="polite"></p><div data-security-command>'+securityCommand(d)+'</div><h4>Remove display</h4><p class="subtle">Unpairs this display from your account. It must be paired again to reconnect.</p><button type="button" data-device="remove" class="danger">Remove display</button></section>';
 }
 function dashboardVersionLabel(d){
  const platform=displayPlatform(d);
@@ -218,9 +243,9 @@ function deviceCard(d){
  const platform=displayPlatform(d),source=d.customDashboard?'custom':d.profileId||'master';
  return '<div class="device" data-id="'+esc(d.id)+'"><div class="display-row">'+
  '<input type="checkbox" data-display-select aria-label="Select '+esc(d.name)+'" '+(selectedDisplays.has(d.id)?'checked':'')+'><span class="display-icon" aria-hidden="true">'+({iPad:'▯','Apple TV':'▣',Browser:'▱','Home OS':'▣',Other:'◇'}[platform])+'</span><div class="display-identity"><span class="device-name">'+esc(d.name)+'</span><small class="subtle">'+esc(platform==='Home OS'?'Command Center OS':platform)+(d.width&&d.height?' · '+d.width+' × '+d.height:'')+'</small><small class="subtle">'+esc(age)+(d.dashboardError?' · '+esc(d.dashboardError):'')+'</small>'+
- '<small class="subtle" data-dashboard-version>'+esc(dashboardVersionLabel(d))+'</small>'+ (d.management?.supported?'<small><span class="pill '+(d.management.online?'online':'')+'">OS agent: '+(d.management.online?'Connected':'Not responding')+'</span></small>':platform==='Home OS'?'<small class="subtle">OS agent: Not reported</small>':'')+
+ '<small class="subtle" data-dashboard-version>'+esc(dashboardVersionLabel(d))+'</small>'+
  '<button type="button" class="reset-lock-chip '+(d.controls?.factoryResetLocked===true?'locked':'')+'" data-device="manage-security" aria-label="Factory reset policy for '+esc(d.name)+': '+resetLockLabel(d)+'">'+resetLockLabel(d)+'</button></div>'+
- '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><span title="Dashboard connection" class="pill '+(d.online?'online':'')+'">'+(d.online?'● Dashboard online':'○ Dashboard offline')+'</span><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">Manage</button></div>'+
+ '<div class="device-profile"><select data-device-profile aria-label="Profile for '+esc(d.name)+'">'+profileOptions(source)+'</select><button type="button" data-device="apply-profile">Apply</button></div><div class="display-connections"><span title="Dashboard connection" class="pill '+(d.online?'online':'')+'">'+(d.online?'● Dashboard online':'○ Dashboard offline')+'</span>'+((platform==='Home OS'||d.management?.supported)?'<span class="pill '+(d.management?.online?'online':'')+'">OS agent: '+(d.management?.supported?(d.management.online?'Connected':'Not responding'):'Not reported')+'</span>':'')+'</div><button type="button" class="display-gear" data-device="manage" aria-label="Manage '+esc(d.name)+'">Manage</button></div>'+
  '</div>';
 }
 let deviceEditGeneration=0;
@@ -230,11 +255,18 @@ function deviceReadabilityHTML(d){
  const c=d.controls||{},modes=[['standard','Standard (original text sizes)'],['close','Up close (3 ft)'],['room','Across the room (7 ft)'],['far','Far away (12 ft)'],['custom','Custom distance']];
  const mode=c.viewingDistance||'standard',feet=c.viewingDistanceFeet||7,inches=c.viewingScreenInches||0,scale=c.displayTextScale||100;
  return '<h4>Text size &amp; viewing distance</h4><label>Viewing distance<select data-readability="viewingDistance">'+modes.map(([v,l])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
- '<label>Custom distance (feet)<input type="number" data-readability="viewingDistanceFeet" min="1" max="30" step="1" value="'+feet+'"></label>'+
- '<label>Screen diagonal in inches (0 = automatic)<input type="number" data-readability="viewingScreenInches" min="0" max="120" step="any" value="'+inches+'"></label>'+
- '<label>Text scale<select data-readability="displayTextScale">'+[80,90,100,110,120,130,140,150,160].map(n=>'<option value="'+n+'" '+(n===scale?'selected':'')+'>'+n+'%</option>').join('')+'</select></label><p class="subtle">Applies only to this display, regardless of profile. Detailed cards adapt to viewing distance. Text scale is additional; content still fits available space.</p>';
+ '<label data-custom-distance>Custom distance (feet)<input type="number" data-readability="viewingDistanceFeet" min="1" max="30" step="1" value="'+feet+'"></label>'+
+ '<label>Screen diagonal in inches (0 = no size adjustment)<input type="number" data-readability="viewingScreenInches" min="0" max="120" step="any" value="'+inches+'"></label>'+
+ '<label>Additional text scaling<select data-readability="displayTextScale">'+[80,90,100,110,120,130,140,150,160].map(n=>'<option value="'+n+'" '+(n===scale?'selected':'')+'>'+n+'%</option>').join('')+'</select></label><p class="subtle">Applies only to this display, regardless of profile. Detailed cards adapt to viewing distance. Additional scaling applies to all cards; individual profile card scales and fit limits may override the calculated size.</p><p class="readability-estimate" data-readability-estimate></p>';
 }
 function deviceReadabilityValues(card){return Object.fromEntries([...card.querySelectorAll('[data-readability]')].map(el=>[el.dataset.readability,el.dataset.readability==='viewingDistance'?el.value:Number(el.value)]))}
+function updateReadabilityEditor(card){
+ const values=deviceReadabilityValues(card),custom=card.querySelector('[data-custom-distance]'),diagonal=card.querySelector('[data-readability="viewingScreenInches"]');
+ if(!custom||!diagonal)return;
+ custom.hidden=values.viewingDistance!=='custom';diagonal.disabled=values.viewingDistance==='standard';
+ const detailed=Math.round(DashboardLayout.readabilityScale(values,0,'Stocks')*100);
+ card.querySelector('[data-readability-estimate]').textContent='Calculated detailed-card text size: '+detailed+'% · Clock and Today’s Weather: '+values.displayTextScale+'% (before profile overrides and fitting)';
+}
 const osCommands=[['restart-chromium','Restart Chromium'],['restart-os','Restart Command Center OS'],['shutdown','Shut down'],['factory-reset','Factory reset'],['check-updates','Check signed OS updates'],['install-update','Install signed OS update']];
 const commandPending=c=>['queued','dispatched','accepted','started'].includes(c?.state);
 const commandText=c=>{
@@ -258,36 +290,47 @@ const healthStatus=d=>{
  return statusContact(d)+statusFields([['CPU temperature',t.cpuTemp==null?'Unknown':t.cpuTemp.toFixed(1)+' °C'],['Memory',t.memoryPercent==null?'Unknown':t.memoryPercent+'% used'],['Wi-Fi',t.wifiSignal==null?'Unknown':t.wifiSignal+'%'],['Uptime',t.uptime==null?'Unknown':Math.floor(t.uptime/3600)+' h '+Math.floor(t.uptime%3600/60)+' m'],['OS storage',gib(t.root)],['Shared storage',gib(t.shared)],['Dashboard health',t.dashboard||'Unknown']])+
  '<h4>Health alerts</h4>'+(!m.online?'<p>Current OS health is unknown while the agent is not connected.</p>':m.alerts?.length?m.alerts.map(a=>'<div class="health-alert '+esc(a.severity)+'">'+esc(a.severity.toUpperCase()+': '+(healthLabels[a.code]||a.code))+'</div>').join(''):'<p>No active alerts.</p>');
 };
+const updateLabels={'Promoted':'Update completed — promoted to default','Trial queued':'Trial boot queued','Installing':'Installing signed update','Rolled back':'Update rolled back','Health check failed':'Health check failed','Update refused':'Update refused','Update failed':'Update failed'};
+const updateTone=status=>status==='Promoted'?'success':status==='Trial queued'||status==='Rolled back'?'warning':status==='Installing'?'info':'danger';
+const commandTone=c=>c?.state==='completed'?'success':['failed','refused','expired'].includes(c?.state)?'danger':c?.state==='outcome-unknown'?'warning':'info';
+function historyRow(label,time,tone){return '<div class="event-row history-row"><i class="history-dot '+tone+'" aria-hidden="true"></i><div><strong>'+esc(label)+'</strong><span>'+esc(new Date(time).toLocaleString())+'</span></div></div>'}
+function compactHistory(key,rows,empty){
+ if(!rows.length)return '<p class="subtle">'+esc(empty)+'</p>';
+ return rows.slice(0,5).join('')+(rows.length>5?'<details class="older-events" data-history-toggle="'+key+'"><summary>Show '+(rows.length-5)+' older event'+(rows.length===6?'':'s')+'</summary>'+rows.slice(5).join('')+'</details>':'');
+}
+function managementHistory(d){
+ const m=d.management||{},t=m.telemetry||{};
+ return '<details class="system-history" data-history-toggle="commands"><summary>Recent device commands ('+(m.history||[]).length+')</summary>'+compactHistory('commands-older',(m.history||[]).slice().reverse().map(x=>historyRow(commandText(x),x.updated,commandTone(x))),'No commands reported.')+'</details>'+
+ '<details class="system-history" data-history-toggle="recovery"><summary>Recovery history ('+(t.recovery||[]).length+')</summary>'+compactHistory('recovery-older',(t.recovery||[]).slice().reverse().map(x=>historyRow(x.action,x.time*1000,/restored/i.test(x.action)?'success':'info')),'No recovery history reported.')+'</details>';
+}
 const updateStatus=d=>{
  const m=d.management||{},t=m.telemetry||{},p=t.live?.progress;
  const state=!m.online?'Last reported update status · agent not connected':t.trial?'Trial boot · awaiting confirmation':t.busy?'Maintenance in progress':t.available?'Signed update available':({'current':'Up to date','checking':'Checking…','failed':'Check failed'}[t.live?.check?.state]||'Not reported');
  return statusContact(d)+statusFields(slotFields(t))+'<div class="update-progress"><h4>'+esc(state)+'</h4><p>'+esc(t.available||'')+'</p>'+
  (p?'<strong>'+esc(p.phase)+(p.percent==null?'':' · '+p.percent+'%')+'</strong><progress aria-label="Current update phase progress" max="100" '+(p.percent==null?'':'value="'+p.percent+'"')+'></progress>'+(p.total!=null?'<p class="subtle">'+Math.round(p.done/1048576)+' / '+Math.round(p.total/1048576)+' MiB · current phase</p>':'<p class="subtle">Percentage applies to the current phase, not the entire update.</p>'):'')+
- (t.busy||t.trial?'<p class="subtle">Keep power connected. The trial must be promoted before the update is confirmed.</p>':'')+'</div><h4>Update history</h4>'+((t.updates||[]).slice().reverse().map(x=>'<p class="subtle">'+esc(new Date(x.time*1000).toLocaleString()+' · '+x.status+(x.version?' · '+x.version:''))+'</p>').join('')||'<p class="subtle">No update history reported.</p>');
+ (t.busy||t.trial?'<p class="subtle">Keep power connected. The trial must be promoted before the update is confirmed.</p>':'')+'</div><h4>Update history</h4>'+compactHistory('updates',(t.updates||[]).slice().reverse().map(x=>historyRow((updateLabels[x.status]||x.status)+(x.version?' · '+x.version:''),x.time*1000,updateTone(x.status))),'No update history reported.');
 };
-const managementStatus=d=>{
- const m=d.management||{},t=m.telemetry||{};
- return statusContact(d)+statusFields(slotFields(t))+'<h4>Recent device commands</h4><p>'+esc(commandText(m.command))+'</p>'+
- (m.history||[]).slice().reverse().map(x=>'<p class="subtle">'+esc(new Date(x.updated).toLocaleString()+' · '+commandText(x))+'</p>').join('')+
- '<h4>Recovery history</h4>'+((t.recovery||[]).slice().reverse().map(x=>'<p class="subtle">'+esc(new Date(x.time*1000).toLocaleString()+' · '+x.action)+'</p>').join('')||'<p class="subtle">No recovery history reported.</p>');
-};
+const managementStatus=d=>statusContact(d)+'<p class="subtle">Command Center OS · '+esc(displayOSVersion(d.management?.telemetry||{}))+'</p>';
 const statusRefresh=()=>'<div class="row"><button type="button" data-device="os-refresh">Refresh status</button><span class="subtle" data-os-live>Automatic status refresh</span></div>';
-const commandSection=(d,update)=>'<h4>'+(update?'Signed update commands':'Device commands')+'</h4><p class="subtle">Commands use the OS agent. Status updates automatically. Commands other than checking for updates require your current account password.</p><label>Current account password<input type="password" data-os-password autocomplete="off"></label><div class="device-actions">'+osCommands.filter(([a])=>['check-updates','install-update'].includes(a)===update).map(([a,l])=>'<button type="button" data-device="os-command" data-os-action="'+a+'" '+(a==='factory-reset'?'class="danger"':'')+'>'+l+'</button>').join('')+'</div><p data-os-command-status role="status" aria-live="polite">'+esc(commandText(d.management?.command))+'</p>';
+const commandDescriptions={'restart-chromium':'Restart the dashboard browser without rebooting the device.','restart-os':'Perform a full device reboot.','shutdown':'Safely power down the operating system.','factory-reset':'Erase local pairing, Wi-Fi and settings.','check-updates':'Check for a newer signed OS release.','install-update':'Install the available verified signed OS update.'};
+function commandButtons(actions){return '<div class="command-grid">'+osCommands.filter(([a])=>actions.includes(a)).map(([a,l])=>'<button type="button" class="command-card '+(a==='factory-reset'||a==='shutdown'?'danger':'')+'" data-device="os-command" data-os-action="'+a+'"><strong>'+esc(a==='restart-chromium'?'Restart dashboard browser':l)+'</strong><small>'+esc(commandDescriptions[a])+'</small></button>').join('')+'</div>'}
+const commandSection=(d,update)=>'<div class="management-card"><h4>'+(update?'Signed update commands':'Device commands')+'</h4>'+commandButtons(update?['check-updates','install-update']:['restart-chromium','restart-os','shutdown'])+'<p class="subtle">Commands require confirmation; protected actions ask for your current account password.</p><p class="command-result" data-os-command-status role="status" aria-live="polite">'+esc(commandText(d.management?.command))+'</p><p data-os-feedback role="status"></p></div>';
+function securityCommand(d){return d.management?.supported?'<div class="management-card danger-zone"><h4>Remote factory reset</h4><p class="subtle">Requires your account password and an unlocked factory reset policy.</p>'+commandButtons(['factory-reset'])+'<p data-os-command-status role="status">'+esc(commandText(d.management?.command))+'</p><p data-os-feedback role="status"></p></div>':''}
 function healthPanel(d){return '<section class="device-panel" data-device-panel="health" hidden><h3>Health &amp; Monitoring</h3><div data-health-status>'+healthStatus(d)+'</div>'+statusRefresh()+'<h4>Health history</h4><label>Time range<select data-health-range><option value="1h">Last hour</option><option value="24h" selected>Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option></select></label><p class="subtle">Readings are collected after this release is deployed. Gaps mean no readings were received. Update, reboot and alert markers appear on each graph.</p><div data-health-graphs aria-live="polite">Loading health history…</div></section>'}
-function updatesPanel(d){return '<section class="device-panel" data-device-panel="updates" hidden><h3>Software Updates</h3><div data-update-status>'+updateStatus(d)+'</div>'+statusRefresh()+(d.management?.supported?commandSection(d,true):'<p class="subtle">A compatible OS agent must connect before remote updates are available.</p>')+'<p data-os-feedback role="status"></p></section>'}
+function updatesPanel(d){return '<section class="device-panel" data-device-panel="updates" hidden><h3>Software Updates</h3><div data-update-status>'+updateStatus(d)+'</div>'+statusRefresh()+(d.management?.supported?commandSection(d,true):'<p class="subtle">A compatible OS agent must connect before remote updates are available.</p>')+'</section>'}
 function managementPanel(d){
  const m=d.management||{},c=m.config||{};
  const opts=(key,options)=>'<select data-mgmt="'+key+'">'+options.map(([v,label])=>'<option value="'+v+'" '+(c[key]===v?'selected':'')+'>'+label+'</option>').join('')+'</select>';
  const check=(key,label)=>'<label class="check"><input type="checkbox" data-mgmt="'+key+'" '+(c[key]?'checked':'')+'> '+label+'</label>';
  return '<section class="device-panel" data-device-panel="management" hidden><h3>System Management</h3><div data-os-status>'+managementStatus(d)+'</div>'+statusRefresh()+
  (m.supported?commandSection(d,false)+
- '<p class="subtle">To choose the HDMI sleep behavior, open the Schedule tab.</p>'+
- '<h4>Reliability settings (Alpha 6)</h4><label>Health alerts'+opts('alertMode',[['admin','Admin only'],['critical','Admin and critical display alerts'],['all','Admin and all display alerts']])+'</label>'+
- check('networkRecovery','Recover disconnected Wi-Fi using the last saved network')+check('maintenanceEnabled','Enable daily maintenance window')+
- '<div class="field-grid"><label>Start<input type="time" data-mgmt="maintenanceStart" value="'+esc(c.maintenanceStart||'02:00')+'"></label><label>End<input type="time" data-mgmt="maintenanceEnd" value="'+esc(c.maintenanceEnd||'04:00')+'"></label></div>'+
- check('autoInstall','Automatically install verified signed updates in the maintenance window')+
- '<p class="subtle">Maintenance uses the display time zone. Automatic installation is off by default and requires an idle, healthy dashboard.</p><button type="button" data-device="os-save" class="primary">Save management settings</button>':'')+
- '<p data-os-feedback role="status"></p></section>';
+ '<div class="management-card"><h4>Reliability &amp; recovery</h4><label>Health alerts'+opts('alertMode',[['admin','Admin only'],['critical','Admin and critical display alerts'],['all','Admin and all display alerts']])+'</label>'+
+ check('networkRecovery','Recover disconnected Wi-Fi using the last saved network')+'</div>'+
+ '<div class="management-card"><h4>Maintenance window</h4>'+check('maintenanceEnabled','Enable daily maintenance window')+
+ '<div data-maintenance-options '+(c.maintenanceEnabled?'':'hidden')+'><div class="field-grid"><label>Start<input type="time" data-mgmt="maintenanceStart" value="'+esc(c.maintenanceStart||'02:00')+'"></label><label>End<input type="time" data-mgmt="maintenanceEnd" value="'+esc(c.maintenanceEnd||'04:00')+'"></label></div>'+
+ check('autoInstall','Automatically install verified signed updates in the maintenance window')+'</div>'+
+ '<p class="subtle">Maintenance uses the display time zone. Automatic installation requires an idle, healthy dashboard.</p><button type="button" data-device="os-save" class="primary">Save management settings</button><p data-management-feedback role="status"></p></div>':'<p class="subtle">Connect a compatible OS agent for remote commands.</p>')+
+ '<div class="management-card"><h4>System history</h4><div data-management-history>'+managementHistory(d)+'</div></div></section>';
 }
 const frameDefaults={enabled:false,weekdays:[0,1,2,3,4,5,6],start:'18:00',end:'22:00',weekendStart:'18:00',weekendEnd:'22:00',zone:'inherit',interval:30,fit:'contain',order:'random',clock:true,date:true,temperature:false,format:'inherit',position:'bottom-left',size:100,shade:true,interruptSports:true,interruptPlex:true,offlineCache:false,includeIcloud:true,albumIds:[],cacheLimit:250,albumSchedule:{enabled:false,start:'18:00',end:'22:00',includeIcloud:false,albumIds:[]}};
 function photoFramePanel(d){
@@ -344,12 +387,12 @@ function deviceEditor(d){
  '<div class="device-editor-body">'+
  '<section class="device-panel" data-device-panel="device"><h3>Device settings</h3><label>Device name<input class="device-label" maxlength="60" value="'+esc(d.name)+'"></label><h4>Display options</h4><div class="device-actions">'+
  ['displayMode','nightClock'].map((key,i)=>'<label><input type="checkbox" data-device-option="'+key+'" '+(d.controls?.[key]?'checked':'')+'>'+['Wall mode','Clock only'][i]+'</label>').join('')+
- '</div><div class="device-actions device-maintenance"><button type="button" data-device="refresh">Refresh dashboard</button></div><h4>Assigned dashboard profile</h4><div class="device-profile"><select data-device-profile aria-label="Assigned profile">'+profileOptions(d.customDashboard?'custom':d.profileId||'master')+'</select><button type="button" data-device="apply-profile">Apply profile</button></div>'+
+ '</div>'+displayZoneCard(d)+'<h4>Assigned dashboard profile</h4><div class="device-profile"><select data-device-profile aria-label="Assigned profile">'+profileOptions(d.customDashboard?'custom':d.profileId||'master')+'</select><button type="button" data-device="apply-profile">Apply profile</button></div>'+
  '<h4>Local profile selection</h4>'+
  '<p class="subtle">Choose whether this display may change its assigned profile locally.</p>'+
  '<label class="check"><input type="checkbox" data-tv-option="allowLocalProfileSwitch" '+(d.controls?.allowLocalProfileSwitch===true?'checked':'')+'> Allow this screen to change its own profile</label>'+
  '<div data-local-profile-restrictions '+(d.controls?.allowLocalProfileSwitch===true?'':'hidden')+'><label class="check"><input type="checkbox" data-profile-restrict '+(Array.isArray(d.controls?.localProfileIds)?'checked':'')+'> Restrict available profiles</label>'+
- '<div class="local-profile-list" '+(Array.isArray(d.controls?.localProfileIds)?'':'hidden')+'>'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div></section>'+
+ '<div class="local-profile-list" '+(Array.isArray(d.controls?.localProfileIds)?'':'hidden')+'>'+[{id:'master',name:'Default Dashboard'},...dashboardProfiles].map(p=>'<label><input type="checkbox" data-allowed-profile value="'+esc(p.id)+'" '+(!Array.isArray(d.controls?.localProfileIds)||d.controls.localProfileIds.includes(p.id)?'checked':'')+'> '+esc(p.name)+'</label>').join('')+'</div></div><div class="device-maintenance"><h4>Dashboard actions</h4><button type="button" data-device="refresh">Refresh dashboard</button></div></section>'+
  deviceSecurityCard(d)+managementPanel(d)+healthPanel(d)+updatesPanel(d)+
  '<section class="device-panel" data-device-panel="appearance" hidden><h3>Display preferences</h3><div class="device-actions">'+
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
@@ -387,9 +430,9 @@ function renderDisplayView(id,section){
  const detail=$('displayDetailView'),device=devices.find(d=>d.id===id);
  $('displayListView').hidden=Boolean(device);detail.hidden=!device;
  if(!device){activeDeviceId='';deviceDirty.clear();detail.replaceChildren();return}
- if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device);updateAppearancePreview(detail.firstElementChild,device)}
+ if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device);updateAppearancePreview(detail.firstElementChild,device);updateReadabilityEditor(detail.firstElementChild);updateDisplayZoneUI(detail.firstElementChild,device)}
  showDeviceSection(detail.firstElementChild,section);
- updateManagementDetail(detail.firstElementChild,device);if(section==='photo-frame'){loadFrameAlbumChoices(detail.firstElementChild,device);updateLibrarySync(detail.firstElementChild,device)}updateFramePreview(detail.firstElementChild);
+ updateManagementDetail(detail.firstElementChild,device);updateDisplayZoneUI(detail.firstElementChild,device);if(section==='photo-frame'){loadFrameAlbumChoices(detail.firstElementChild,device);updateLibrarySync(detail.firstElementChild,device)}updateFramePreview(detail.firstElementChild);
 }
 function openDisplay(id,section='device'){navigate('displays',encodeURIComponent(id)+'/'+section)}
 function updateResetLockUI(card,d){
@@ -416,15 +459,27 @@ function renderDevices(){
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
 $('page-displays').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(!card)return;if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
-$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));updateDeviceDirty()}});
-$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));updateDeviceDirty()}});
+$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
+$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts will be replaced. Display color overrides are retained.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
+function confirmOSCommand(label,name,action){
+ const dialog=$('osCommandDialog'),password=$('osCommandPassword');
+ const requiresPassword=action!=='check-updates';
+ $('osCommandTitle').textContent=label;
+ $('osCommandDescription').textContent=label+' on '+name+'?'+(action==='factory-reset'?' This erases local pairing, Wi-Fi and settings. This cannot be undone.':'');
+ $('osCommandPasswordField').hidden=!requiresPassword;password.required=requiresPassword;password.disabled=!requiresPassword;password.value='';
+ dialog.returnValue='cancel';
+ return new Promise(resolve=>{
+  const finished=()=>{const value=dialog.returnValue==='confirm'?password.value:null;password.value='';resolve(value)};
+  dialog.addEventListener('close',finished,{once:true});dialog.showModal();
+ });
+}
 async function loadDevices(){
  try{
   const [data]=await Promise.all([api('/display/devices'),loadDeployedDashboardVersion()]);
   devices=data.devices||[];
   renderDevices();renderProfileDirectory();
-  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Dashboard online':'Dashboard offline';const version=detail.querySelector('[data-dashboard-version]');if(version)version.textContent=dashboardVersionLabel(current);if(!deviceBusy){updateResetLockUI(detail,current);updateManagementDetail(detail,current);if(!detail.querySelector('[data-appearance-editor]')?.dataset.dirty)syncDeviceAppearance(detail,current);else updateAppearancePreview(detail,current)}}}}
+  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Dashboard online':'Dashboard offline';const version=detail.querySelector('[data-dashboard-version]');if(version)version.textContent=dashboardVersionLabel(current);updateDisplayZoneUI(detail,current);if(!deviceBusy){updateResetLockUI(detail,current);updateManagementDetail(detail,current);if(!detail.querySelector('[data-appearance-editor]')?.dataset.dirty)syncDeviceAppearance(detail,current);else updateAppearancePreview(detail,current)}}}}
   if(profileDraft&&$('profileAssignmentSection').hidden)renderProfileDevices();
   updateOverview();
  }catch(e){message('Could not load devices: '+e.message)}
@@ -432,21 +487,28 @@ async function loadDevices(){
 // Refresh only the open Home OS status fragment. Never replace editable
 // controls, passwords, or scroll position on routine live updates.
 let managementRequest=null,managementGeneration=0;
-function managementActive(card){return activePage==='displays'&&osSections.includes(activeDeviceSection)&&card&&card.dataset.id===activeDeviceId&&$('displayDetailView').firstElementChild===card&&!$('appView').hidden}
+function managementActive(card){return activePage==='displays'&&(osSections.includes(activeDeviceSection)||(activeDeviceSection==='security'&&card?.querySelector('[data-security-command] [data-os-action]')))&&card&&card.dataset.id===activeDeviceId&&$('displayDetailView').firstElementChild===card&&!$('appView').hidden}
 function updateManagementDetail(card,d){
  const hdmi=card.querySelector('[data-hdmi-settings]');
  if(hdmi&&d.management?.supported&&!hdmi.querySelector('[data-hdmi-mode]'))hdmi.innerHTML=hdmiBehaviorCard(d);
  const dimSupport=hdmi?.querySelector('[data-dim-support]');if(dimSupport)dimSupport.hidden=d.management?.telemetry?.live?.dimClock===true;
  const pane=card.querySelector('[data-device-panel=management]');
  if(!pane)return;
- if(d.management?.supported&&!pane.querySelector('[data-os-password]')){
+ if(d.management?.supported&&!pane.querySelector('[data-os-action]')){
   const hidden=pane.hidden;
   pane.outerHTML=managementPanel(d);
   card.querySelector('[data-device-panel=management]').hidden=hidden;
  }
  const updates=card.querySelector('[data-device-panel=updates]');
- if(d.management?.supported&&updates&&!updates.querySelector('[data-os-password]')){const hidden=updates.hidden;updates.outerHTML=updatesPanel(d);card.querySelector('[data-device-panel=updates]').hidden=hidden}
- for(const [selector,render] of [['[data-os-status]',managementStatus],['[data-health-status]',healthStatus],['[data-update-status]',updateStatus]]){const status=card.querySelector(selector);if(status){const next=render(d);if(status.renderedHTML!==next){status.innerHTML=next;status.renderedHTML=next}}}
+ if(d.management?.supported&&updates&&!updates.querySelector('[data-os-action]')){const hidden=updates.hidden;updates.outerHTML=updatesPanel(d);card.querySelector('[data-device-panel=updates]').hidden=hidden}
+ const security=card.querySelector('[data-security-command]');if(security&&d.management?.supported&&!security.querySelector('[data-os-action]'))security.innerHTML=securityCommand(d);
+ for(const [selector,render] of [['[data-os-status]',managementStatus],['[data-health-status]',healthStatus],['[data-update-status]',updateStatus],['[data-management-history]',managementHistory]]){
+  const status=card.querySelector(selector);if(status){const next=render(d);if(status.renderedHTML!==next){
+   const expanded=new Set([...status.querySelectorAll('[data-history-toggle][open]')].map(el=>el.dataset.historyToggle));
+   status.innerHTML=next;status.renderedHTML=next;
+   status.querySelectorAll('[data-history-toggle]').forEach(el=>el.open=expanded.has(el.dataset.historyToggle));
+  }}
+ }
  const progress=d.management?.telemetry?.live?.progress;
  const label=commandText(d.management?.command)+(progress&&d.management?.telemetry?.busy?' · '+progress.phase+(progress.percent==null?'':' '+progress.percent+'%'):'');
  card.querySelectorAll('[data-os-command-status]').forEach(el=>{if(el.textContent!==label)el.textContent=label});
@@ -557,6 +619,7 @@ $('page-displays').onclick=async e=>{
  if(!old)return;
  if(action==='manage'||action==='manage-security'){openDisplay(id,action==='manage-security'?'security':'device');return}
  if(action==='section'){openDisplay(id,button.dataset.deviceSection);return}
+ if(action==='general-zone'){openDisplay(id,'device');return}
  if(action==='close'){navigate('displays');return}
  if(deviceBusy)return;
  if(action==='os-refresh'){await refreshManagement(card);return}
@@ -564,15 +627,15 @@ $('page-displays').onclick=async e=>{
  deviceBusy=true;
  const saveGeneration=deviceEditGeneration;
  if(action.startsWith('os-')){
-  const pane=button.closest('[data-device-panel]'),feedback=pane.querySelector('[data-os-feedback]');
+  const pane=button.closest('[data-device-panel]'),feedback=pane.querySelector(action==='os-save'?'[data-management-feedback]':'[data-os-feedback]');
   try{
    if(action==='os-save'){
     const config={sleepMode:old.management?.config?.sleepMode||'power-save',...Object.fromEntries([...card.querySelectorAll('[data-mgmt]')].map(el=>[el.dataset.mgmt,el.type==='checkbox'?el.checked:el.value]))};
     const result=await api('/display/devices/'+encodeURIComponent(id)+'/management',{method:'PUT',body:config});if(result.management)old.management=result.management;if(saveGeneration===deviceEditGeneration)deviceDirty.delete('management');updateDeviceDirty();feedback.textContent='Management settings saved.';
    }else if(action==='os-command'){
-    const selected=button.dataset.osAction,label=osCommands.find(([a])=>a===selected)?.[1],password=pane.querySelector('[data-os-password]');
-    const value=password.value;password.value='';
-    if(!confirm(label+' on '+old.name+'?'+(selected==='factory-reset'?' This erases local pairing, Wi-Fi and settings. This cannot be undone.':'')))return;
+    const selected=button.dataset.osAction,label=osCommands.find(([a])=>a===selected)?.[1];
+    const value=await confirmOSCommand(label,old.name,selected);
+    if(value===null)return;
     const result=await api('/display/devices/'+encodeURIComponent(id)+'/os-command',{method:'POST',body:{action:selected,confirm:true,password:value}});if(result.command){old.management={...old.management,command:result.command};updateManagementDetail(card,old)}feedback.textContent='Command submitted. Live result appears here.';
    }
   }catch(e){feedback.textContent=e.message}finally{deviceBusy=false;await refreshManagement(card)}
@@ -598,7 +661,7 @@ $('page-displays').onclick=async e=>{
    const result=await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body:{factoryResetLocked:locked}});
    if(result.device?.controls?.factoryResetLocked!==locked)throw Error('The server did not confirm the saved policy');
    old.controls={...old.controls,factoryResetLocked:locked};
-   updateResetLockUI(card,old);feedback.textContent=locked?'Factory Reset lock saved.':'Factory Reset unlocked.';
+   updateResetLockUI(card,old);updateManagementDetail(card,old);feedback.textContent=locked?'Factory Reset lock saved.':'Factory Reset unlocked.';
   }catch(error){feedback.textContent='Could not confirm the change: '+error.message+'. Refresh displays to check the saved policy.'}
   finally{button.disabled=false;deviceBusy=false}
   return;
@@ -640,6 +703,7 @@ $('page-displays').onclick=async e=>{
     allowLocalProfileSwitch:card.querySelector('[data-tv-option="allowLocalProfileSwitch"]').checked,
     localProfileIds:card.querySelector('[data-profile-restrict]').checked?[...card.querySelectorAll('[data-allowed-profile]:checked')].map(el=>el.value):null,
     ...deviceReadabilityValues(card),
+    displayTimeZone:card.querySelector('[data-display-zone]').value,
     name:cleanName(card.querySelector('.device-label').value),
     displayMode:card.querySelector('[data-device-option="displayMode"]').checked,
     nightClock:card.querySelector('[data-device-option="nightClock"]').checked,
@@ -653,6 +717,7 @@ $('page-displays').onclick=async e=>{
    const result=await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
    if(action==='save'){
     if(saveGeneration===deviceEditGeneration){deviceDirty.delete('settings');delete card.querySelector('[data-appearance-editor]').dataset.dirty}updateDeviceDirty();
+    if(result.device){const i=devices.findIndex(d=>d.id===id);if(i>=0)devices[i]=result.device;updateDisplayZoneUI(card,result.device)}
     if(result.device?.name){card.querySelector('[data-device-title]').textContent=result.device.name;card.querySelector('[data-device-security-name]').textContent='This policy applies only to '+result.device.name+'.'}
    }
   }

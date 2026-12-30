@@ -22,6 +22,7 @@ let users=[{id:'owner',username:'Example owner',role:'system-admin'},{id:'guest'
 let existingCalendar=false,deleteFailure=true;
 const deletionPassword=require('node:crypto').randomBytes(20).toString('hex');
 let failNext=false,liveRequests=0,liveFail=false;
+const commandPassword=require('node:crypto').randomBytes(20).toString('hex');
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
@@ -46,6 +47,7 @@ let failNext=false,liveRequests=0,liveFail=false;
     else if(p==='/display/devices')body={devices:displays};
     else if(p==='/display/devices/hall/management'&&method==='PUT'){const {dimClock,...config}=route.request().postDataJSON();displays[1].management.config=config;if(dimClock)displays[1].management.dimClock=dimClock;writes.push({management:config});body={management:displays[1].management};}
     else if(p.endsWith('/health-history')){const now=Date.now();body={from:now-86400000,to:now,step:60000,samples:[{at:now-60000,values:[78,30,90,45,80],min:[78,30,90,45,80],max:[78,30,90,45,80]}],events:[{at:now-90000,type:'offline',label:'OS agent contact lost'},{at:now-60000,type:'reconnect',label:'OS agent contact restored'},{at:now-60000,type:'reboot',label:'OS reboot observed'},...['update','alert','recovery','alert-cleared'].map(type=>({at:now-90000,type,label:'test:'+type}))]}}
+    else if(p==='/display/devices/hall/os-command'&&method==='POST'){const payload=route.request().postDataJSON();assert.equal(payload.password,commandPassword);assert.equal(payload.confirm,true);writes.push({command:payload.action});body={command:{id:'new-command',action:payload.action,state:'queued'}};displays[1].management.command=body.command;}
     else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
@@ -70,6 +72,7 @@ let failNext=false,liveRequests=0,liveFail=false;
      if(failNext){failNext=false;return route.fulfill({status:503,json:{error:'Temporarily unavailable'}})}
      if(patch.name!==undefined)d.name=patch.name;
      for(const [key,value] of Object.entries(patch))if(key!=='name')d.controls[key]=value;
+     if(patch.displayTimeZone!==undefined){d.displayTimeZone=patch.displayTimeZone;d.assignedTimeZone='America/Los_Angeles';d.effectiveTimeZone=patch.displayTimeZone==='inherit'?d.assignedTimeZone:patch.displayTimeZone;}
      body={device:d};
     }else if(p==='/display/devices/kitchen/photo-frame'&&method==='PUT'){
      const payload=route.request().postDataJSON();displays[0].photoFrame={revision:1,config:payload.config,effectiveZone:'UTC'};body={photoFrame:displays[0].photoFrame};
@@ -173,7 +176,11 @@ let failNext=false,liveRequests=0,liveFail=false;
   await tab(kitchen,'appearance').click();
   assert.equal(await kitchen.locator('[data-tv-color="backgroundColor"]').isVisible(),true);
   assert.equal(await kitchen.locator('[data-tv-color="backgroundColor"]').isDisabled(),true);
+  await kitchen.locator('[data-readability="viewingDistance"]').selectOption('standard');
+  assert.equal(await kitchen.locator('[data-custom-distance]').isVisible(),false);
+  assert.equal(await kitchen.locator('[data-readability="viewingScreenInches"]').isEnabled(),false);
   await kitchen.locator('[data-readability="viewingDistance"]').selectOption('custom');
+  assert.equal(await kitchen.locator('[data-custom-distance]').isVisible(),true);
   await kitchen.locator('[data-readability="viewingDistanceFeet"]').fill('7');
   await kitchen.locator('[data-readability="viewingScreenInches"]').fill('15.6');
   assert.equal(await kitchen.locator('[data-readability="viewingScreenInches"]').evaluate(el=>el.validity.valid),true);
@@ -225,7 +232,14 @@ let failNext=false,liveRequests=0,liveFail=false;
    assert.ok(bounds.width<=bounds.viewport+1 && bounds.content<=bounds.client+1,section+': '+JSON.stringify(bounds));
    if(process.env.DX_ADMIN_SCREENSHOTS&&section==='security')await page.screenshot({path:'/tmp/dx49-mobile.png'});
   }
+  await tab(kitchen,'device').click();
+  await kitchen.locator('[data-display-zone]').selectOption('America/New_York');
+  await kitchen.locator('[data-device=save]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-device-dirty]')?.textContent==='Saved settings');
+  assert.equal(displays[0].displayTimeZone,'America/New_York');
   await tab(kitchen,'schedule').click();
+  assert.match(await kitchen.locator('[data-screen-zone-hint]').innerText(),/Eastern Time/);
+  assert.equal(await kitchen.locator('[data-screen-zone]').isVisible(),false);
   await kitchen.locator('[data-screen-schedule-enabled]').check();
   await kitchen.locator('[data-screen-wake]').fill('07:00');
   await kitchen.locator('[data-device="save-screen-schedule"]').click();
@@ -341,18 +355,53 @@ let failNext=false,liveRequests=0,liveFail=false;
   // Live native telemetry updates without saving or replacing the editor.
   displays[1].management={supported:true,online:true,lastSeen:Date.now(),telemetry:{alpha:5,version:'2.0.0 Alpha 3 Trial 7',busy:false,trial:false,active:'B',stable:'B',uptime:0,slots:{A:'2.0.0 Alpha 4 Storage Pilot'}},config:{sleepMode:'power-save',alertMode:'critical',networkRecovery:true,maintenanceStart:'02:00',maintenanceEnd:'04:00',maintenanceEnabled:false,autoInstall:false},command:{action:'restart-os',state:'started'},history:[]};
   await tab(hall,'management').click();
-  await hall.locator('[data-os-status]').getByText('2.0.0 Alpha 4 Storage Pilot',{exact:true}).waitFor();
+  await hall.locator('[data-os-action=restart-os]').waitFor();
+  assert.equal(await hall.locator('[data-os-status]').getByText('Slot A',{exact:true}).count(),0);
+  assert.equal(await hall.locator('[data-maintenance-options]').isVisible(),false);
+  await tab(hall,'updates').click();
+  await hall.locator('[data-update-status]').getByText('2.0.0 Alpha 4 Storage Pilot',{exact:true}).waitFor();
+  await tab(hall,'management').click();
   await tab(hall,'schedule').click();
   await hall.locator('[data-hdmi-mode]').selectOption('black');
   await tab(hall,'management').click();
-  await hall.locator('[data-device-panel=management] [data-os-password]').fill('draft password');
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),false);
   displays[1].management.command={action:'restart-os',state:'completed',result:'reboot-observed'};
   displays[1].management.telemetry.uptime=123;
   await hall.locator('[data-device-panel=management] [data-os-command-status]').filter({hasText:'Command Center OS reboot confirmed'}).waitFor();
   assert.equal(await hall.locator('[data-os-action=restart-os]').isEnabled(),true);
   assert.equal(await hall.locator('[data-hdmi-mode]').inputValue(),'black');
-  assert.equal(await hall.locator('[data-device-panel=management] [data-os-password]').inputValue(),'draft password');
+  assert.equal(await hall.locator('[data-device-panel=management] [data-os-password]').count(),0);
+  assert.equal(await hall.locator('[data-device-panel=management] [data-os-action=factory-reset]').count(),0);
+  await hall.locator('[data-os-action=restart-os]').click();
+  await page.locator('#osCommandPassword').fill(commandPassword);
+  await page.locator('#osCommandDialog button[value=cancel]').click();
+  await page.waitForFunction(()=>document.getElementById('osCommandPassword').value==='');
+  assert.equal(writes.some(x=>x.command),false);
+  await hall.locator('[data-os-action=restart-os]').click();
+  await page.locator('#osCommandPassword').fill(commandPassword);
+  await page.locator('#osCommandDialog button[value=confirm]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-device-panel=management] [data-os-feedback]')?.textContent.includes('Command submitted'));
+  assert.equal(writes.at(-1).command,'restart-os');
+  await page.waitForFunction(()=>document.getElementById('osCommandPassword').value==='');
+  displays[1].management.command={action:'restart-os',state:'completed',result:'reboot-observed'};
+  displays[1].management.telemetry.updates=Array.from({length:8},(_,i)=>({status:i%2?'Promoted':'Installing',time:Math.floor(Date.now()/1000)-60*(8-i)}));
+  displays[1].management.history=Array.from({length:7},(_,i)=>({action:'restart-os',state:'completed',updated:Date.now()-60000*(7-i)}));
+  await tab(hall,'updates').click();
+  const updateHistory=hall.locator('[data-history-toggle=updates]');
+  await updateHistory.waitFor({state:'visible'});
+  assert.equal(await hall.locator('[data-update-status] > .history-row').count(),5);
+  await updateHistory.locator('summary').click();
+  assert.equal(await updateHistory.locator('.history-row:visible').count(),3);
+  displays[1].management.telemetry.live={check:{state:'current'}};
+  await hall.locator('[data-update-status]').getByText('Up to date',{exact:true}).waitFor();
+  assert.equal(await updateHistory.evaluate(el=>el.open),true);
+  await tab(hall,'management').click();
+  const commandHistory=hall.locator('[data-history-toggle=commands]');
+  assert.equal(await commandHistory.evaluate(el=>el.open),false);
+  await commandHistory.locator('summary').first().click();
+  assert.equal(await commandHistory.locator(':scope > .history-row:visible').count(),5);
+  await tab(hall,'security').click();
+  assert.equal(await hall.locator('[data-os-action=factory-reset]').isEnabled(),false);
   await tab(hall,'schedule').click();
   await hall.locator('[data-device=save-hdmi-mode]').click();
   await hall.locator('[data-hdmi-feedback]').filter({hasText:'HDMI behavior saved'}).waitFor();
@@ -413,8 +462,11 @@ let failNext=false,liveRequests=0,liveFail=false;
   await tab(hall,'security').click();
   const count=liveRequests;
   await page.waitForTimeout(2300);
-  assert.equal(liveRequests,count);
+  assert.ok(liveRequests>count,'Security refreshes availability of remote factory reset');
   await tab(hall,'appearance').click();
+  const appearanceRequests=liveRequests;
+  await page.waitForTimeout(2300);
+  assert.equal(liveRequests,appearanceRequests);
   await hall.locator('[data-color-source]').selectOption('palette');
   assert.equal(await hall.locator('[data-device-palettes] [data-palette-choice]').count(),16);
   await hall.locator('[data-palette-choice="royal-purple"]').click();

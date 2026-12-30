@@ -372,8 +372,32 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 @media(max-width:520px){.display-row>.pill{font-size:10px;padding:4px 6px;white-space:normal;max-width:100px}.display-row .device-identity{overflow-wrap:anywhere}}
 .library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:20px}.library-photo{border:1px solid #30465c;border-radius:12px;padding:10px;background:#0b1726;display:flex;flex-direction:column;gap:8px;min-width:0}.library-album-tile{display:block;text-align:left;width:100%;background:#0b1726;border:1px solid #30465c;border-radius:12px;padding:10px}.library-album-tile[aria-pressed=true]{border:2px solid #38bdf8}.library-album-tile img,.library-album-placeholder{width:100%;aspect-ratio:4/3;object-fit:cover;background:#07111f;border-radius:7px}.library-album-placeholder{display:grid;place-items:center;color:#9eb5cc}.library-album-tile strong,.library-album-tile small{display:block;overflow-wrap:anywhere;margin-top:7px}.library-photo img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#07111f;border-radius:7px}.library-photo button{padding:7px 9px;font-size:.86rem}.library-photo select{width:100%}.library-photo .row{gap:6px;flex-wrap:wrap}.library-source-list{display:flex;flex-wrap:wrap;gap:8px 20px;padding:12px 0}.library-source-list label{margin:0}.library-sync{margin:12px 0;padding:12px;border:1px solid #30465c;border-radius:10px}.library-sync progress{width:100%;accent-color:#38bdf8}
 .palette-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:12px 0}.palette-tile{display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:7px;min-width:0;text-align:left;font-size:12px}.palette-tile[aria-pressed="true"]{outline:2px solid #58c8f4;outline-offset:1px}.palette-swatch{border-radius:7px;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;min-height:42px;border:1px solid rgba(255,255,255,.2);font-size:19px}.palette-swatch i{width:12px;height:12px;border-radius:50%}.appearance-preview{padding:14px;border:1px solid #426078;border-radius:10px;margin:12px 0;display:grid;gap:8px}.appearance-preview>div{padding:8px;border-radius:7px;display:flex;justify-content:space-between;font-size:20px;font-weight:700}.appearance-warning{color:#ffc978;font-size:13px}.appearance-schedule{border-top:1px solid #284057;margin:20px 0;padding-top:9px}.appearance-day-night{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.older-events{margin:12px 0 0}.older-events summary{cursor:pointer;padding:12px;border:1px solid #34516a;border-radius:8px;color:#b8def5;font-weight:600}.older-events[open] summary{margin-bottom:8px}
+
+/* v4.14.2: compact histories and prioritized management commands. */
+.display-connections{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0}
+.display-connections .pill{white-space:normal;text-align:right}
+.management-card{border:1px solid #30465c;border-radius:12px;background:#0c192b;padding:16px;margin-top:16px;min-width:0}
+.management-card>h4:first-child{margin-top:0;font-size:16px}
+.command-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin:12px 0}
+.command-card{display:grid;gap:6px;text-align:left;align-content:start;min-width:0;padding:14px}
+.command-card small{font-weight:normal;color:var(--muted);line-height:1.45;white-space:normal}
+.command-result{background:#142a3d;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.system-history,.older-events{border:1px solid #30465c;border-radius:8px;padding:10px 12px;margin:10px 0}
+.system-history summary,.older-events summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.history-row{align-items:flex-start;flex-wrap:nowrap}
+.history-row>div{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.history-row .history-dot{margin-top:5px}
+.history-dot.success{background:#50dca0}.history-dot.info{background:#58c8f4}.history-dot.warning{background:#fbbf77}.history-dot.danger{background:#fb7185}
+.readability-estimate{padding:10px 12px;border-radius:8px;background:#0c192b;color:#bbdcf2;font-size:14px}
+.danger-zone{border-color:#80505b}
+#osCommandDialog{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;background:#102238;color:var(--text);border:1px solid #325372;border-radius:14px;padding:22px}
+#osCommandDialog::backdrop{background:#030a13c9}
+#osCommandDialog .device-actions{justify-content:flex-end;margin-top:16px}
+@container (max-width:940px){.display-row>.display-connections{grid-column:4;grid-row:1}}
+@media(max-width:780px){.display-row>.display-connections{grid-column:4;grid-row:1}.management-card{padding:12px}}
+@media(max-width:520px){.display-connections .pill{font-size:10px;padding:4px 6px;max-width:110px}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.14.1</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.14.2</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -712,4 +736,4 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <h2 id="deleteUserTitle">Delete user</h2><p id="deleteUserWarning"></p><p>This permanently removes the account, saved dashboard profiles, paired displays, calendar connections, and chores from Digitaloxide. Existing external calendars and backups are not deleted. This cannot be undone here.</p>
 <form id="deleteUserForm"><label for="deleteUserConfirm">Type the username to confirm</label><input id="deleteUserConfirm" required autocomplete="off" autocapitalize="none" spellcheck="false"><label for="deleteUserPassword">Your current administrator password</label><input id="deleteUserPassword" required type="password" autocomplete="current-password"><p id="deleteUserStatus" role="alert"></p><div class="actions"><button type="button" id="deleteUserCancel">Cancel</button><button type="submit" id="deleteUserSubmit" class="danger" disabled>Delete permanently</button></div></form>
 </dialog>
-</main><script src="/dashboard-layout.js?v=10"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=75"></script></body></html>
+<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=10"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=76"></script></body></html>

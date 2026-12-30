@@ -34,10 +34,10 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    let body={};
    if(p==='/status')body={authenticated:role==='admin',configured:true,user,connected:[]};
    else if(p==='/account/time-zone')body={timeZone:'local',timeZones:['America/Los_Angeles','America/New_York'],serverTime:+testTime};
-   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:timeFixture?.showNightButton===true}}:{})};
+   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:timeFixture?.showNightButton===true}}:{})};
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
-    body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,serverTime:timeFixture.epoch}:{})};
+    body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{})};
    }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',logoIndex:0,url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000},{title:'Western Washington forecast',source:'KING 5',category:'rss',categoryLabel:'Local News',logoIndex:0,url:'https://www.king5.com/article',publishedAt:testTime.getTime()-180000}],publisherLogos:[publisherLogo],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
@@ -749,6 +749,18 @@ function landscape(bounds){
   await osPage.evaluate(()=>refreshSharedSync());
   assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
   assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Chicago');
+  timeFixture.override='UTC';timeFixture.zone='UTC';
+  await osPage.evaluate(()=>refreshSharedSync());
+  assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'UTC');
+  assert.equal(await osPage.evaluate(()=>s.cachedDisplayZoneOverride),'UTC');
+  timeFixture.override='local';timeFixture.zone='local';
+  await osPage.evaluate(()=>refreshSharedSync());
+  assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'local');
+  timeFixture.override=null;timeFixture.zone='America/Chicago';
+  await osPage.evaluate(()=>refreshSharedSync());
+  assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
+  assert.equal(await osPage.evaluate(()=>s.cachedDisplayZoneOverride),undefined);
+
   await osPage.locator('#settings').click();
   assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
   for(const [width,height] of [[1280,720],[1920,1080],[1024,600],[390,844]]){
