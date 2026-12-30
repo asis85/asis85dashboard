@@ -16,6 +16,7 @@ test('profile preview uses a clean draft and account-scoped calendar, and never 
   window.sessionStorage.setItem('dx-calendar-lastgood','previous cache');
   const config=app.slice(0,app.indexOf('// Preserve existing widget ordering'));
   const tokens=app.slice(app.indexOf('let syncKey='),app.indexOf('let lastDeviceRevision='));
+  window.eval(await readFile(new URL('../appearance-palettes.js',import.meta.url),'utf8'));
   window.eval(config+tokens+`window.previewIdentity={name:s.name,pairedDeviceToken,syncKey};`);
   assert.equal(window.previewIdentity.name,'');
   assert.equal(window.previewIdentity.pairedDeviceToken,'');

@@ -45,7 +45,7 @@ let failNext=false,liveRequests=0,liveFail=false;
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
     else if(p==='/display/devices')body={devices:displays};
     else if(p==='/display/devices/hall/management'&&method==='PUT'){const {dimClock,...config}=route.request().postDataJSON();displays[1].management.config=config;if(dimClock)displays[1].management.dimClock=dimClock;writes.push({management:config});body={management:displays[1].management};}
-    else if(p.endsWith('/health-history')){const now=Date.now();body={from:now-86400000,to:now,step:60000,samples:[{at:now-60000,values:[78,30,90,45,80],min:[78,30,90,45,80],max:[78,30,90,45,80]}],events:[{at:now-90000,type:'offline',label:'OS agent contact lost'},{at:now-60000,type:'reconnect',label:'OS agent contact restored'},{at:now-60000,type:'reboot',label:'OS reboot observed'}]}}
+    else if(p.endsWith('/health-history')){const now=Date.now();body={from:now-86400000,to:now,step:60000,samples:[{at:now-60000,values:[78,30,90,45,80],min:[78,30,90,45,80],max:[78,30,90,45,80]}],events:[{at:now-90000,type:'offline',label:'OS agent contact lost'},{at:now-60000,type:'reconnect',label:'OS agent contact restored'},{at:now-60000,type:'reboot',label:'OS reboot observed'},...['update','alert','recovery','alert-cleared'].map(type=>({at:now-90000,type,label:'test:'+type}))]}}
     else if(p==='/display/devices/hall/management-status'){liveRequests++;if(liveFail)return route.fulfill({status:503,json:{error:'Temporary failure'}});body={device:displays[1]};}
     else if(p==='/household-dates')body=household;
     else if(p.startsWith('/household-dates/')&&method==='POST'){
@@ -378,6 +378,14 @@ let failNext=false,liveRequests=0,liveFail=false;
   await tab(hall,'health').click();
   await hall.locator('[data-health-graphs] svg').first().waitFor();
   assert.equal(await hall.locator('[data-health-graphs] svg').count(),5);
+  const older=hall.locator('[data-older-events]');
+  assert.equal(await hall.locator('[data-health-graphs] > .event-row').count(),5);
+  assert.match(await older.locator('summary').innerText(),/2 older events/);
+  assert.equal(await older.locator('.event-row').first().isVisible(),false);
+  await older.locator('summary').click();
+  assert.equal(await older.locator('.event-row').first().isVisible(),true);
+  await page.evaluate(()=>refreshHealthHistory(true));
+  assert.equal(await older.evaluate(el=>el.open),true);
   // A reboot and reconnect at the same timestamp remain individually visible.
   for(const width of [1280,390]){
    await page.setViewportSize({width,height:720});
@@ -406,6 +414,18 @@ let failNext=false,liveRequests=0,liveFail=false;
   const count=liveRequests;
   await page.waitForTimeout(2300);
   assert.equal(liveRequests,count);
+  await tab(hall,'appearance').click();
+  await hall.locator('[data-color-source]').selectOption('palette');
+  assert.equal(await hall.locator('[data-device-palettes] [data-palette-choice]').count(),16);
+  await hall.locator('[data-palette-choice="royal-purple"]').click();
+  await hall.locator('[data-palette-schedule]').check();
+  await hall.locator('[data-scheduled-palette="day"]').selectOption('arctic');
+  await hall.locator('[data-scheduled-palette="night"]').selectOption('night-vision');
+  await hall.locator('[data-device="save"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-device-dirty]')?.textContent==='Saved settings');
+  assert.equal(displays[1].controls.displayAppearance.palette,'royal-purple');
+  assert.equal(displays[1].controls.displayAppearance.schedule.nightPalette,'night-vision');
+  assert.equal(displays[0].controls.displayAppearance,undefined);
   assert.deepEqual(errors,[]);
   console.log('Unified Admin: display security, separate saves, draft navigation, routeable workspace tabs, profile directory, mobile layout, confirmed user deletion, deferred integrations and screen schedule passed.');
  }finally{await browser.close()}

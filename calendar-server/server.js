@@ -1,3 +1,5 @@
+import './appearance-palettes.js';
+const Appearance=globalThis.DigitaloxideAppearance;
 import {installPhotoLibrary,filterAlbumIds} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
@@ -158,7 +160,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.14.0';
+const DASHBOARD_VERSION='4.14.1';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1502,7 +1504,7 @@ app.put('/account/time-zone',guard,(req,res)=>{
 });
 const dashboardConfigKeys=new Set([
  'timeZone',
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
@@ -1586,7 +1588,7 @@ function sanitizeDashboardConfig(input){
   if(key==='eventReminderSeconds'&&!['10','15','30','60'].includes(value))throw Error('Invalid reminder duration');
   if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
   if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
-  if(['dashboardBackgroundColor','dashboardTextColor'].includes(key)&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))throw Error('Invalid dashboard color');
+  if(['dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor'].includes(key)&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))throw Error('Invalid dashboard color');
   if(key==='takeoverPriority'&&!['plex','sports','first','rotate','notify'].includes(value))throw Error('Invalid takeover priority');
   if(['takeoverPlexSeconds','takeoverSportsSeconds'].includes(key)&&!['15','30','60','120','300'].includes(value))throw Error('Invalid takeover duration');
   if(key==='sportsNotifySeconds'&&!['5','10','15','30'].includes(value))throw Error('Invalid sports notification duration');
@@ -1599,7 +1601,7 @@ function sanitizeDashboardConfig(input){
   if(key==='plexEpisodeArt'&&!['series','season','episode'].includes(value))throw Error('Invalid TV artwork');
   if(key==='plexDimming'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid backdrop dimming');
   if(['plexPoster','plexBackdrop','plexProgress','plexFinish','plexShowPaused','plexShowSummary'].includes(key)&&typeof value!=='boolean')throw Error('Invalid Plex toggle');
-  if(key==='appearanceTheme'&&!['digitaloxide','midnight','ocean','aurora','sunset','forest','custom'].includes(value))throw Error('Invalid appearance theme');
+  if(key==='appearanceTheme'&&!Appearance.has(value)&&value!=='custom')throw Error('Invalid appearance theme');
   if(key==='cardOpacity'&&(!Number.isInteger(value)||value<0||value>100))throw Error('Invalid card opacity');
   if(key==='cardHeaderMode'&&!['full','hidden','icon','custom'].includes(value))throw Error('Invalid card header mode');
   if(key==='widgetHeaders'){
@@ -1669,8 +1671,11 @@ function profileForDevice(device){
 }
 function deviceEffectiveControls(device){
  const profile=profileForDevice(device);
- return profile?{...profile.appearance,...device.controls,
-  revision:(Number(device.controls.revision)||0)+(Number(profile.revision)||0)*1000000}:device.controls;
+ const controls=profile?{...profile.appearance,...device.controls,
+  revision:(Number(device.controls.revision)||0)+(Number(profile.revision)||0)*1000000}:{...device.controls};
+ // Separate inherited colors from the legacy compatibility fields.
+ if(device.controls.displayAppearance)controls.inheritedAppearance=profile?.appearance||null;
+ return controls;
 }
 function publicDashboardProfile(profile){
  const usedBy=Object.values(state.displayDevices||{}).filter(d=>d.profileId===profile.id);
@@ -1845,6 +1850,10 @@ app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
 });
 const photoLibrary=installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root:path.join(path.dirname(storeFile),'photo-library'),key,photoFrameFor});
 const management=installHomeOSManagement(app,{state,guard,persist,persistHealth:()=>writeDatabase(),deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
+function deviceProfilePalette(device){
+ const p=profileForDevice(device),cfg=p?.settings||device.dashboardSettings?.config||dashboardDocument().settings||{};
+ return Appearance.profile(cfg,p?.appearance,cfg.theme==='light');
+}
 function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
  return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),photoFrame:photoFrameFor(device),photoLibrarySync:heartbeat?.photoLibrarySync||null,
@@ -1853,7 +1862,8 @@ function safeDevice(device){
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
   dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   displayColorOverride:!!(device.controls.backgroundColor||device.controls.textColor),
-  profilePalette:profileForDevice(device)?.appearance||(()=>{const cfg=device.dashboardSettings?.config||dashboardDocument().settings||{};const themes={digitaloxide:'#07111f',midnight:'#000000',ocean:'#031b35',aurora:'#32234e',sunset:'#492635',forest:'#10291e'};return profileAppearance({backgroundColor:cfg.dashboardBackgroundColor||themes[cfg.appearanceTheme]||(cfg.theme==='light'?'#f4f7fb':'#07111f'),textColor:cfg.dashboardTextColor||(cfg.theme==='light'?'#172435':'#edf6ff')})})(),
+  profilePalette:deviceProfilePalette(device),
+  displayAppearance:device.controls.displayAppearance||Appearance.defaults(deviceProfilePalette(device),device.controls),
   profileId:device.profileId||null,profileName:profileForDevice(device)?.name||'',
   customDashboard:!!device.dashboardSettings,customUpdatedAt:device.dashboardSettings?.updatedAt||null,
   supportsScreenSchedule:device.supportsScreenSchedule===true,screenSchedule:device.supportsScreenSchedule===true?screenScheduleFor(device):null};
@@ -1957,6 +1967,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Device not found'});
  const input=req.body||{};
+ let appearance;try{if(input.displayAppearance!==undefined)appearance=Appearance.validate(input.displayAppearance)}catch(e){return res.status(400).json({error:e.message})}
  let read;try{read=readability(input,true)}catch(e){return res.status(400).json({error:e.message})}
  if(input.factoryResetLocked!==undefined&&typeof input.factoryResetLocked!=='boolean')return res.status(400).json({error:'Invalid factory reset lock'});
  if(input.allowLocalProfileSwitch!==undefined&&typeof input.allowLocalProfileSwitch!=='boolean')return res.status(400).json({error:'Invalid profile switch toggle'});
@@ -1984,6 +1995,15 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
   if(input[key])device.controls[key]=input[key].toUpperCase();
   else delete device.controls[key];
  }
+ if(appearance){
+  device.controls.displayAppearance=appearance;
+  // Older native clients retain the selected static colors; schedules are web-only.
+  for(const key of ['backgroundColor','textColor'])delete device.controls[key];
+  if(appearance.source!=='profile'){
+   const colors=Appearance.resolve(deviceProfilePalette(device),{...appearance,schedule:{enabled:false}},0);
+   device.controls.backgroundColor=colors.backgroundColor.toUpperCase();device.controls.textColor=colors.textColor.toUpperCase();
+  }
+ }else if(input.backgroundColor!==undefined||input.textColor!==undefined)delete device.controls.displayAppearance;
  if(input.factoryResetLocked!==undefined)device.controls.factoryResetLocked=input.factoryResetLocked;
  if(input.allowLocalProfileSwitch!==undefined)device.controls.allowLocalProfileSwitch=input.allowLocalProfileSwitch;
  if(input.localProfileIds!==undefined){if(input.localProfileIds===null)delete device.controls.localProfileIds;else device.controls.localProfileIds=[...new Set(input.localProfileIds)]}

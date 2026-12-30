@@ -354,11 +354,7 @@ function deviceEditor(d){
  '<section class="device-panel" data-device-panel="appearance" hidden><h3>Display preferences</h3><div class="device-actions">'+
  '<label><input type="checkbox" data-tv-option="compactSpacing" '+((d.controls?.compactSpacing??(/living\s*room\s*tv/i.test(d.name)))?'checked':'')+'> Reduce margins & spacing</label>'+
  '<label><input type="checkbox" data-tv-option="keepAwake" '+(d.controls?.keepAwake?'checked':'')+'> Keep browser awake (if supported)</label></div>'+
- deviceReadabilityHTML(d)+'<div class="tv-appearance"><h4>Display colors</h4><label>Color source<select data-color-source><option value="profile" '+(!d.displayColorOverride?'selected':'')+'>Use dashboard profile palette</option><option value="custom" '+(d.displayColorOverride?'selected':'')+'>Custom colors for this display</option></select></label><p class="subtle">Profile colors follow the assigned dashboard. Custom colors override the palette only on this display.</p>'+
- '<div class="tv-color-row"><label>Background color <input type="color" data-tv-color="backgroundColor" '+(!d.displayColorOverride?'disabled':'')+' value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:d.profilePalette?.backgroundColor||'#07111f')+'"></label>'+
- '<label>Text color <input type="color" data-tv-color="textColor" '+(!d.displayColorOverride?'disabled':'')+' value="'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:d.profilePalette?.textColor||'#edf6ff')+'"></label></div>'+
- '<div class="tv-color-preview" style="background:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.backgroundColor||'')?d.controls.backgroundColor:d.profilePalette?.backgroundColor||'#07111f')+';color:'+esc(/^#[0-9a-f]{6}$/i.test(d.controls?.textColor||'')?d.controls.textColor:d.profilePalette?.textColor||'#edf6ff')+'">DIGITALOXIDE · Preview text</div>'+
- '<button type="button" data-tv-reset-colors>Use dashboard profile palette</button></div>'+
+ deviceReadabilityHTML(d)+deviceAppearanceHTML(d)+
  '<h4>Dashboard header buttons</h4><div class="device-actions">'+
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+'</label>').join('')+
@@ -391,7 +387,7 @@ function renderDisplayView(id,section){
  const detail=$('displayDetailView'),device=devices.find(d=>d.id===id);
  $('displayListView').hidden=Boolean(device);detail.hidden=!device;
  if(!device){activeDeviceId='';deviceDirty.clear();detail.replaceChildren();return}
- if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device)}
+ if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device);updateAppearancePreview(detail.firstElementChild,device)}
  showDeviceSection(detail.firstElementChild,section);
  updateManagementDetail(detail.firstElementChild,device);if(section==='photo-frame'){loadFrameAlbumChoices(detail.firstElementChild,device);updateLibrarySync(detail.firstElementChild,device)}updateFramePreview(detail.firstElementChild);
 }
@@ -428,7 +424,7 @@ async function loadDevices(){
   const [data]=await Promise.all([api('/display/devices'),loadDeployedDashboardVersion()]);
   devices=data.devices||[];
   renderDevices();renderProfileDirectory();
-  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Dashboard online':'Dashboard offline';const version=detail.querySelector('[data-dashboard-version]');if(version)version.textContent=dashboardVersionLabel(current);if(!deviceBusy){updateResetLockUI(detail,current);updateManagementDetail(detail,current);if(!deviceDirty.has('settings')&&detail.querySelector('[data-color-source]')?.value==='profile'){for(const el of detail.querySelectorAll('[data-tv-color]')){el.value=current.profilePalette?.[el.dataset.tvColor]||el.value}detail.querySelector('.tv-color-preview').style.background=detail.querySelector('[data-tv-color=backgroundColor]').value;detail.querySelector('.tv-color-preview').style.color=detail.querySelector('[data-tv-color=textColor]').value}}}}}
+  if(activeDeviceId){const current=devices.find(d=>d.id===activeDeviceId);if(!current){renderDisplayView('', 'device');if(activePage==='displays')navigate('displays')}else {const detail=$('displayDetailView').firstElementChild;if(detail){detail.querySelector('[data-device-online]').textContent=current.online?'Dashboard online':'Dashboard offline';const version=detail.querySelector('[data-dashboard-version]');if(version)version.textContent=dashboardVersionLabel(current);if(!deviceBusy){updateResetLockUI(detail,current);updateManagementDetail(detail,current);if(!detail.querySelector('[data-appearance-editor]')?.dataset.dirty)syncDeviceAppearance(detail,current);else updateAppearancePreview(detail,current)}}}}
   if(profileDraft&&$('profileAssignmentSection').hidden)renderProfileDevices();
   updateOverview();
  }catch(e){message('Could not load devices: '+e.message)}
@@ -541,8 +537,12 @@ async function refreshHealthHistory(force=false){
   if(healthRequest!==controller||!managementActive(card)||activeDeviceSection!=='health'||select.value!==range)return;
   if(!Array.isArray(h.samples)||!Array.isArray(h.events)||!(h.to>h.from)||!h.step)throw Error('Invalid health history');
   const legend='<div class="graph-legend">'+[['update','Update'],['reboot','Reboot'],['offline','Contact lost'],['reconnect','Reconnected'],['alert','Alert'],['recovery','Recovery'],['alert-cleared','Alert cleared']].map(([key,label])=>'<span><i aria-hidden="true" data-event-type="'+key+'" style="background:'+markerColor(key)+'"></i>'+label+'</span>').join('')+'</div>';
+  const expanded=box.dataset.range===range&&box.querySelector('[data-older-events]')?.open;
+  box.dataset.range=range;
+  const rows=h.events.slice().sort((a,b)=>b.at-a.at);
+  const row=e=>'<p class="event-row"><i aria-hidden="true" data-event-type="'+markerType(e)+'" style="background:'+markerColor(markerType(e))+'"></i><span>'+esc(new Date(e.at).toLocaleString())+'</span><strong>'+esc((e.type==='alert'||e.type==='alert-cleared'?((e.type==='alert-cleared'?'Cleared: ':'')+(healthLabels[e.label.split(':')[0]]||e.label.split(':')[0])+' · '+(e.label.split(':')[1]||'')):e.label)+(e.detail?' · '+e.detail:''))+'</strong></p>';
   box.innerHTML=(h.samples.length?'<p class="subtle">Showing '+(h.step/60000)+'-minute '+(h.step>60000?'averages and min/max range':'samples')+' · No historical readings before collection began.</p>':'<p>No readings in this time range yet. History builds as the OS agent reports.</p>')+legend+(h.events.length?'<p class="subtle">Symbols above each graph mark events. A light vertical line marks simultaneous events; see the timeline below for exact times.</p>':'')+graphMetrics.map((_,i)=>healthGraph(h,i)).join('')+
-   '<h4>Activity timeline</h4>'+ (h.events.length?h.events.slice().reverse().map(e=>'<p class="event-row"><i aria-hidden="true" data-event-type="'+markerType(e)+'" style="background:'+markerColor(markerType(e))+'"></i><span>'+esc(new Date(e.at).toLocaleString())+'</span><strong>'+esc((e.type==='alert'||e.type==='alert-cleared'?((e.type==='alert-cleared'?'Cleared: ':'')+(healthLabels[e.label.split(':')[0]]||e.label.split(':')[0])+' · '+(e.label.split(':')[1]||'')):e.label)+(e.detail?' · '+e.detail:''))+'</strong></p>').join(''):'<p class="subtle">No events recorded in this range.</p>');
+   '<h4>Activity timeline</h4>'+ (rows.length?rows.slice(0,5).map(row).join('')+(rows.length>5?'<details class="older-events" data-older-events '+(expanded?'open':'')+'><summary>Show '+(rows.length-5)+' older event'+(rows.length===6?'':'s')+'</summary>'+rows.slice(5).map(row).join('')+'</details>':''):'<p class="subtle">No events recorded in this range.</p>');
  }catch(e){if(healthRequest===controller&&managementActive(card)&&activeDeviceSection==='health')box.textContent='Health history unavailable. Retrying automatically.'}
  finally{clearTimeout(timeout);if(healthRequest===controller)healthRequest=null}
 }
@@ -648,12 +648,11 @@ $('page-displays').onclick=async e=>{
     showNightButton:card.querySelector('[data-tv-option="showNightButton"]').checked,
     showFullscreenButton:card.querySelector('[data-tv-option="showFullscreenButton"]').checked,
     showSettingsButton:card.querySelector('[data-tv-option="showSettingsButton"]').checked,
-    backgroundColor:card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed==='reset'?'':card.querySelector('[data-tv-color="backgroundColor"]').dataset.changed?card.querySelector('[data-tv-color="backgroundColor"]').value:undefined,
-    textColor:card.querySelector('[data-tv-color="textColor"]').dataset.changed==='reset'?'':card.querySelector('[data-tv-color="textColor"]').dataset.changed?card.querySelector('[data-tv-color="textColor"]').value:undefined
+    displayAppearance:card.querySelector('[data-appearance-editor]').dataset.dirty?Appearance.validate(readDeviceAppearance(card)):undefined
    };
    const result=await api('/display/devices/'+encodeURIComponent(id),{method:'PATCH',body});
    if(action==='save'){
-    if(saveGeneration===deviceEditGeneration){deviceDirty.delete('settings');card.querySelectorAll('[data-tv-color]').forEach(el=>delete el.dataset.changed)}updateDeviceDirty();
+    if(saveGeneration===deviceEditGeneration){deviceDirty.delete('settings');delete card.querySelector('[data-appearance-editor]').dataset.dirty}updateDeviceDirty();
     if(result.device?.name){card.querySelector('[data-device-title]').textContent=result.device.name;card.querySelector('[data-device-security-name]').textContent='This policy applies only to '+result.device.name+'.'}
    }
   }
@@ -662,28 +661,69 @@ $('page-displays').onclick=async e=>{
  }catch(error){const detail='Device action failed: '+error.message;message(detail);if(action==='save'){const hint=card.querySelector('[data-device-save-hint]');if(hint)hint.textContent=detail}}
  finally{deviceBusy=false}
 };
-// Update the visual preview locally; changes are not sent until Save device.
-$('displayDetailView').addEventListener('input',e=>{
- if(!e.target.matches('[data-tv-color]'))return;
- e.target.dataset.changed='1';
- const box=e.target.closest('[data-id]'),preview=box?.querySelector('.tv-color-preview');
- if(!preview)return;
- preview.style.background=box.querySelector('[data-tv-color="backgroundColor"]').value;
- preview.style.color=box.querySelector('[data-tv-color="textColor"]').value;
-});
-function setColorSource(card,mode){
- const d=devices.find(d=>d.id===card.dataset.id),palette=d?.profilePalette||{backgroundColor:'#07111f',textColor:'#edf6ff'};
- const select=card.querySelector('[data-color-source]');select.value=mode;
- for(const el of card.querySelectorAll('[data-tv-color]')){
-  el.disabled=mode==='profile';if(mode==='profile')el.value=palette[el.dataset.tvColor]||el.value;
-  el.dataset.changed=mode==='profile'?'reset':'1';
- }
- card.querySelector('.tv-color-preview').style.background=card.querySelector('[data-tv-color=backgroundColor]').value;
- card.querySelector('.tv-color-preview').style.color=card.querySelector('[data-tv-color=textColor]').value;
- deviceEditGeneration++;deviceDirty.add('settings');updateDeviceDirty();
+// One palette library drives both profile and device controls.
+function paletteOptions(value,scheduled=false){
+ const options=(scheduled?[['base','Use selected color source'],['profile','Use dashboard profile palette']]:[]).concat(Object.entries(Appearance.presets).map(([id,p])=>[id,p[0]]));
+ return options.map(([id,name])=>'<option value="'+id+'" '+(id===value?'selected':'')+'>'+esc(name)+'</option>').join('');
 }
-$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('[data-color-source]'))setColorSource(e.target.closest('[data-id]'),e.target.value);if(e.target.matches('[data-health-range]'))refreshHealthHistory(true)});
-$('displayDetailView').addEventListener('click',e=>{if(e.target.matches('[data-tv-reset-colors]'))setColorSource(e.target.closest('[data-id]'),'profile')});
+function paletteTiles(value,field){
+ return '<div class="palette-grid" role="group" aria-label="Palette presets">'+Object.entries(Appearance.presets).map(([id,p])=>'<button type="button" data-palette-choice="'+id+'" data-palette-field="'+field+'" aria-pressed="'+(id===value)+'" class="palette-tile"><span class="palette-swatch" style="background:linear-gradient(135deg,'+p[1]+','+p[2]+');color:'+p[3]+'"><b>Aa</b><i style="background:'+(p[4]||'#edf6ff')+'"></i></span><span>'+esc(p[0])+'</span></button>').join('')+'</div>';
+}
+function deviceProfileColors(d){return {...Appearance.preset('digitaloxide'),...(d?.profilePalette||{})}}
+function deviceAppearanceConfig(d){const p=deviceProfileColors(d);return d?.displayAppearance||d?.controls?.displayAppearance||Appearance.defaults(p,d?.displayColorOverride?d.controls:{})}
+function deviceAppearanceHTML(d){
+ const v=deviceAppearanceConfig(d),t=v.schedule;
+ return '<div class="tv-appearance" data-appearance-editor><h4>Display appearance</h4><label>Color source<select data-color-source><option value="profile" '+(v.source==='profile'?'selected':'')+'>Use dashboard profile palette</option><option value="palette" '+(v.source==='palette'?'selected':'')+'>Choose a palette for this display</option><option value="custom" '+(v.source==='custom'?'selected':'')+'>Custom colors for this display</option></select></label><p class="subtle" data-color-source-hint></p>'+
+ '<div data-device-palettes '+(v.source==='palette'?'':'hidden')+'><label>Display palette<select data-device-palette>'+paletteOptions(v.palette)+'</select></label>'+paletteTiles(v.palette,'device')+'</div>'+
+ '<div class="tv-color-row">'+[['backgroundColor','Background'],['textColor','Text'],['accentColor','Accent']].map(([key,label])=>'<label>'+label+' <input type="color" data-tv-color="'+key+'" value="'+esc(v[key])+'" '+(v.source==='custom'?'':'disabled')+'></label>').join('')+'</div>'+
+ '<label>Card background opacity <output data-device-opacity-value>'+v.cardOpacity+'%</output><input type="range" min="0" max="100" step="1" data-device-opacity value="'+v.cardOpacity+'" '+(v.source==='custom'?'':'disabled')+'></label>'+
+ '<div class="appearance-preview" data-base-preview></div><p class="appearance-warning" data-base-warning hidden role="status"></p>'+
+ '<div class="appearance-schedule"><h4>Day and night palettes</h4><label class="check"><input type="checkbox" data-palette-schedule '+(t.enabled?'checked':'')+'> Change palettes automatically on a schedule</label><p class="subtle">Uses the display’s effective time zone on Command Center OS and browser dashboards. Native apps use static colors. Does not change screen sleep, Dim Clock, or HDMI behavior.</p>'+
+ '<div data-palette-times '+(t.enabled?'':'hidden')+'><div class="appearance-day-night">'+['day','night'].map(mode=>'<div><label>'+ (mode==='day'?'Day begins':'Night begins')+'<input type="time" data-palette-time="'+mode+'" value="'+t[mode+'Start']+'"></label><label>'+ (mode==='day'?'Day palette':'Night palette')+'<select data-scheduled-palette="'+mode+'">'+paletteOptions(t[mode+'Palette'],true)+'</select></label><div class="appearance-preview" data-phase-preview="'+mode+'"></div><p class="appearance-warning" data-phase-warning="'+mode+'" hidden role="status"></p></div>').join('')+'</div></div></div>'+
+ '<button type="button" data-tv-reset-colors>Restore profile appearance</button></div>';
+}
+function readDeviceAppearance(card){
+ const box=card.querySelector('[data-appearance-editor]'),get=q=>box.querySelector(q);
+ return {source:get('[data-color-source]').value,palette:get('[data-device-palette]').value,backgroundColor:get('[data-tv-color=backgroundColor]').value,textColor:get('[data-tv-color=textColor]').value,accentColor:get('[data-tv-color=accentColor]').value,cardOpacity:Number(get('[data-device-opacity]').value),schedule:{enabled:get('[data-palette-schedule]').checked,dayStart:get('[data-palette-time=day]').value,nightStart:get('[data-palette-time=night]').value,dayPalette:get('[data-scheduled-palette=day]').value,nightPalette:get('[data-scheduled-palette=night]').value}};
+}
+function renderAppearancePreview(el,p,warning){
+ el.style.background=Appearance.surface(p);el.style.color=p.textColor;
+ el.innerHTML='<strong>DIGITAL<span style="color:'+p.accentColor+'">OXIDE</span></strong><div style="background:rgba(255,255,255,'+(p.cardOpacity/100)+');border:1px solid '+p.accentColor+'">12:45 <span style="color:'+p.accentColor+'">72°F</span></div>';
+ const note=Appearance.warning(p);warning.textContent=note;warning.hidden=!note;
+}
+function updateAppearancePreview(card,d=devices.find(d=>d.id===card.dataset.id)){
+ const box=card.querySelector('[data-appearance-editor]');if(!box)return;
+ const p=deviceProfileColors(d),v=readDeviceAppearance(card),base=Appearance.resolve(p,{...v,schedule:{enabled:false}},0);
+ box.querySelector('[data-color-source-hint]').textContent=v.source==='profile'?'Following '+(d?.profileName||(d?.customDashboard?'this display’s custom dashboard':'Default Dashboard'))+' · '+(Appearance.presets[p.palette]?.[0]||'Profile colors'):v.source==='palette'?'Uses '+Appearance.presets[v.palette][0]+' on this display only. Layout and widgets still follow the profile.':'Custom appearance overrides this display only.';
+ box.querySelector('[data-device-palettes]').hidden=v.source!=='palette';
+ for(const el of box.querySelectorAll('[data-tv-color]')){el.disabled=v.source!=='custom';if(el.disabled)el.value=base[el.dataset.tvColor]}
+ const opacity=box.querySelector('[data-device-opacity]');opacity.disabled=v.source!=='custom';if(opacity.disabled)opacity.value=base.cardOpacity;
+ box.querySelector('[data-device-opacity-value]').textContent=opacity.value+'%';
+ box.querySelector('[data-palette-times]').hidden=!v.schedule.enabled;
+ box.querySelectorAll('[data-palette-choice]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.paletteChoice===v.palette)));
+ renderAppearancePreview(box.querySelector('[data-base-preview]'),base,box.querySelector('[data-base-warning]'));
+ for(const mode of ['day','night']){
+  const selection=v.schedule[mode+'Palette'],colors=selection==='base'?base:selection==='profile'?p:Appearance.preset(selection,base.cardOpacity);
+  renderAppearancePreview(box.querySelector('[data-phase-preview='+mode+']'),colors,box.querySelector('[data-phase-warning='+mode+']'));
+ }
+}
+function syncDeviceAppearance(card,d){const box=card.querySelector('[data-appearance-editor]');if(!box)return;const v=deviceAppearanceConfig(d);
+ box.querySelector('[data-color-source]').value=v.source;box.querySelector('[data-device-palette]').value=v.palette;
+ for(const el of box.querySelectorAll('[data-tv-color]'))el.value=v[el.dataset.tvColor];
+ box.querySelector('[data-device-opacity]').value=v.cardOpacity;box.querySelector('[data-palette-schedule]').checked=v.schedule.enabled;
+ for(const mode of ['day','night']){box.querySelector('[data-palette-time='+mode+']').value=v.schedule[mode+'Start'];box.querySelector('[data-scheduled-palette='+mode+']').value=v.schedule[mode+'Palette']}
+ updateAppearancePreview(card,d)
+}
+function appearanceEdited(card){
+ card.querySelector('[data-appearance-editor]').dataset.dirty='1';deviceEditGeneration++;deviceDirty.add('settings');updateDeviceDirty();updateAppearancePreview(card);
+}
+$('displayDetailView').addEventListener('input',e=>{if(e.target.closest('[data-appearance-editor]'))appearanceEdited(e.target.closest('[data-id]'))});
+$('displayDetailView').addEventListener('change',e=>{if(e.target.closest('[data-appearance-editor]'))appearanceEdited(e.target.closest('[data-id]'));if(e.target.matches('[data-health-range]'))refreshHealthHistory(true)});
+$('displayDetailView').addEventListener('click',e=>{
+ const tile=e.target.closest('[data-palette-choice]'),card=e.target.closest('[data-id]');if(!card)return;
+ if(tile){card.querySelector('[data-device-palette]').value=tile.dataset.paletteChoice;appearanceEdited(card)}
+ if(e.target.matches('[data-tv-reset-colors]')){const p=deviceProfileColors(devices.find(d=>d.id===card.dataset.id));syncDeviceAppearance(card,{profilePalette:p,displayAppearance:Appearance.defaults(p)});appearanceEdited(card)}
+});
 function renderPairProfiles(){
  const select=$('pairProfile'),previous=select.value||'master';
  select.innerHTML=profileOptions(dashboardProfiles.some(p=>p.id===previous)?previous:'master');
@@ -899,7 +939,19 @@ $('editor').onclick=async e=>{
 
 /* Dashboard Profile Studio — no new TV app required. Profiles share the
    existing dashboard config schema and are stored by the calendar service. */
-const appearanceThemes={digitaloxide:['#07111f','#132c40','#38bdf8'],midnight:['#000000','#15151b','#b0bfff'],ocean:['#031b35','#075b69','#5eead4'],aurora:['#32234e','#143b45','#c4b5fd'],sunset:['#492635','#69412b','#fdba74'],forest:['#10291e','#34513a','#86efac']};
+const Appearance=DigitaloxideAppearance;
+const appearanceThemes=Object.fromEntries(Object.entries(Appearance.presets).map(([id,p])=>[id,p.slice(1,4)]));
+$('profileTheme').innerHTML='<option value="system">Use light / dark preference</option>'+paletteOptions('digitaloxide')+'<option value="custom">Custom solid color</option>';
+$('profilePaletteTiles').innerHTML=paletteTiles('','profile');
+$('profilePaletteTiles').addEventListener('click',e=>{const tile=e.target.closest('[data-palette-choice]');if(!tile)return;$('profileTheme').value=tile.dataset.paletteChoice;$('profileTheme').dispatchEvent(new Event('change',{bubbles:true}))});
+function profilePalettePreview(){
+ if(!profileDraft)return;
+ const p=Appearance.profile(profileDraft.settings,profileDraft.appearance,profileDraft.settings.theme==='light');
+ $('profileAccent').value=p.accentColor;
+ $('profilePaletteTiles').querySelectorAll('[data-palette-choice]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.paletteChoice===$('profileTheme').value)));
+ renderAppearancePreview($('profilePalettePreview'),p,$('profilePaletteWarning'));
+}
+
 const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
 function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
@@ -1065,6 +1117,7 @@ function renderProfileStudio(){
  $('profileLayoutMode').value=profileDraft.settings.bottomStripEnabled?'five':'four';
  $('profileTheme').options[0].hidden=!scoped;
  $('profileTheme').value=profileDraft.settings.appearanceTheme||(scoped&&!profileDraft.settings.dashboardBackgroundColor&&!profileDraft.settings.dashboardTextColor&&profileDraft.scopeSource!=='profile'?'system':'custom');
+ profilePalettePreview();
  $('profileOpacity').value=profileDraft.settings.cardOpacity??10;
  $('profileOpacityValue').textContent=$('profileOpacity').value+'%';
  renderProfileHeaderSettings();
@@ -1154,7 +1207,7 @@ function updateProfileDirty(){
 }
 function markProfileChanged(){
  profileChanged=true;
- updateProfileLayoutControls();updateProfileDirty();renderProfilePreview();
+ profilePalettePreview();updateProfileLayoutControls();updateProfileDirty();renderProfilePreview();
 
 }
 // Widget editing uses the profile draft only. Account integrations are not profile fields.
@@ -1224,7 +1277,7 @@ const settingsGroups={
  appearance:[
   ['personalization','◉','Personalization',s=>s.name?'Greeting configured':'Default greeting'],
   ['time','◷','Date & time',()=>zoneLabel(profileEffectiveZone())],
-  ['branding','◈','Branding & theme',s=>({system:'Viewer preference',digitaloxide:'Digitaloxide',midnight:'Midnight',ocean:'Ocean',aurora:'Aurora',sunset:'Sunset',forest:'Forest',custom:'Custom palette'})[$('profileTheme').value]||'Dashboard palette'],
+  ['branding','◈','Branding & theme',s=>(Appearance.presets[$('profileTheme').value]?.[0]||({system:'Viewer preference',custom:'Custom palette'})[$('profileTheme').value]||'Dashboard palette')],
   ['headers','▤','Card headers',s=>({full:'All titles visible',hidden:'All headers hidden',icon:'Icons only',custom:'Customized individually'})[s.cardHeaderMode]||'All titles visible'],
   ['cards','▣','Card appearance',s=>{const count=Object.values(s.cardAppearance||{}).filter(v=>v&&Object.keys(v).length).length;return count?count+' customized '+(count===1?'card':'cards'):'Dashboard defaults'}],
   ['displays','▭','Display preferences',()=> 'Per-display controls']
@@ -1439,7 +1492,7 @@ $('profileTVSlots').onchange=e=>{
 $('profileLayoutMode').onchange=e=>{if(!profileDraft)return;profileDraft.settings.bottomStripEnabled=e.target.value==='five';if(!profileDraft.settings.bottomStripEnabled&&$('profileAppearanceSlot').value==='4'){$('profileAppearanceSlot').value='0';renderCardAppearance()}renderTVSlots();markProfileChanged()};
 function renderCardAppearance(){
  const index=$('profileAppearanceSlot').value||'0', values=profileDraft.settings.cardAppearance?.[index]||{};
- const colors={backgroundColor:'#ffffff',textColor:profileDraft.appearance.textColor,titleColor:profileDraft.appearance.textColor,accentColor:appearanceThemes[profileDraft.settings.appearanceTheme]?.[2]||'#38bdf8',borderColor:'#ffffff'};
+ const colors={backgroundColor:'#ffffff',textColor:profileDraft.appearance.textColor,titleColor:profileDraft.appearance.textColor,accentColor:profileDraft.settings.dashboardAccentColor||appearanceThemes[profileDraft.settings.appearanceTheme]?.[2]||'#38bdf8',borderColor:'#ffffff'};
  $('profileCardColors').innerHTML=Object.entries(colors).map(([key,fallback])=>'<div class="tv-color-row"><label>'+({backgroundColor:'Background',textColor:'Text',titleColor:'Title',accentColor:'Accent',borderColor:'Border'}[key])+' <input type="color" data-card-color="'+key+'" value="'+esc(validCardHex(values[key])?values[key]:fallback)+'"></label><label><input type="checkbox" data-card-inherit="'+key+'" '+(!values[key]?'checked':'')+'> Inherit</label></div>').join('')+'<label><input type="checkbox" id="cardInheritOpacity" '+(values.opacity==null?'checked':'')+'> Inherit dashboard opacity</label><input type="range" id="cardSlotOpacity" min="0" max="100" value="'+(values.opacity??profileDraft.settings.cardOpacity??10)+'"><output id="cardSlotOpacityValue">'+(values.opacity??profileDraft.settings.cardOpacity??10)+'%</output>';
  $('profileCardColors').insertAdjacentHTML('beforeend','<label for="cardSlotFontScale">Text size</label><select id="cardSlotFontScale"><option value="">Use viewing distance</option>'+[80,90,100,110,120,130,140,150,160].map(n=>'<option value="'+n+'"'+(values.fontScale===n?' selected':'')+'>'+n+'%</option>').join('')+'</select>');
  $('cardSlotOpacity').disabled=values.opacity==null;
@@ -1452,9 +1505,9 @@ $('profileResetCard').onclick=()=>{if(profileDraft.settings.cardAppearance)delet
 $('profileTheme').onchange=e=>{
  if(e.target.value==='system'){
   if(activeProfileId!==defaultProfileId&&!deviceProfileId(activeProfileId))return;
-  delete profileDraft.settings.appearanceTheme;delete profileDraft.settings.dashboardBackgroundColor;delete profileDraft.settings.dashboardTextColor;profileDraft.paletteEdited=false;profileDraft.followScheme=true;
+  delete profileDraft.settings.appearanceTheme;delete profileDraft.settings.dashboardBackgroundColor;delete profileDraft.settings.dashboardTextColor;delete profileDraft.settings.dashboardAccentColor;profileDraft.paletteEdited=false;profileDraft.followScheme=true;
   $('profileColorScheme').onchange({target:$('profileColorScheme')});return;
- }profileDraft.followScheme=false;profileDraft.paletteEdited=true;const theme=appearanceThemes[e.target.value];profileDraft.settings.appearanceTheme=e.target.value;if(theme){profileDraft.appearance.backgroundColor=theme[0];profileDraft.appearance.textColor='#edf6ff';$('profileBg').value=theme[0];$('profileText').value='#edf6ff'}renderCardAppearance();markProfileChanged()};
+ }profileDraft.followScheme=false;profileDraft.paletteEdited=true;const theme=appearanceThemes[e.target.value];profileDraft.settings.appearanceTheme=e.target.value;if(theme){const p=Appearance.preset(e.target.value);delete profileDraft.settings.dashboardAccentColor;profileDraft.appearance.backgroundColor=p.backgroundColor;profileDraft.appearance.textColor=p.textColor;$('profileBg').value=p.backgroundColor;$('profileText').value=p.textColor}renderCardAppearance();markProfileChanged()};
 $('profileOpacity').oninput=e=>{profileDraft.settings.cardOpacity=Number(e.target.value);$('profileOpacityValue').textContent=e.target.value+'%';renderCardAppearance();markProfileChanged()};
 $('profileScreenGrid').onclick=e=>{
  const card=e.target.closest('[data-preview-slot]');
@@ -1511,6 +1564,7 @@ function renderProfileScreen(screen,grid,interactive=false){
  const theme=appearanceThemes[settings.appearanceTheme];
  screen.style.background=theme&&profileDraft.appearance.backgroundColor.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
+ screen.style.setProperty('--preview-accent',settings.dashboardAccentColor||theme?.[2]||'#38bdf8');
  adminClock.setZone(profileEffectiveZone());const now=new Date(adminClock.now()),hour=adminClock.parts(now).hour;
  screen.querySelector('.profile-preview-greeting').textContent='Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+(settings.name?', '+settings.name:'');
  screen.querySelector('.profile-preview-date').textContent=adminClock.format(now,{weekday:'long',month:'long',day:'numeric'});
@@ -1527,7 +1581,7 @@ function renderProfileScreen(screen,grid,interactive=false){
     profileHeaderLabel(widget||profilePositions[i],sample,settings)+'<strong class="profile-card-value">'+esc(widget?sample[0]+' '+sample[1]:'Empty')+'</strong>'+
     '<span class="profile-card-detail">'+esc(detail)+'</span></'+tag+'>';
   }).join('')+(strip?'<'+(interactive?'button':'div')+' data-header-mode="'+bottomHeader.mode+'" class="profile-sample-bottom'+(interactive&&profileSelectedSlot===4?' active-slot':'')+'"'+(interactive?' type="button" data-preview-slot="4" aria-label="Edit full-width bottom card"':'')+'><strong'+(bottomHeader.mode==='hidden'?' hidden':'')+'>'+esc(bottomHeader.label)+'</strong><span>'+esc(DashboardLayout.bottomWidgets(settings).includes('news')?'News · '+(settings.newsCategories||['top']).map(c=>newsCategories[c]).filter(Boolean).join(', '):settings.bottomStripMode==='facts'?'A new fact every '+settings.bottomStripSeconds+'s':String(settings.stockSymbols??'AAPL,MSFT,NVDA').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,8).join(' · ')||'No symbols')+'</span></'+(interactive?'button':'div')+'>':'');
- Array.from(grid.children).forEach((el,i)=>{cardStyle(el,settings.cardAppearance?.[String(i)]||{},settings.cardOpacity??10,profileDraft.appearance.textColor,theme?.[2]||'#38bdf8');el.style.setProperty('--readability-scale',DashboardLayout.readabilityScale(settings,i,selected[i]))});
+ Array.from(grid.children).forEach((el,i)=>{cardStyle(el,settings.cardAppearance?.[String(i)]||{},settings.cardOpacity??10,profileDraft.appearance.textColor,settings.dashboardAccentColor||theme?.[2]||'#38bdf8');el.style.setProperty('--readability-scale',DashboardLayout.readabilityScale(settings,i,selected[i]))});
  grid.style.gridTemplateRows=strip?'repeat(2,minmax(0,1fr)) minmax(0,'+(2*settings.bottomStripHeight/(100-settings.bottomStripHeight))+'fr)':'repeat(2,minmax(0,1fr))';
 }
 function renderProfilePreview(){
@@ -1706,6 +1760,7 @@ $('profileResetBrand').onclick=()=>{Object.assign(profileDraft.settings,{dashboa
 $('profileName').oninput=e=>{profileDraft.name=e.target.value;markProfileChanged()};
 $('profileDesc').oninput=e=>{profileDraft.description=e.target.value;markProfileChanged()};
 $('profileBg').oninput=e=>{profileDraft.followScheme=false;profileDraft.paletteEdited=true;profileDraft.appearance.backgroundColor=e.target.value;profileDraft.settings.appearanceTheme='custom';$('profileTheme').value='custom';markProfileChanged()};
+$('profileAccent').oninput=e=>{profileDraft.settings.dashboardAccentColor=e.target.value;renderCardAppearance();markProfileChanged()};
 $('profileText').oninput=e=>{profileDraft.followScheme=false;profileDraft.paletteEdited=true;profileDraft.appearance.textColor=e.target.value;renderCardAppearance();markProfileChanged()};
 $('profilePreset').onchange=e=>{
  const chosen={

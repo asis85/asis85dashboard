@@ -1,3 +1,4 @@
+import '../appearance-palettes.js';
 import {photoFrameDefaults} from '../photo-frame.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,6 +64,19 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   assert.equal(chosen.device.profileId,profile.id);assert.equal(chosen.device.profileName,'Guest wall');
   const wall=(await req('/dashboard-sync/settings',{headers:chosen.headers})).data.settings;
   assert.equal(wall.name,'Guest wall');assert.deepEqual(wall.newsRSSFeeds,feeds);assert.deepEqual(wall.newsRSSBranding,branding);assert.equal(wall.newsShowLogo,true);
+  const Appearance=globalThis.DigitaloxideAppearance;
+  const devicePath='/display/devices/'+chosen.device.id;
+  const appearance={...Appearance.defaults(Appearance.preset('digitaloxide')),source:'palette',palette:'royal-purple',schedule:{enabled:true,dayStart:'06:00',nightStart:'21:00',dayPalette:'arctic',nightPalette:'night-vision'}};
+  await req(devicePath,{method:'PATCH',cookie:admin,body:{displayAppearance:appearance},status:404});
+  await req(devicePath,{method:'PATCH',headers:chosen.headers,body:{displayAppearance:appearance},status:401});
+  await req(devicePath,{method:'PATCH',cookie:user,body:{displayAppearance:{...appearance,palette:'constructor'}},status:400});
+  await req(devicePath,{method:'PATCH',cookie:user,body:{displayAppearance:{...appearance,schedule:{...appearance.schedule,nightStart:'06:00'}}},status:400});
+  await req('/display/devices/'+legacy.device.id,{method:'PATCH',cookie:user,body:{backgroundColor:'#123456'}});
+  const result=await req(devicePath,{method:'PATCH',cookie:user,body:{displayAppearance:appearance}});
+  assert.deepEqual(result.data.device.displayAppearance,appearance);
+  const hb=(await req('/display/heartbeat',{method:'POST',headers:chosen.headers,body:{}})).data.controls;
+  assert.deepEqual(hb.displayAppearance,appearance);assert.equal(hb.backgroundColor,'#201332');
+  assert.equal((await req('/display/heartbeat',{method:'POST',headers:legacy.headers,body:{}})).data.controls.backgroundColor,'#123456');
   const config={...photoFrameDefaults,enabled:true,weekdays:[1,2,3,4,5],start:'19:00',end:'23:00',temperature:true};
   const path='/display/devices/'+chosen.device.id+'/photo-frame';
   await req(path,{method:'PUT',cookie:admin,body:{revision:0,config},status:404});
@@ -102,6 +116,8 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   const bootHeartbeat=await req('/display/heartbeat',{method:'POST',headers:chosen.headers,body:{client:'home-os',width:1920,height:1080}});
   assert.equal(bootHeartbeat.data.deviceId,chosen.device.id);
   assert.deepEqual(bootHeartbeat.data.photoFrame.config,config);
+  assert.deepEqual(bootHeartbeat.data.controls.displayAppearance,appearance);
+  assert.equal((await req('/display/heartbeat',{method:'POST',headers:legacy.headers,body:{}})).data.controls.backgroundColor,'#123456');
   const devices=(await req('/display/devices',{cookie:user})).data.devices;
   assert.equal(devices.length,3);
   assert.equal(devices.find(d=>d.id===chosen.device.id).profileId,profile.id);
