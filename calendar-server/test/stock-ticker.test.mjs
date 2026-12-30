@@ -47,6 +47,13 @@ test('adaptive ticker keeps selected quote fields, supports paging and facts',as
   assert.equal(doc.querySelector('.stock-sparkline'),null);
   assert.match(doc.querySelector('.ticker-group').textContent,/Prev. close.*52w high.*52w low/s);
   assert.doesNotMatch(doc.querySelector('.ticker-group').textContent,/Example & Co|Open |\+\$3.00/);
+  window.changeTicker({stockTickerNames:false,stockTickerSymbol:false,stockLogos:true});
+  await delay();
+  assert.equal(doc.querySelector('.ticker-group .ticker-logo-fallback').textContent,'ABC');
+  assert.ok(doc.querySelector('.ticker-group .ticker-logo-fallback.is-visible'));
+  assert.equal(doc.querySelector('#browserBottomStrip > .ticker-heading'),null);
+  window.changeTicker({stockLogos:false});await delay();
+  assert.equal(doc.querySelector('.ticker-group .ticker-logo-fallback'),null);
   window.changeTicker({bottomStripMode:'facts'});
   assert.match(doc.getElementById('browserBottomStrip').textContent,/DID YOU KNOW/);
   assert.equal(doc.querySelector('#browserBottomStrip a'),null);

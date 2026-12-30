@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.1';
+const DASHBOARD_VERSION='4.15.2';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -143,7 +143,8 @@ if(dedicatedDisplay&&s.cachedDisplayAppearance){try{displayAppearance=Appearance
 let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
 let browserTVLayoutSignature='';
 let bottomFacts=[],bottomFactCursor=0,bottomStripLast=Date.now(),bottomStripFace=0;
-let tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=Date.now(),tickerMeasureFrame=0;
+let tickerSignature='',tickerPageSize=1,tickerPageStart=0,tickerPageLast=Date.now(),tickerMeasureFrame=0,tickerSizingCache=null;
+const tickerLogoFailures=new Map();
 // News data is never
 // stored in localStorage, and an in-flight response cannot cross profile/account scopes.
 let newsArticles=[],newsCursor=0,newsLastRotate=0,newsLastFetch=0,newsScope='',newsRequestId=0,newsBusy=false,newsError='',newsStale=false,newsUnavailable=[];
@@ -329,7 +330,8 @@ function tickerReducedMotion(){return s.experienceReducedMotion===true||Boolean(
 const tickerOptionalFields=['stockTickerPrevious','stockTickerYearRange'];
 const tickerFields=['stockLogos','stockTickerNames','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerOpen','stockTickerPrevious','stockTickerRange','stockTickerYearRange','stockTickerCharts','stockTickerMarket','stockTickerUpdated'];
 function tickerField(key){return tickerOptionalFields.includes(key)?s[key]===true:s[key]!==false}
-function tickerCard(q){
+function tickerCard(q,headerMode=DashboardLayout.headerMode(s,'stocks'),includeTitle=true){
+
  const price=tickerNumber(q.price),prev=tickerNumber(q.previous);
  const change=price!==null&&prev!==null&&prev>0?price-prev:null;
  const pct=change===null?null:change/prev*100,trend=change===null||change===0?'neutral':change>0?'up':'down';
@@ -343,23 +345,37 @@ function tickerCard(q){
  const quoteTime=tickerNumber(q.marketTime),quoteDate=quoteTime!==null&&quoteTime>0?new Date(quoteTime*1000):null;
  const timestamp=quoteDate?(localDayKey(quoteDate)!==localDayKey(dashboardNow())?displayFormat(quoteDate,{month:'short',day:'numeric'})+' ':'')+displayFormat(quoteDate,{hour:'numeric',minute:'2-digit'}):'—';
  const status=q.stale?'Saved quote':price===null?'Unavailable':tickerMarketLabel(q.state);
- const logo=stockLogoHTML(q),symbol=tickerField('stockTickerSymbol')?'<b>'+esc(q.symbol||'—')+'</b>':'';
+ const logo=(tickerLogoFailures.get(q.symbol)||0)>Date.now()?'':stockLogoHTML(q),showSymbol=tickerField('stockTickerSymbol');
+ // A logo-only profile still needs to identify the stock if the provider has
+ // no logo or an image request fails. If the symbol is enabled, don't repeat it.
+ const fallback=tickerField('stockLogos')&&!showSymbol&&q.symbol?'<b class="ticker-logo-fallback'+(logo?'':' is-visible')+'">'+esc(q.symbol)+'</b>':'';
+ const logoSlot=logo||fallback?'<div class="ticker-logo">'+logo+fallback+'</div>':'';
+ const symbol=showSymbol?'<b>'+esc(q.symbol||'—')+'</b>':'';
  const name=tickerField('stockTickerNames')&&q.name?'<span>'+esc(q.name)+'</span>':'';
  const priceHTML=tickerField('stockTickerPrice')?'<b>'+esc(tickerMoney(price,q.currency))+'</b>':'';
  const changes=[tickerField('stockTickerDollarChange')?delta:'',tickerField('stockTickerPercentChange')?percent:''].filter(Boolean);
- const quoteStatus=[tickerField('stockTickerMarket')?status:'',tickerField('stockTickerUpdated')?'Updated '+timestamp:''].filter(Boolean);
- const primary=(logo||symbol||name?'<div class="ticker-name">'+logo+symbol+name+'</div>':'')+
-  (priceHTML||changes.length?'<div class="ticker-price-line">'+priceHTML+(changes.length?'<span class="ticker-change stock-'+trend+'">'+esc(changes.join(' · '))+'</span>':'')+'</div>':'')+
-  (quoteStatus.length?'<div class="ticker-quote-status">'+esc(quoteStatus.join(' · '))+'</div>':'');
+ const identity=(symbol||name?'<div class="ticker-name">'+symbol+name+'</div>':'')+
+  (priceHTML||changes.length?'<div class="ticker-price-line">'+priceHTML+(changes.length?'<span class="ticker-change stock-'+trend+'">'+esc(changes.join(' · '))+'</span>':'')+'</div>':'');
+ const primary=logoSlot||identity?'<div class="ticker-primary">'+logoSlot+(identity?'<div class="ticker-identity">'+identity+'</div>':'')+'</div>':'';
  const chart=tickerField('stockTickerCharts')?(stockSparkline(q.chart,trend,q.symbol,q.chartDay)||'<span class="ticker-chart-unavailable">Chart unavailable</span>'):'';
  const details=stats.length?'<div class="ticker-stats">'+stats.map(([label,v])=>'<span>'+label+' <b>'+esc(tickerMoney(v,q.currency))+'</b></span>').join('')+'</div>':'';
+ const heading=headerMode==='icon'?'↑':headerMode==='full'&&s.cardHeaderMode==='custom'?'↑ MARKET WATCH':'MARKET WATCH';
+ const title=!includeTitle||headerMode==='hidden'?'':'<b class="ticker-header-label">'+heading+'</b>';
+ const market=tickerField('stockTickerMarket')?'<span class="ticker-quote-status">'+esc(status)+'</span>':'';
+ const updated=tickerField('stockTickerUpdated')?'<span class="ticker-quote-status">Updated '+esc(timestamp)+'</span>':'';
+ const notice=marketError||q.stale||price===null?'Some quotes unavailable · saved prices may be shown':'Quotes may be delayed';
  return '<article class="ticker-card" aria-label="'+esc(q.symbol||'Stock')+'">'+
-  (primary?'<div class="ticker-primary">'+primary+'</div>':'')+(chart||details?'<div class="ticker-extras">'+details+chart+'</div>':'')+
-  (!primary&&!chart&&!details?'<span class="ticker-empty">No information selected</span>':'')+'</article>';
+  '<div class="ticker-data">'+(primary+details+chart||(!market&&!updated?'<span class="ticker-empty">No information selected</span>':''))+'</div>'+
+  '<div class="ticker-meta"><div class="ticker-heading">'+title+market+updated+'</div><small class="ticker-data-notice">'+esc(notice)+'</small></div></article>';
 }
+
 function tickerPageCount(viewport,quotes){
  const width=viewport.clientWidth||window.innerWidth||320, height=viewport.clientHeight;
  const scale=DashboardLayout.readabilityScale(s,4,'Stocks');
+ // Reuse the measured fit across rotation pages. Pi displays don't need to
+ // reflow every quote in the watchlist when only the visible page changes.
+ const sizingKey=JSON.stringify([width,height,scale,window.innerWidth,window.innerHeight,s.stockTickerLayout,s.stockLogoSize,s.cardHeaderMode,DashboardLayout.headerMode(s,'stocks'),tickerFields.map(tickerField),marketError,quotes,quotes.map(q=>(tickerLogoFailures.get(q.symbol)||0)>Date.now())]);
+ if(tickerSizingCache?.key===sizingKey){viewport.style.setProperty('--ticker-fit',String(tickerSizingCache.fit));return tickerSizingCache.count}
  const statCount=(tickerField('stockTickerOpen')?1:0)+(tickerField('stockTickerPrevious')?1:0)+(tickerField('stockTickerRange')?2:0)+(tickerField('stockTickerYearRange')?2:0);
  const preferred=({large:2,balanced:3,compact:4})[s.stockTickerLayout]||6;
  // More selected fields and longer viewing distances mean fewer stocks.
@@ -368,24 +384,38 @@ function tickerPageCount(viewport,quotes){
  // Test real content for every quote, not just the current rotation page.
  // A hidden, same-size measuring group catches long company names and tall details.
  const probe=document.createElement('div');probe.className='ticker-probe';probe.setAttribute('aria-hidden','true');
- probe.innerHTML=quotes.map(tickerCard).join('');viewport.append(probe);
+ probe.innerHTML=quotes.map(q=>tickerCard(q)).join('');viewport.append(probe);
  const cards=[...probe.children];
  const fits=(n,fontScale)=>{
   probe.style.setProperty('--ticker-fit',String(fontScale));
   probe.style.setProperty('--ticker-probe-width',Math.floor(width/n)+'px');
-  return cards.every(card=>card.scrollWidth<=card.clientWidth+1&&(!height||card.scrollHeight<=height+1));
+  return cards.every(card=>{
+   if(card.scrollWidth>card.clientWidth+1||(height&&card.scrollHeight>height+1))return false;
+   const box=card.getBoundingClientRect();
+   return [...card.querySelectorAll('.ticker-primary,.ticker-logo,.ticker-name,.ticker-price-line,.ticker-stats>span,.stock-sparkline,.ticker-meta,.ticker-quote-status,.ticker-data-notice')].every(el=>{
+    if(!el.getClientRects().length)return true;
+    const r=el.getBoundingClientRect();
+    return r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1&&el.scrollWidth<=el.clientWidth+1;
+   });
+  });
  };
  let fit=1;
  if(height){
   fits(count,1);
   if(cards[0]?.clientWidth){
-  while(count>1&&!fits(count,1))count--;
-  // Only after reducing to one stock, fit to the height of a small strip.
-  if(!fits(count,1)){let lo=.25,hi=1;for(let i=0;i<10;i++){const mid=(lo+hi)/2;if(fits(count,mid))lo=mid;else hi=mid}fit=lo}
+   while(count>1&&!fits(count,1))count--;
+   // Grow (not just shrink) the typography down to the available height and
+   // width. Measure all quotes so rotation doesn't make the size jump.
+   let lo=.25,hi=2.6;
+   if(fits(count,1))lo=1;else hi=1;
+   if(fits(count,hi))lo=hi;
+   else for(let i=0;i<12;i++){const mid=(lo+hi)/2;if(fits(count,mid))lo=mid;else hi=mid}
+   fit=lo;
   }
  }
  probe.remove();
  viewport.style.setProperty('--ticker-fit',String(fit));
+ if(height)tickerSizingCache={key:sizingKey,count,fit};
  return count;
 }
 function measureTicker(){
@@ -424,12 +454,7 @@ function renderBrowserBottomStrip(){
   const signature=JSON.stringify([mode,headerMode,quotes,marketError,s.stockTickerLayout,tickerFields.map(tickerField),s.stockLogoSize,DashboardLayout.bottomHeight(s),DashboardLayout.readabilityScale(s,4,'Stocks'),tickerPageStart,tickerPageSize]);
   if(node.classList.contains('has-stock-ticker')&&signature===tickerSignature)return;
   tickerSignature=signature;node.classList.add('has-stock-ticker');
-  const states=[...new Set(quotes.filter(q=>q.price!=null&&!q.stale).map(q=>tickerMarketLabel(q.state)))];
-  const label=states.length===1?states[0]:states.length>1?'Mixed market status':quotes.length?'Quotes unavailable':'Waiting for quotes';
-  const status=marketError||quotes.some(q=>q.stale||q.price==null)?'Some quotes unavailable · saved prices may be shown':'Quotes may be delayed';
-  const heading=(headerMode!=='hidden'?'<b>'+headerText('MARKET WATCH','↑')+'</b>':'')+(tickerField('stockTickerMarket')?'<span>'+esc(label)+'</span>':'')+'<small>'+esc(status)+'</small>';
-  node.innerHTML='<div class="ticker-heading">'+heading+'</div>'+
-   '<div class="ticker-viewport">'+(visible.length?'<div class="ticker-track ticker-static"><div class="ticker-group">'+visible.map(tickerCard).join('')+'</div></div>':'<p class="ticker-empty">'+esc(marketError||'Loading market prices…')+'</p>')+'</div>';
+  node.innerHTML='<div class="ticker-viewport">'+(visible.length?'<div class="ticker-track ticker-static"><div class="ticker-group">'+visible.map((q,i)=>tickerCard(q,headerMode,i===0)).join('')+'</div></div>':'<p class="ticker-empty">'+esc(marketError||'Loading market prices…')+'</p>')+'</div>';
   measureTicker();return;
  }
  tickerSignature='';node.classList.remove('has-stock-ticker');
@@ -514,7 +539,7 @@ function fitAdaptiveText(){
   adaptiveObserved=targets;
  }
 }
-if(document.fonts?.ready)document.fonts.ready.then(()=>{scheduleAdaptiveText();measureTicker()});
+if(document.fonts?.ready)document.fonts.ready.then(()=>{tickerSizingCache=null;scheduleAdaptiveText();measureTicker()});
 window.addEventListener('resize',measureTicker);
 const tickerMotionPreference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
 if(tickerMotionPreference?.addEventListener)tickerMotionPreference.addEventListener('change',()=>{tickerSignature='';renderBrowserBottomStrip()});
@@ -3368,7 +3393,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHou
 setInterval(scheduledMessageTick,1000);
 
 // Failed issuer images never replace the stock symbol.
-document.addEventListener("error",event=>{if(event.target?.matches?.("[data-stock-logo]"))event.target.hidden=true},true);
+document.addEventListener("error",event=>{
+ const image=event.target;
+ if(!image?.matches?.("[data-stock-logo]"))return;
+ image.hidden=true;
+ const slot=image.closest('.ticker-logo');
+ if(slot&&!slot.querySelector('.ticker-logo-fallback'))slot.hidden=true;
+ if(slot&&!slot.closest('.ticker-probe')){
+  const symbol=slot.closest('.ticker-card')?.getAttribute('aria-label');
+  if(symbol){tickerLogoFailures.set(symbol,Date.now()+60000);if(tickerLogoFailures.size>100)tickerLogoFailures.delete(tickerLogoFailures.keys().next().value)}
+  tickerSizingCache=null;measureTicker();
+ }
+},true);
 
 // Automatic dashboard deployment: never invoke OS installation, reset or pairing operations.
 const dashboardReleasePattern=/^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
