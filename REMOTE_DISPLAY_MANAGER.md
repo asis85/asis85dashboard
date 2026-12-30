@@ -320,3 +320,33 @@ Health & Monitoring shows current telemetry and selectable 1-hour, 24-hour (defa
 Software Updates shows signed update status, A/B slots, and phase-specific progress (including MiB when reported); the existing command authentication, maintenance restrictions, trial promotion and rollback behavior are unchanged. System Management contains other remote commands and existing reliability settings. OS-only tabs are not presented for unrelated platforms. The portal cannot infer the current visible screen mode from the agent's Dim Clock capability flag.
 
 Deploy **both dashboard and calendar containers** together using the existing data volume. No OS image or OTA is needed for this release. Older compatible native agents continue using the existing protocol; some status fields are unavailable on older releases.
+
+
+## v4.14.0 — Photo Library
+
+- Open **Photo Library** in the Admin Portal to create albums, bulk upload images,
+  set covers, reorder photos, copy/move photos, rename or delete albums.
+- Uploads are resized to at most 2160 pixels on the long side and encoded as
+  JPEG (up to 2 MiB). Original files are not retained. Browser-supported image
+  formats can be uploaded; export HEIC as JPEG if the browser cannot decode it.
+- Each household has a 500 MiB / 1,000-photo / 50-album library. The calendar
+  service stores metadata in its encrypted database and encrypted photo files
+  in the existing persistent /data volume. Back up the whole volume and key.
+  Identical encoded photos are deduplicated within the household.
+- In Connected displays → Photo Frame, select one or more uploaded albums,
+  include or exclude the profile iCloud Shared Album, and optionally select
+  a different set for one daily time window (including overnight windows).
+  Choose random, album order or newest upload first. Existing photo frame
+  schedules, overlays, screen sleep and interruption rules remain unchanged.
+- Paired web dashboards download only assigned uploaded photos, using the
+  immutable content ID to reuse existing cached photos. Choose a 100, 250
+  or 500 MiB local cache cap and see the most recent sync report in Admin.
+  A/B slots share the Chromium profile, so these caches should survive a
+  normal OS update, subject to browser storage policies. After an online
+  startup, cached uploaded photos can continue playing during a network
+  outage. Fully offline cold boot is not supported by the native launcher.
+  Browser cache eviction, clearing site data or re-pairing may require
+  downloading again. iCloud retains its existing limited, optional caching.
+- No native OS image or OTA is required for this release. Deploy both the
+  web dashboard and calendar/API service. Native Apple apps do not yet
+  support the uploaded Photo Frame albums.

@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.13.0';
+const DASHBOARD_VERSION='4.14.0';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -72,7 +72,9 @@ let calendarLastSuccessful=0,calendarStale=false;
 
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
-let frameConfig=null,frameZone='local',frameManual=false,framePauseUntil=0,frameLast=0,frameIndex=-1,frameScope='',frameLoading=false,frameGeneration=0,frameCurrent='',frameURL='',frameCacheScope='',frameRetry=0;
+let frameIcloudScope='',frameConfig=null,frameZone='local',frameManual=false,framePauseUntil=0,frameLast=0,frameIndex=-1,frameScope='',frameLoading=false,frameGeneration=0,frameCurrent='',frameURL='',frameCacheScope='',frameRetry=0;
+let frameLibraryManifest={albums:[],photos:[]},frameLibraryReport=null,frameLibraryCache=null,frameLibraryToken='',frameLibraryScope='',frameLibraryLast=0,frameLibraryBusy=false,frameLibraryPlan=new Set(),frameLibraryCached=new Set(),frameLibraryGeneration=0;
+const frameLibraryInflight=new Map();
 const favoriteFeeds={nfl:[],mlb:[]},favoriteRequests={nfl:0,mlb:0};let sportsPage=0;
 let marketData=null,marketError='',nflData=null,nflError='',nflTeams=[];
 let nflLiveDetail=null,nflLiveBusy=false,nflLiveLastEvent='';
@@ -668,7 +670,7 @@ async function refreshSharedSync(){
   const timeStarted=displayClock.mono(),status=await syncRequest('status');
   if(syncIdentityKnown&&(syncAccountId!==status.accountId||syncRole!==status.role)){
    plexPlayback=null;plexDismissed='';newsArticles=[];newsRequestId++;familyFeedData=null;familyGeneration++;redrawNews();refreshPlexOverlay();updatePlexTiming();
-   if(pairedDeviceToken||syncKey){localStorage.removeItem('dxhome')}
+   if(pairedDeviceToken||syncKey){clearLibraryCache();localStorage.removeItem('dxhome')}
    location.reload();return;
   }
   let timeChanged=updateDisplayTime(status,timeStarted);
@@ -845,7 +847,7 @@ async function heartbeatDisplay(){
   const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
+   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,photoLibrarySync:frameLibraryReport,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   if(response.status===401){
    // A proxy/auth outage can also return 401. Home OS discards credentials
@@ -885,7 +887,7 @@ async function disconnectDisplay(){
   if(homeOSPrefs.enabled&&window.digitaloxidePairing&&!(await window.digitaloxidePairing.clear(pairedDeviceToken))){
    syncError='Could not clear the device pairing backup. Retry disconnecting.';updateSharedSyncBadge();return;
   }
-  clearFrameCache();pruneFrameCaches();resetFramePhoto();localStorage.removeItem('dx-device-token');pairedDeviceToken='';
+  clearFrameCache();pruneFrameCaches();clearLibraryCache();resetFramePhoto();localStorage.removeItem('dx-device-token');pairedDeviceToken='';
   localStorage.removeItem('dx-display-key');localStorage.removeItem('dxhome');syncKey='';location.reload();
  }finally{disconnectingDisplay=false}
 }
@@ -1155,7 +1157,7 @@ function takeoverCandidates(){
 }
 function coordinateTakeover(now=Date.now()){
  const candidates=takeoverCandidates();
- if(frameEligible()&&photoData?.photos?.length){if(!frameConfig.interruptSports)candidates.games=[];if(!frameConfig.interruptPlex)candidates.plex=false}
+ if(frameEligible()&&frameImages().length){if(!frameConfig.interruptSports)candidates.games=[];if(!frameConfig.interruptPlex)candidates.plex=false}
  const {games,plex}=candidates,pool=[...(plex?['plex']:[]),...games],priority=s.takeoverPriority||'plex';
  const scope=JSON.stringify([syncConfigTag,priority,s.takeoverPlexSeconds,s.takeoverSportsSeconds]);
  if(scope!==takeoverScope){takeoverScope=scope;takeoverChoice='';takeoverElapsed=0;takeoverFirst='';takeoverManual='';takeoverTick=now}
@@ -3195,13 +3197,13 @@ function setPhotoFrame(value){
 }
 function frameEligible(){
  if(!frameConfig||!pairedDeviceToken||syncRole!=='display'||!syncIdentityKnown||isProfilePreview||disconnectingDisplay)return false;
- if(!parsePhotoAlbum(s.photoAlbum))return false;
+ if(!frameImages().length)return false;
  if(Date.now()<framePauseUntil||document.hidden||dashboardScreenSleeping()||document.body.classList.contains('remote-night-clock')||Date.now()<nativeSettingsHoldUntil||$('dlg')?.open||$('displayProfileDialog')?.open)return false;
  if(['tvPairOverlay','pairingRestoreNotice','pairingBackupNotice','dashboardStartupNotice','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay'].some(id=>$(id)?.hidden===false))return false;
  try{return frameManual||frameScheduleActive(frameConfig,dashboardEpoch(),frameZone)}catch{return false}
 }
 function frameWantsPresentation(){
- if(!frameEligible()||!photoData?.photos?.length)return false;
+ if(!frameEligible()||!frameImages().length)return false;
  const live=takeoverCandidates();
  return (!frameConfig.interruptSports||!live.games.length)&&(!frameConfig.interruptPlex||!live.plex);
 }
@@ -3223,7 +3225,7 @@ async function framePhotoURL(url,scope){
  if(!frameConfig.offlineCache||!window.caches||!window.crypto?.subtle||!window.TextEncoder)return {url,object:false};
  try{
   const paired=pairedDeviceToken;
-  const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(paired+'|'+scope));
+  const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(paired+'|'+parsePhotoAlbum(s.photoAlbum)));
   if(paired!==pairedDeviceToken||scope!==frameScope||!frameConfig?.offlineCache)return {url,object:false};
   const name='dx-photo-frame-'+Array.from(new Uint8Array(key),x=>x.toString(16).padStart(2,'0')).join('');
   if(frameCacheScope&&frameCacheScope!==name)clearFrameCache();
@@ -3245,11 +3247,13 @@ async function framePhotoURL(url,scope){
  }catch{return {url,object:false}}
 }
 async function loadFramePhoto(scope){
- const images=photoData?.photos||[];if(!images.length||frameLoading)return;
+ const images=frameImages();if(!images.length||frameLoading)return;
  const next=frameConfig.order==='random'&&images.length>1?(frameIndex+1+Math.floor(Math.random()*(images.length-1)))%images.length:(frameIndex+1)%images.length;
  frameIndex=next;const src=images[next]?.url;if(!src)return;
  frameLoading=true;const generation=++frameGeneration;
- const resource=await framePhotoURL(src,scope);
+ let resource;
+ try{resource=images[next].library?{url:URL.createObjectURL(await libraryImage(images[next].id)),object:true}:await framePhotoURL(src,scope)}
+ catch{if(generation===frameGeneration){frameLoading=false;frameRetry=Date.now()+2000}return}
  if(generation!==frameGeneration){if(resource.object)URL.revokeObjectURL(resource.url);return}
  const preload=new Image();let timeout;
  const finish=ok=>{
@@ -3264,13 +3268,126 @@ async function loadFramePhoto(scope){
  preload.onload=()=>finish(true);preload.onerror=()=>finish(false);
  timeout=setTimeout(()=>{preload.onload=preload.onerror=null;finish(false)},10000);preload.src=resource.url;
 }
+// Uploaded photos use immutable content IDs and a private per-pairing cache.
+function frameAlbumSelection(){
+ const c=frameConfig||{},a=c.albumSchedule;
+ if(a?.enabled){
+  const time=displayClock.format(dashboardNow(),{hour:'2-digit',minute:'2-digit',hourCycle:'h23'},'en-GB',frameZone);
+  if(a.start<a.end?time>=a.start&&time<a.end:time>=a.start||time<a.end)return a;
+ }
+ return {albumIds:c.albumIds||[],includeIcloud:c.includeIcloud!==false};
+}
+function frameImages(){
+ const selection=frameAlbumSelection(),photos=new Map(frameLibraryManifest.photos.map(p=>[p.id,p])),seen=new Set(),images=[];
+ for(const id of selection.albumIds){
+  const album=frameLibraryManifest.albums.find(a=>a.id===id);
+  for(const photo of album?.photoIds||[]){
+   if(seen.has(photo)||!photos.has(photo))continue;
+   if(frameLibraryReport?.state==='offline'&&!frameLibraryCached.has(photo))continue;
+   seen.add(photo);images.push({...photos.get(photo),url:'library:'+photo,library:true});
+  }
+ }
+ if(frameConfig?.order==='newest')images.sort((a,b)=>b.created-a.created);
+ if(selection.includeIcloud)images.push(...(photoData?.photos||[]));
+ return images;
+}
+function clearLibraryCache(){
+ frameLibraryGeneration++;frameLibraryCache=null;frameLibraryToken='';frameLibraryScope='';frameLibraryLast=0;frameLibraryManifest={albums:[],photos:[]};frameLibraryReport=null;frameLibraryPlan=new Set();frameLibraryCached=new Set();frameLibraryInflight.clear();
+ if(window.caches)caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('dx-library-v1-')).map(k=>caches.delete(k)))).catch(()=>{});
+}
+const libraryCacheKey=id=>location.origin+'/.digitaloxide-private-photo/'+id;
+async function libraryFetch(id,token){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+ try{
+  const response=await fetch('/api/calendar/dashboard-sync/photo-library/'+id,{cache:'no-store',credentials:'omit',headers:{'X-Digitaloxide-Device-Token':token},signal:controller.signal});
+  if(!response.ok||response.headers.get('Content-Type')?.split(';')[0]!=='image/jpeg')throw Error('Photo unavailable');
+  const blob=await response.blob();if(!blob.size||blob.size>2*1024*1024)throw Error('Invalid photo');
+  return blob;
+ }finally{clearTimeout(timer)}
+}
+async function libraryImage(id){
+ const token=pairedDeviceToken,generation=frameLibraryGeneration,cache=frameLibraryCache;
+ if(!token||!frameLibraryManifest.photos.some(p=>p.id===id))throw Error('Photo not assigned');
+ const assertCurrent=()=>{if(generation!==frameLibraryGeneration||token!==pairedDeviceToken||!frameLibraryManifest.photos.some(p=>p.id===id))throw Error('Photo selection changed')};
+ if(cache){const cached=await cache.match(libraryCacheKey(id)).catch(()=>null);assertCurrent();if(cached)return cached.blob()}
+ if(frameLibraryInflight.has(id))return frameLibraryInflight.get(id);
+ const pending=(async()=>{
+  const blob=await libraryFetch(id,token);assertCurrent();
+  if(cache&&frameLibraryPlan.has(id)){
+   try{await cache.put(libraryCacheKey(id),new Response(blob,{headers:{'Content-Type':'image/jpeg'}}));assertCurrent();frameLibraryCached.add(id)}catch{}
+  }
+  return blob;
+ })();
+ frameLibraryInflight.set(id,pending);
+ try{return await pending}finally{if(frameLibraryInflight.get(id)===pending)frameLibraryInflight.delete(id)}
+}
+async function syncFrameLibrary(){
+ if(!frameConfig||!pairedDeviceToken||syncRole!=='display'||!syncIdentityKnown||isProfilePreview||disconnectingDisplay)return;
+ const token=pairedDeviceToken,selected=[...new Set([...(frameConfig.albumIds||[]),...(frameConfig.albumSchedule?.enabled?frameConfig.albumSchedule.albumIds:[])])];
+ if(frameLibraryToken&&frameLibraryToken!==token)clearLibraryCache();
+ const scope=JSON.stringify([selected,frameConfig.cacheLimit||250]);
+ if(frameLibraryScope!==scope){
+  frameLibraryScope=scope;frameLibraryLast=0;frameLibraryGeneration++;frameLibraryInflight.clear();frameLibraryPlan=new Set();
+  frameLibraryManifest={albums:frameLibraryManifest.albums.filter(a=>selected.includes(a.id)),photos:frameLibraryManifest.photos.filter(p=>frameLibraryManifest.albums.some(a=>selected.includes(a.id)&&a.photoIds.includes(p.id)))};
+  frameLibraryCached=new Set([...frameLibraryCached].filter(id=>frameLibraryManifest.photos.some(p=>p.id===id)));
+ }
+ if(frameLibraryBusy||Date.now()-frameLibraryLast<30000)return;
+ // Legacy configurations do not need a library connection until they select albums.
+ if(!selected.length&&!frameLibraryToken){frameLibraryToken=token;if(window.caches)caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('dx-library-v1-')).map(k=>caches.delete(k)))).catch(()=>{});frameLibraryReport={state:'ready',cached:0,total:0,bytes:0};return;}
+ frameLibraryBusy=true;frameLibraryLast=Date.now();frameLibraryToken=token;
+ const generation=frameLibraryGeneration,current=()=>generation===frameLibraryGeneration&&token===pairedDeviceToken;
+ const report=state=>{if(current())frameLibraryReport={state,cached:frameLibraryCached.size,total:frameLibraryManifest.photos.length,bytes:frameLibraryManifest.photos.filter(p=>frameLibraryCached.has(p.id)).reduce((n,p)=>n+p.bytes,0)}};
+ try{
+  if(window.caches&&window.crypto?.subtle&&!frameLibraryCache){
+   try{
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+    if(!current())return;
+    const name='dx-library-v1-'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+    const keys=await caches.keys();if(!current())return;
+    await Promise.all(keys.filter(k=>k.startsWith('dx-library-v1-')&&k!==name).map(k=>caches.delete(k)));
+    const cache=await caches.open(name);if(!current())return;frameLibraryCache=cache;
+   }catch{}
+  }
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  let result;try{result=await syncRequest('photo-library',{signal:controller.signal})}finally{clearTimeout(timer)}
+  if(!current())return;
+  if(!Array.isArray(result.albums)||!Array.isArray(result.photos))throw Error('Invalid photo library');
+  frameLibraryManifest={albums:result.albums.filter(a=>selected.includes(a.id)&&Array.isArray(a.photoIds)),photos:result.photos.filter(p=>/^[a-f0-9]{64}$/.test(p.id)&&Number.isInteger(p.bytes)&&p.bytes>0&&p.bytes<=2*1024*1024)};
+  const ids=new Set(frameLibraryManifest.albums.flatMap(a=>a.photoIds));frameLibraryManifest.photos=frameLibraryManifest.photos.filter(p=>ids.has(p.id));
+  const byId=new Map(frameLibraryManifest.photos.map(p=>[p.id,p]));
+  let remaining=(frameConfig.cacheLimit||250)*1024*1024;frameLibraryPlan=new Set();
+  for(const album of frameLibraryManifest.albums)for(const id of album.photoIds){
+   const p=byId.get(id);if(p&&!frameLibraryPlan.has(id)&&p.bytes<=remaining){frameLibraryPlan.add(id);remaining-=p.bytes}
+  }
+  frameLibraryCached=new Set();
+  const cache=frameLibraryCache;if(!cache){report('unsupported');return}
+  // Only an authoritative successful manifest may prune deleted/removed photos.
+  for(const req of await cache.keys()){
+   if(!current())return;
+   const id=new URL(req.url).pathname.split('/').pop();
+   if(!frameLibraryPlan.has(id))await cache.delete(req);
+   else frameLibraryCached.add(id);
+  }
+  report('syncing');
+  for(const id of frameLibraryPlan){
+   if(!current())return;
+   if(!frameLibraryCached.has(id)){try{await libraryImage(id)}catch{if(current()){report('offline');return}}}
+   report('syncing');
+  }
+  report(frameLibraryCached.size===frameLibraryManifest.photos.length?'ready':'limited');
+ }catch(error){if(current()){if(error.status===401){clearLibraryCache();resetFramePhoto()}else report('offline')}}
+ finally{frameLibraryBusy=false}
+}
 function photoFrameTick(){
  const overlay=$('photoFrame'),button=$('photoFrameButton');if(!overlay||!button)return;
- const scope=parsePhotoAlbum(s.photoAlbum);
- if(frameScope!==scope){frameScope=scope;resetFramePhoto();clearFrameCache()}
- button.hidden=!frameConfig||!pairedDeviceToken||syncRole!=='display'||!scope;
+ syncFrameLibrary();
+ const selection=frameAlbumSelection();
+ const icloud=parsePhotoAlbum(s.photoAlbum);if(frameIcloudScope!==icloud){frameIcloudScope=icloud;clearFrameCache()}
+ const scope=JSON.stringify([selection.includeIcloud?parsePhotoAlbum(s.photoAlbum):'',selection.albumIds,frameLibraryManifest.albums,frameLibraryManifest.photos.map(p=>p.id)]);
+ if(frameScope!==scope){frameScope=scope;resetFramePhoto()}
+ button.hidden=!frameConfig||!pairedDeviceToken||syncRole!=='display'||!frameImages().length;
  const wanted=frameWantsPresentation();
- if(!wanted){overlay.hidden=true;if(!photoData?.photos?.length&&frameCurrent)resetFramePhoto();return}
+ if(!wanted){overlay.hidden=true;if(!frameImages().length&&frameCurrent)resetFramePhoto();return}
  const config=frameConfig,now=dashboardNow();
  overlay.dataset.position=config.position;overlay.classList.toggle('frame-shade',config.shade);
  overlay.style.setProperty('--frame-scale',String(config.size/100));

@@ -289,7 +289,7 @@ function managementPanel(d){
  '<p class="subtle">Maintenance uses the display time zone. Automatic installation is off by default and requires an idle, healthy dashboard.</p><button type="button" data-device="os-save" class="primary">Save management settings</button>':'')+
  '<p data-os-feedback role="status"></p></section>';
 }
-const frameDefaults={enabled:false,weekdays:[0,1,2,3,4,5,6],start:'18:00',end:'22:00',weekendStart:'18:00',weekendEnd:'22:00',zone:'inherit',interval:30,fit:'contain',order:'random',clock:true,date:true,temperature:false,format:'inherit',position:'bottom-left',size:100,shade:true,interruptSports:true,interruptPlex:true,offlineCache:false};
+const frameDefaults={enabled:false,weekdays:[0,1,2,3,4,5,6],start:'18:00',end:'22:00',weekendStart:'18:00',weekendEnd:'22:00',zone:'inherit',interval:30,fit:'contain',order:'random',clock:true,date:true,temperature:false,format:'inherit',position:'bottom-left',size:100,shade:true,interruptSports:true,interruptPlex:true,offlineCache:false,includeIcloud:true,albumIds:[],cacheLimit:250,albumSchedule:{enabled:false,start:'18:00',end:'22:00',includeIcloud:false,albumIds:[]}};
 function photoFramePanel(d){
  const c={...frameDefaults,...d.photoFrame?.config},native=['iPad','Apple TV'].includes(displayPlatform(d));
  if(native)return '<section class="device-panel" data-device-panel="photo-frame" hidden><h3>Photo Frame</h3><p class="subtle">This feature requires the web dashboard or Command Center OS. Native Apple apps receive separate updates.</p></section>';
@@ -298,21 +298,28 @@ function photoFramePanel(d){
  const time=(k,label)=>'<label>'+label+'<input type="time" data-frame="'+k+'" value="'+esc(c[k])+'"></label>';
  const zones=[...new Set(['inherit','local','UTC',c.zone,...availableZones,...(typeof Intl.supportedValuesOf==='function'?Intl.supportedValuesOf('timeZone'):[])])];
  return '<section class="device-panel" data-device-panel="photo-frame" hidden><h3>Photo Frame</h3>'+
- '<p class="subtle">Use the iCloud Shared Album from this display’s assigned dashboard profile. Screen sleep takes priority. You can also start photo mode manually from the display header.</p>'+
+ '<p class="subtle">Choose uploaded albums, the iCloud Shared Album from the assigned profile, or both. Screen sleep takes priority. You can also start photo mode manually from the display header.</p>'+
  check('enabled','Enable scheduled photo frame')+'<div class="row">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day,i)=>'<label class="check"><input type="checkbox" data-frame-day="'+i+'" '+(c.weekdays.includes(i)?'checked':'')+'> '+day+'</label>').join('')+'</div>'+
  '<div class="field-grid">'+time('start','Weekday start')+time('end','Weekday end')+time('weekendStart','Weekend start')+time('weekendEnd','Weekend end')+'</div>'+
  options('zone','Time zone',zones.map(z=>[z,z==='inherit'?'Use display time zone':zoneLabel(z)]))+
- '<h4>Slideshow</h4><div class="field-grid">'+options('interval','Photo rotation',[10,20,30,60,300].map(n=>[n,n<60?n+' seconds':n/60+' minute'+(n>60?'s':'')]))+options('order','Photo order',[['random','Random'],['sequential','Album order']])+options('fit','Photo scaling',[['contain','Fit entire photo'],['cover','Fill screen']])+'</div>'+
+ '<h4>Photo sources</h4>'+check('includeIcloud','Include profile’s iCloud Shared Album')+'<div data-library-choices></div>'+
+ '<h4>Alternate daily album schedule</h4><label class="check"><input type="checkbox" data-library-schedule '+(c.albumSchedule.enabled?'checked':'')+'> Use different albums during a daily time window</label><div class="field-grid"><label>Start<input type="time" data-library-start value="'+esc(c.albumSchedule.start)+'"></label><label>End<input type="time" data-library-end value="'+esc(c.albumSchedule.end)+'"></label></div><label class="check"><input type="checkbox" data-library-icloud '+(c.albumSchedule.includeIcloud?'checked':'')+'> Include iCloud during this window</label><div data-library-alternate></div><p class="subtle">The alternate selection replaces the normal selection during this time window, while Photo Frame is active.</p>'+
+ '<h4>Offline photo storage</h4>'+options('cacheLimit','Uploaded photo cache limit',[[100,'100 MiB'],[250,'250 MiB'],[500,'500 MiB']])+'<div class="library-sync" data-library-sync>Waiting for display sync status.</div><p class="subtle">Uploaded photos synchronize once and are reused from local storage where supported. Select only the albums this display should keep.</p>'+
+ '<h4>Slideshow</h4><div class="field-grid">'+options('interval','Photo rotation',[10,20,30,60,300].map(n=>[n,n<60?n+' seconds':n/60+' minute'+(n>60?'s':'')]))+options('order','Photo order',[['random','Random'],['sequential','Album order'],['newest','Newest uploads first']])+options('fit','Photo scaling',[['contain','Fit entire photo'],['cover','Fill screen']])+'</div>'+
  '<h4>Clock & date</h4>'+check('clock','Show time')+check('date','Show date')+check('temperature','Show outdoor temperature')+
  '<div class="field-grid">'+options('format','Time format',[['inherit','Use display format'],['12','12-hour'],['24','24-hour']])+options('position','Overlay position',[['top-left','Top left'],['top-right','Top right'],['bottom-left','Bottom left'],['bottom-right','Bottom right'],['center','Center']])+options('size','Text size',[[60,'Small'],[80,'Medium'],[100,'Large'],[130,'Extra large'],[160,'Largest']])+'</div>'+check('shade','Show translucent background')+
  '<div data-frame-preview style="position:relative;overflow:hidden;aspect-ratio:16 / 9;background:linear-gradient(145deg,#173f52,#10202e 55%,#31505d);border:1px solid #39516a;border-radius:12px"><span style="position:absolute;inset:0;display:grid;place-content:center;color:#a9c5d2;font-size:14px">Photo preview</span><div data-frame-preview-info style="position:absolute;color:white;padding:8px 12px;max-width:90%;text-shadow:0 1px 4px #000"><strong data-frame-preview-clock style="display:block"></strong><span data-frame-preview-date style="display:block"></span><span data-frame-preview-temp style="display:block"></span></div></div>'+
- '<h4>Interruptions</h4>'+check('interruptSports','Allow live sports to interrupt photo mode')+check('interruptPlex','Allow Plex to interrupt photo mode')+check('offlineCache','Keep a small local photo cache when supported')+
- '<p class="subtle">Scheduled messages and calendar reminders remain available. Tap the photo or press Enter or Escape to return to the dashboard for two minutes. Offline cache is limited to 12 readable images; some album providers restrict caching.</p>'+
+ '<h4>Interruptions</h4>'+check('interruptSports','Allow live sports to interrupt photo mode')+check('interruptPlex','Allow Plex to interrupt photo mode')+check('offlineCache','Cache iCloud photos when supported')+
+ '<p class="subtle">Scheduled messages and calendar reminders remain available. Tap the photo or press Enter or Escape to return to the dashboard for two minutes. iCloud caching is limited to 12 readable images; some providers restrict caching. Uploaded albums use the separate storage limit above.</p>'+
  '<button type="button" class="primary" data-device="save-photo-frame">Save photo frame</button><p data-frame-feedback role="status"></p></section>';
 }
 function frameFormValues(card){
  const config={...frameDefaults};
- for(const el of card.querySelectorAll('[data-frame]'))config[el.dataset.frame]=el.type==='checkbox'?el.checked:['interval','size'].includes(el.dataset.frame)?Number(el.value):el.value;
+ for(const el of card.querySelectorAll('[data-frame]'))config[el.dataset.frame]=el.type==='checkbox'?el.checked:['interval','size','cacheLimit'].includes(el.dataset.frame)?Number(el.value):el.value;
+ const device=devices.find(d=>d.id===card.dataset.id),stored={...frameDefaults,...device?.photoFrame?.config};
+ const list=(attr,fallback)=>card.querySelector('[data-library-loaded]')?[...card.querySelectorAll('['+attr+']:checked')].map(el=>el.value):fallback;
+ config.albumIds=list('data-library-album',stored.albumIds);
+ config.albumSchedule={enabled:card.querySelector('[data-library-schedule]')?.checked||false,start:card.querySelector('[data-library-start]')?.value||'18:00',end:card.querySelector('[data-library-end]')?.value||'22:00',includeIcloud:card.querySelector('[data-library-icloud]')?.checked||false,albumIds:list('data-library-alt-album',stored.albumSchedule.albumIds)};
  config.weekdays=[...card.querySelectorAll('[data-frame-day]:checked')].map(el=>Number(el.dataset.frameDay));
  return config;
 }
@@ -386,7 +393,7 @@ function renderDisplayView(id,section){
  if(!device){activeDeviceId='';deviceDirty.clear();detail.replaceChildren();return}
  if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device)}
  showDeviceSection(detail.firstElementChild,section);
- updateManagementDetail(detail.firstElementChild,device);updateFramePreview(detail.firstElementChild);
+ updateManagementDetail(detail.firstElementChild,device);if(section==='photo-frame'){loadFrameAlbumChoices(detail.firstElementChild,device);updateLibrarySync(detail.firstElementChild,device)}updateFramePreview(detail.firstElementChild);
 }
 function openDisplay(id,section='device'){navigate('displays',encodeURIComponent(id)+'/'+section)}
 function updateResetLockUI(card,d){
@@ -1866,7 +1873,7 @@ function navigate(page,setting=null,writeHash=true){
    else {page='profiles';setting=legacy[setting];legacyDestination=true}
   }
  }
- if(!['overview','displays','pair','profiles','account','users','services','chores','dates','messages'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
+ if(!['overview','displays','pair','profiles','account','users','services','chores','dates','messages','photo-library'].includes(page)||page==='users'&&account?.role!=='system-admin')page='overview';
  const previousPage=activePage,previousRoute=activeRoute,nextDevice=page==='displays'?deviceRoute(setting):{id:'',section:'device'};
  if(activeDeviceId&&(page!=='displays'||nextDevice.id!==activeDeviceId)){
   if(deviceBusy||(deviceDirty.size&&!confirm('Discard unsaved changes to this display?'))){if(!writeHash&&location.hash!==activeRoute)history.replaceState(null,'',activeRoute);return false}
@@ -1874,6 +1881,7 @@ function navigate(page,setting=null,writeHash=true){
  }
  if(previousPage!==page||page==='displays'&&nextDevice.id!==activeDeviceId)message('');
  if(page==='users'&&previousPage!=='users')loadUsers();
+ if(page==='photo-library'&&previousPage!==page)loadPhotoLibrary();
  if(page==='chores'&&previousPage!=='chores')loadChoreAdmin();
  if(previousPage==='account'&&page!=='account')$('accountPassword').value='';
  if(page==='displays')renderDisplayView(nextDevice.id,nextDevice.section);
@@ -2029,3 +2037,104 @@ $('choreAdminTasks').onclick=e=>{const b=e.target.closest('[data-archive]');if(b
 $('choreRecords').onclick=e=>{const b=e.target.closest('[data-approve]');if(b)choreAction('/approve/'+b.dataset.approve,'POST',{})};
 
 $('displayDetailView').addEventListener('input',e=>{if(e.target.matches('[data-frame],[data-frame-day]'))updateFramePreview(e.target.closest('[data-id]'))});
+
+// Photo Library is private to the signed-in household. Device selection is
+// saved independently of the dashboard profile, along with the frame schedule.
+let photoLibraryData=null,libraryBusy=false,librarySelected='';
+const libraryMiB=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
+async function loadFrameAlbumChoices(card,d){
+ const choices=card.querySelector('[data-library-choices]');if(!choices||choices.dataset.ready)return;
+ choices.dataset.ready='loading';choices.textContent='Loading albums…';
+ try{
+  const data=await api('/photo-library');if(!card.isConnected)return;
+  const cfg={...frameDefaults,...d.photoFrame?.config};
+  const checkbox=(a,attr,selected)=>'<label class="check"><input type="checkbox" '+attr+' value="'+esc(a.id)+'" '+(selected.includes(a.id)?'checked':'')+'> '+esc(a.name)+' ('+a.photoIds.length+')</label>';
+  choices.innerHTML='<div class="library-source-list" data-library-loaded>'+data.albums.map(a=>checkbox(a,'data-library-album',cfg.albumIds)).join('')+'</div>'+(data.albums.length?'':'<p class="subtle">No uploaded albums yet. Create one in Photo Library.</p>');
+  card.querySelector('[data-library-alternate]').innerHTML='<div class="library-source-list">'+data.albums.map(a=>checkbox(a,'data-library-alt-album',cfg.albumSchedule.albumIds)).join('')+'</div>';
+  choices.dataset.ready='yes';
+ }catch{choices.textContent='Albums could not be loaded. Existing selections will be retained. Reopen this display to retry.';delete choices.dataset.ready}
+}
+function updateLibrarySync(card,d){
+ const box=card.querySelector('[data-library-sync]');if(!box)return;
+ const r=d.photoLibrarySync;if(!r){box.textContent='Waiting for display sync status.';return}
+ const state=Date.now()-r.reportedAt>75000?'Last reported':({ready:'Synced',syncing:'Synchronizing',limited:'Storage limited',offline:'Network unavailable',unsupported:'Local cache unavailable'}[r.state]||r.state);
+ box.innerHTML='<strong>'+esc(state)+'</strong><p>'+r.cached+' / '+r.total+' uploaded photos saved · '+libraryMiB(r.bytes)+'</p><progress max="'+Math.max(1,r.total)+'" value="'+Math.min(r.cached,r.total)+'" aria-label="Uploaded photos synchronized"></progress><small>Reported '+esc(new Date(r.reportedAt).toLocaleTimeString())+'</small>';
+}
+setInterval(async()=>{
+ if(activePage!=='displays'||activeDeviceSection!=='photo-frame'||document.hidden||$('appView').hidden)return;
+ const card=$('displayDetailView').firstElementChild,id=activeDeviceId;
+ try{const result=await api('/display/devices');const d=result.devices.find(x=>x.id===id);if(d&&card?.isConnected&&activeDeviceId===id)updateLibrarySync(card,d)}catch{}
+},10000);
+function renderPhotoLibrary(){
+ const data=photoLibraryData;if(!data)return;
+ $('libraryUsage').textContent=data.photos.length+' of '+data.limits.photos+' photos · '+libraryMiB(data.bytes)+' of '+libraryMiB(data.limits.bytes)+' used · '+data.albums.length+' albums';
+ const album=data.albums.find(a=>a.id===librarySelected)||data.albums[0];librarySelected=album?.id||'';
+ $('libraryAlbums').innerHTML=data.albums.map(a=>'<button type="button" class="library-album-tile" data-select-library-album="'+esc(a.id)+'" aria-pressed="'+String(a.id===librarySelected)+'">'+(a.coverId?'<img loading="lazy" alt="" src="/api/calendar/photo-library/photos/'+esc(a.coverId)+'">':'<span class="library-album-placeholder">Empty album</span>')+'<strong>'+esc(a.name)+'</strong><small>'+a.photoIds.length+' photos</small></button>').join('');
+ $('libraryAlbum').innerHTML=data.albums.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+' ('+a.photoIds.length+')</option>').join('')||'<option>No albums</option>';
+ $('libraryAlbum').value=librarySelected;$('libraryEditor').hidden=!album;
+ if(!album){$('libraryGrid').replaceChildren();return}
+ $('libraryName').value=album.name;
+ $('libraryGrid').innerHTML=album.photoIds.map((id,i)=>'<article class="library-photo"><img loading="lazy" alt="Photo '+(i+1)+'" src="/api/calendar/photo-library/photos/'+esc(id)+'"><small>'+ (album.coverId===id?'Album cover · ':'')+libraryMiB(data.photos.find(p=>p.id===id)?.bytes)+'</small><div class="row"><button data-lib-cover="'+id+'" '+(album.coverId===id?'disabled':'')+'>Set cover</button><button data-lib-up="'+id+'" '+(i===0?'disabled':'')+' aria-label="Move photo earlier">↑</button><button data-lib-down="'+id+'" '+(i===album.photoIds.length-1?'disabled':'')+' aria-label="Move photo later">↓</button></div><select aria-label="Destination album" data-lib-destination>'+data.albums.filter(a=>a.id!==album.id).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('')+'</select><div class="row"><button data-lib-move="'+id+'" '+(data.albums.length<2?'disabled':'')+'>Move</button><button data-lib-copy="'+id+'" '+(data.albums.length<2?'disabled':'')+'>Copy</button><button class="danger" data-lib-delete="'+id+'">Remove</button></div></article>').join('')||'<p class="subtle">This album is empty. Upload some photos to get started.</p>';
+}
+async function loadPhotoLibrary(){
+ if(libraryBusy)return;
+ try{photoLibraryData=await api('/photo-library');renderPhotoLibrary()}catch(e){$('libraryStatus').textContent=e.message}
+}
+async function libraryAction(fn){
+ if(libraryBusy)return;
+ libraryBusy=true;
+ const root=$('page-photo-library');root.querySelectorAll('button,input,select').forEach(el=>el.disabled=true);
+ try{await fn();renderPhotoLibrary()}
+ catch(e){$('libraryStatus').textContent=e.message}
+ finally{libraryBusy=false;root.querySelectorAll('button,input,select').forEach(el=>el.disabled=false);renderPhotoLibrary()}
+}
+$('libraryRefresh').onclick=loadPhotoLibrary;
+$('libraryAlbums').onclick=e=>{const b=e.target.closest('[data-select-library-album]');if(b&&!libraryBusy){librarySelected=b.dataset.selectLibraryAlbum;renderPhotoLibrary()}};
+$('libraryAlbum').onchange=e=>{librarySelected=e.target.value;renderPhotoLibrary()};
+$('libraryCreate').onsubmit=e=>{e.preventDefault();libraryAction(async()=>{const r=await api('/photo-library/albums',{method:'POST',body:{name:$('libraryNewName').value}});photoLibraryData=r.library;librarySelected=r.albumId;$('libraryNewName').value='';$('libraryStatus').textContent='Album created.'})};
+const libraryAlbumRoute=()=>'/photo-library/albums/'+librarySelected;
+$('libraryRename').onclick=()=>libraryAction(async()=>{photoLibraryData=await api(libraryAlbumRoute(),{method:'PATCH',body:{name:$('libraryName').value}});$('libraryStatus').textContent='Album renamed.'});
+$('libraryDelete').onclick=()=>{if(confirm('Delete this album? Photos not used by any other album will also be deleted. Displays will stop showing its photos.'))libraryAction(async()=>{photoLibraryData=await api(libraryAlbumRoute(),{method:'DELETE'});librarySelected='';$('libraryStatus').textContent='Album deleted.'})};
+$('libraryGrid').onclick=e=>{
+ const button=e.target.closest('button');if(!button||libraryBusy)return;
+ const a=photoLibraryData.albums.find(a=>a.id===librarySelected);
+ const id=button.dataset.libCover||button.dataset.libUp||button.dataset.libDown||button.dataset.libMove||button.dataset.libCopy||button.dataset.libDelete;
+ if(!id||!a?.photoIds.includes(id))return;
+ if(button.dataset.libDelete&&!confirm('Remove this photo from the album? If no other album uses it, the photo will be deleted.'))return;
+ libraryAction(async()=>{
+  const route=libraryAlbumRoute();
+  if(button.dataset.libCover)photoLibraryData=await api(route,{method:'PATCH',body:{coverId:id}});
+  else if(button.dataset.libUp||button.dataset.libDown){const order=a.photoIds.slice(),i=order.indexOf(id),j=i+(button.dataset.libUp?-1:1);if(j>=0&&j<order.length){[order[i],order[j]]=[order[j],order[i]];photoLibraryData=await api(route,{method:'PATCH',body:{photoIds:order}})}}
+  else if(button.dataset.libDelete)photoLibraryData=await api(route+'/photos/'+id,{method:'DELETE'});
+  else {const target=button.closest('.library-photo').querySelector('[data-lib-destination]').value;photoLibraryData=await api(route+'/photos/'+id+'/move',{method:'POST',body:{albumId:target,copy:!!button.dataset.libCopy}})}
+  $('libraryStatus').textContent='Album saved.';
+ });
+};
+async function photoUploadJPEG(file){
+ if(file.size>40*1024*1024)throw Error('Image exceeds 40 MiB input limit');
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=url;await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>100e6)throw Error('Image dimensions exceed upload limit');
+  const scale=Math.min(1,2160/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  for(const quality of [.85,.7,.5,.35]){const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));if(blob&&blob.size<=2*1024*1024)return blob}
+  throw Error('Could not resize photo below 2 MiB');
+ }finally{URL.revokeObjectURL(url)}
+}
+$('libraryUpload').onclick=()=>{
+ const files=[...$('libraryFiles').files],route=libraryAlbumRoute();if(!files.length)return;
+ libraryAction(async()=>{let done=0;const failures=[];
+  for(const [i,file] of files.entries()){
+   $('libraryStatus').textContent='Uploading '+(i+1)+' of '+files.length+'…';
+   try{
+    const body=await photoUploadJPEG(file);
+    const response=await fetch('/api/calendar'+route+'/photos',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'image/jpeg','X-Digitaloxide-Account':account.id},body});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Upload failed ('+response.status+')');
+    photoLibraryData=result;done++;
+   }catch(error){failures.push(file.name+': '+error.message)}
+  }
+  $('libraryFiles').value='';$('libraryStatus').textContent=done+' of '+files.length+' photos uploaded.'+(failures.length?' Failed: '+failures.join('; '):'');
+ });
+};

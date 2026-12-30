@@ -1,3 +1,4 @@
+import {installPhotoLibrary,filterAlbumIds} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
 import {installHomeOSManagement,weatherSample} from './home-os-management.mjs';
@@ -157,7 +158,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.13.0';
+const DASHBOARD_VERSION='4.14.0';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -205,6 +206,7 @@ app.delete('/users/:id',systemGuard,(req,res)=>{
  // must not leave an apparently deleted account which returns after reboot.
  try{writeDatabase(next)}catch(error){console.error('User deletion could not be saved:',error.message);return res.status(503).json({error:'Could not save deletion. No account was removed.'})}
  database=next;
+ photoLibrary.removeAccount(id);
  for(const [nonce,rec] of pending)if(revoked.has(digest(rec.session||'')))pending.delete(nonce);
  const devices=target.tenant.displayDevices||{};
  for(const [pairId,pair] of pairingRequests)if(pair.approved&&own(devices,pair.deviceId))pairingRequests.delete(pairId);
@@ -1824,21 +1826,28 @@ function photoFrameFor(device){
  let config=photoFrameDefaults;
  try{if(stored?.config)config=validatePhotoFrame(stored.config,validTimeZone)}catch{}
  const settings=device.dashboardSettings?.config||profileForDevice(device)?.settings||dashboardDocument().settings;
- return {revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,config,effectiveZone:effectiveTimeZone(settings)};
+ return {revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,config:filterAlbumIds(config,state.photoLibrary),effectiveZone:effectiveTimeZone(settings)};
 }
 app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Display not found'});
  const current=photoFrameFor(device);
  if(req.body?.revision!==current.revision)return res.status(409).json({error:'Photo frame settings changed elsewhere. Reload and try again.'});
- let config;try{config=validatePhotoFrame(req.body.config,validTimeZone)}catch(error){return res.status(400).json({error:error.message})}
+ let config;try{
+  const raw=req.body.config;
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid photo frame settings');
+  const {albumIds,includeIcloud,cacheLimit,albumSchedule}=current.config;
+  config=validatePhotoFrame({albumIds,includeIcloud,cacheLimit,albumSchedule,...raw},validTimeZone);
+ }catch(error){return res.status(400).json({error:error.message})}
+ if(JSON.stringify(filterAlbumIds(config,state.photoLibrary))!==JSON.stringify(config))return res.status(400).json({error:'One or more selected albums no longer exist. Reload and try again.'});
  device.photoFrame={revision:current.revision+1,config};persist();
  res.json({photoFrame:photoFrameFor(device)});
 });
+const photoLibrary=installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root:path.join(path.dirname(storeFile),'photo-library'),key,photoFrameFor});
 const management=installHomeOSManagement(app,{state,guard,persist,persistHealth:()=>writeDatabase(),deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
 function safeDevice(device){
  const heartbeat=displayHeartbeats.get(device.id);
- return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),photoFrame:photoFrameFor(device),
+ return {id:device.id,name:device.name,createdAt:device.createdAt,management:management.view(device),photoFrame:photoFrameFor(device),photoLibrarySync:heartbeat?.photoLibrarySync||null,
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
@@ -2009,8 +2018,10 @@ app.post('/display/heartbeat',(req,res)=>{
   }else dashboardUpdate=null;
  }
  const now=Date.now();
+ const ls=b.photoLibrarySync;
+ const photoLibrarySync=ls&&['syncing','ready','limited','offline','unsupported'].includes(ls.state)&&['cached','total','bytes'].every(k=>Number.isSafeInteger(ls[k])&&ls[k]>=0)&&ls.cached<=ls.total&&ls.total<=1000&&ls.bytes<=500*1024*1024?{state:ls.state,cached:ls.cached,total:ls.total,bytes:ls.bytes,reportedAt:now}:previous?.photoLibrarySync||null;
  const dimWeather=client==='home-os'?(Object.hasOwn(b,'dimWeather')?weatherSample(b.dimWeather,now):previous?.dimWeather||null):null;
- displayHeartbeats.set(device.id,{lastSeen:now,dashboardUpdate,dimWeather,maintenanceSafe:client==='home-os'&&b.maintenanceSafe===true,
+ displayHeartbeats.set(device.id,{lastSeen:now,dashboardUpdate,dimWeather,photoLibrarySync,maintenanceSafe:client==='home-os'&&b.maintenanceSafe===true,
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,
