@@ -10,7 +10,7 @@ const competitors=[
  {team:{id:'26',abbreviation:'SEA'},homeAway:'home'}
 ];
 const summary={header:{competitions:[{competitors,status:{type:{state:'in'},period:2,displayClock:'15:00'}}]},drives:{current:{team:{id:'14'},isComplete:true,result:'Punt',plays:[]}}};
-let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24'};
+let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24',homeTimeouts:{timeoutsRemainingCurrent:0},awayTimeouts:{timeoutsRemainingCurrent:2}};
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
@@ -18,6 +18,7 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());
+   if(url.hostname==='site.api.espn.com'&&url.pathname.endsWith('/scoreboard'))return route.fulfill({json:{events:[{id:'123',date:new Date().toISOString(),season:{type:2},status:{type:{state:'in'},period:2,displayClock:'5:00'},competitions:[{competitors:[{...competitors[0],score:'7'},{...competitors[1],score:'3'}],situation:{homeTimeouts:0,awayTimeouts:2}}]}]}});
    if(url.hostname==='site.api.espn.com'&&url.pathname.endsWith('/summary'))return route.fulfill({json:summary});
    if(url.hostname==='sports.core.api.espn.com'&&url.pathname.endsWith('/situation'))return route.fulfill({json:core});
    if(url.origin!==base)return route.fulfill({status:503,json:{}});
@@ -38,8 +39,8 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   await page.evaluate(()=>{
    s.sportsNFL=true;s.experienceGameDay=true;s.sportsBranding='full';s.sportsBrandLogos=false;s.sportsDisplayMode='single';
    const game={id:'123',teams:[{abbr:'LAR',name:'Los Angeles Rams',home:false,score:7,record:'8-6'},{abbr:'SEA',name:'Seattle Seahawks',home:true,score:3,record:'9-5'}],status:{state:'live',detail:'15:00 - 2nd',period:2}};
-   nflData={team:'SEA',teamName:'Seattle Seahawks',game};favoriteFeeds.nfl=[nflData];
-   nflLiveDetail={eventId:'123',live:true,updatedAt:Date.now(),possession:'LAR',period:2,clock:'15:00',playClock:24,drive:{team:'LAR',description:'6 plays, 42 yards, 2:09',plays:6},lastPlay:'A completed pass for seven yards to midfield. The next play is reported by the live feed.',downDistance:'3rd & 17',fieldPosition:'LAR 24',field:{away:'LAR',home:'SEA',yards:24,firstDownYards:41,spot:'LAR 24',possession:'LAR'}};
+   nflData={team:'SEA',teamName:'Seattle Seahawks',game,updatedAt:Date.now()};favoriteFeeds.nfl=[nflData];
+   nflLiveDetail={eventId:'123',live:true,updatedAt:Date.now(),possession:'LAR',period:2,clock:'15:00',playClock:24,timeouts:{away:2,home:1,limit:3},drive:{team:'LAR',description:'6 plays, 42 yards, 2:09',plays:6},lastPlay:'A completed pass for seven yards to midfield. The next play is reported by the live feed.',downDistance:'3rd & 17',fieldPosition:'LAR 24',field:{away:'LAR',home:'SEA',yards:24,firstDownYards:41,spot:'LAR 24',possession:'LAR'}};
    refreshGameTakeover('nfl:123');
   });
   const overlay=page.locator('#gameTakeover'),ball=overlay.locator('.nfl-possession-ball');
@@ -52,6 +53,20 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
    }
   }
   await possession('Los Angeles Rams');
+  const timeoutRows=overlay.locator('.nfl-timeouts');
+  assert.deepEqual(await timeoutRows.locator('.nfl-timeout-label').allTextContents(),['2 TO left','1 TO left']);
+  assert.equal(await timeoutRows.first().locator('.nfl-timeout-bar.available').count(),2);
+  assert.equal(await timeoutRows.last().locator('.nfl-timeout-bar').count(),3);
+  assert.equal(await timeoutRows.last().locator('.nfl-timeout-bar.available').count(),1);
+  await page.evaluate(()=>{nflLiveDetail.timeouts.home=0;refreshGameTakeover('nfl:123')});
+  assert.equal(await timeoutRows.last().locator('.nfl-timeout-label').textContent(),'0 TO left');
+  assert.equal(await timeoutRows.last().locator('.nfl-timeout-bar.available').count(),0);
+  assert.equal(await timeoutRows.last().locator('.nfl-timeout-bar').count(),3);
+  // The indicators themselves must sit below each score.
+  const scoreRect=await scorePanels.first().locator('.game-score-number').boundingBox();
+  const timeoutRect=await timeoutRows.first().boundingBox();
+  assert.ok(timeoutRect.y>=scoreRect.y+scoreRect.height-1);
+
   assert.equal(await overlay.locator('.nfl-field-ball').count(),1);
   assert.equal(await overlay.locator('.nfl-field-firstdown').evaluate(el=>el.style.left),'41%');
   assert.deepEqual(await overlay.locator('.nfl-metric-value').allTextContents(),['15:00','3rd & 17','LAR']);
@@ -94,11 +109,14 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
    assert.equal(await overlay.locator('.nfl-red-zone').count(),0);
    assert.equal(await overlay.locator('.nfl-metric-value').last().textContent(),'—');
   }
+  assert.deepEqual(await page.evaluate(async()=>(await nflBrowserFallback('SEA')).game.timeouts),{away:2,home:0,limit:3});
   // Simulate direct ESPN fallback after the calendar VPS route fails. LAR's
   // territory is not the same as possession; a completed drive is not current.
   await page.evaluate(async()=>{nflLiveDetail=null;nflLiveBusy=false;await refreshNFLLiveDetail();refreshGameTakeover('nfl:123')});
   await possession('Seattle Seahawks');
   assert.equal(await page.evaluate(()=>nflLiveDetail.eventId),'123');
+  assert.deepEqual(await page.evaluate(()=>nflLiveDetail.timeouts),{away:2,home:0,limit:3});
+  assert.deepEqual(await timeoutRows.locator('.nfl-timeout-label').allTextContents(),['2 TO left','0 TO left']);
   assert.equal(await page.evaluate(()=>nflLiveDetail.field.possession),'SEA');
   assert.equal(await page.evaluate(()=>nflLiveDetail.field.firstDownYards),14);
   assert.equal(await overlay.locator('.nfl-metric-note').last().textContent(),'Drive not reported');
@@ -124,6 +142,31 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   assert.doesNotMatch(compact,/nfl-game-metrics|nfl-field-arrow/);
   const multi=await page.evaluate(()=>favoriteScoreboardHTML());
   assert.match(multi,/Los Angeles Rams has possession/);
+  // Board fallback, halftime boundary, stale data, wrong game and OT capacity.
+  const counts=await page.evaluate(()=>{
+   const now=Date.now(),game=nflData.game,side=game.teams[0];
+   game.timeouts={away:2,home:0,limit:3};
+   const feed={updatedAt:now};
+   const detail={eventId:game.id,live:true,period:2,updatedAt:now+1,timeouts:{away:1,home:1,limit:3}};
+   const board=nflScoreTimeouts(game,side,null,feed,now);
+   const latest=nflScoreTimeouts(game,side,detail,feed,now);
+   const wrongGame=nflScoreTimeouts(game,side,{...detail,eventId:'999'},feed,now);
+   const stale=nflScoreTimeouts(game,side,{...detail,stale:true},{updatedAt:now-100000},now);
+   const half=nflScoreTimeouts(game,side,{...detail,period:3,timeouts:{away:null,home:null,limit:3}},feed,now);
+   const reset=nflScoreTimeouts(game,side,{...detail,period:3,timeouts:{away:3,home:3,limit:3}},feed,now);
+   const overtime=nflScoreTimeouts(game,side,{...detail,period:5,timeouts:{away:2,home:1,limit:2}},feed,now);
+   const unknownOT=nflScoreTimeouts(game,side,{...detail,period:5,timeouts:{away:2,home:1,limit:null}},feed,now);
+   const final=nflScoreTimeouts({...game,status:{state:'final',period:4}},side,detail,feed,now);
+   return {board,latest,wrongGame,stale,half,reset,overtime,unknownOT,final};
+  });
+  assert.deepEqual(counts,{board:{remaining:2,limit:3},latest:{remaining:1,limit:3},wrongGame:{remaining:2,limit:3},stale:null,half:null,reset:{remaining:3,limit:3},overtime:{remaining:2,limit:2},unknownOT:{remaining:2,limit:null},final:null});
+  const multiCounts=await page.evaluate(()=>{
+   nflData.updatedAt=Date.now();nflLiveDetail.updatedAt=nflData.updatedAt+1;nflLiveDetail.timeouts={away:1,home:0,limit:3};nflLiveDetail.period=2;
+   const other={...nflData,team:'PHI',game:{...nflData.game,id:'456',timeouts:{away:3,home:2,limit:3}}};
+   favoriteFeeds.nfl=[nflData,other];const html=favoriteScoreboardHTML();favoriteFeeds.nfl=[nflData];return html;
+  });
+  assert.match(multiCounts,/1 TO left/);assert.match(multiCounts,/0 TO left/);assert.match(multiCounts,/3 TO left/);assert.match(multiCounts,/2 TO left/);
+  assert.match(await page.evaluate(()=>widget('Sports')),/1 TO left/);
   // Actual header shortcuts: use the same dismissal and coordinator as the kiosk.
   const sports=page.locator('#resumeSports'),movie=page.locator('#resumeMovie'),plex=page.locator('#plexOverlay');
   assert.equal(await sports.isVisible(),false);
