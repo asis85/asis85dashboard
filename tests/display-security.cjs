@@ -16,6 +16,8 @@ const displays=[
 ];
 const writes=[];
 const household={occasions:[],messages:[]};
+const albumId='e'.repeat(24),photoId='f'.repeat(64);
+const library={albums:[],photos:[],bytes:0,limits:{photos:1000,bytes:524288000}};
 let users=[{id:'owner',username:'Example owner',role:'system-admin'},{id:'guest',username:'Example guest',role:'user'}];
 let existingCalendar=false,deleteFailure=true;
 const deletionPassword=require('node:crypto').randomBytes(20).toString('hex');
@@ -32,6 +34,12 @@ let failNext=false,liveRequests=0,liveFail=false;
     const p=url.pathname.slice('/api/calendar'.length),method=route.request().method();
     let body={};
     if(p==='/status')body={authenticated:true,configured:true,user:{id:'owner',username:'Example owner',role:'system-admin'},connected:[]};
+    else if(p==='/photo-library')body=library;
+    else if(p==='/photo-library/albums'&&method==='POST'){library.albums.push({id:albumId,name:route.request().postDataJSON().name,photoIds:[],coverId:null});body={albumId,library}}
+    else if(p==='/photo-library/albums/'+albumId+'/photos'&&method==='POST'){
+     assert.equal(route.request().headers()['content-type'],'image/jpeg');const bytes=route.request().postDataBuffer();assert.equal(bytes.readUInt16BE(0),0xffd8);
+     library.photos.push({id:photoId,bytes:bytes.length,created:Date.now()});library.albums[0].photoIds.push(photoId);library.albums[0].coverId=photoId;library.bytes=bytes.length;body=library;
+    }
     else if(p==='/account/time-zone')body={timeZone:'America/Los_Angeles',timeZones:['America/Los_Angeles'],serverTime:Date.now()};
     else if(p==='/dashboard-sync/settings')body={initialized:true,revision:1,settings};
     else if(p==='/dashboard-profiles')body={profiles:[profile]};
@@ -101,6 +109,15 @@ let failNext=false,liveRequests=0,liveFail=false;
    assert.ok(bounds.select>=(width===390?90:150)&&bounds.scroll<=bounds.row+1&&bounds.document<=bounds.viewport+1,JSON.stringify(bounds));
   }
   await page.setViewportSize({width:1280,height:720});
+  await page.locator('[data-page="photo-library"]').click();
+  await page.locator('#libraryNewName').fill('Bandit');
+  await page.locator('#libraryCreate button').click();
+  await page.locator('#libraryEditor').waitFor();
+  await page.locator('#libraryFiles').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aYhsAAAAASUVORK5CYII=','base64')});
+  await page.locator('#libraryUpload').click();
+  await page.locator('#libraryStatus').filter({hasText:'1 of 1 photos uploaded.'}).waitFor();
+  assert.equal(library.photos.length,1);
+  await page.locator('[data-page="displays"]').click();
   await row('kitchen').locator('[data-device="manage"]').click();
   assert.match(page.url(),/#displays\/kitchen\/device$/);
   assert.equal(await page.locator('#displayListView').isVisible(),false);
@@ -120,6 +137,10 @@ let failNext=false,liveRequests=0,liveFail=false;
   }
   await page.setViewportSize({width:1280,height:720});
   await tab(kitchen,'photo-frame').click();
+  await kitchen.locator('[data-library-album][value="'+albumId+'"]').check();
+  await kitchen.locator('[data-frame=includeIcloud]').uncheck();
+  await kitchen.locator('[data-library-schedule]').check();
+  await kitchen.locator('[data-library-alt-album][value="'+albumId+'"]').check();
   await kitchen.locator('[data-frame=enabled]').check();
   await kitchen.locator('[data-frame=position]').selectOption('top-right');
   await kitchen.locator('[data-frame=temperature]').check();
@@ -127,6 +148,9 @@ let failNext=false,liveRequests=0,liveFail=false;
   await kitchen.locator('[data-frame-feedback]').filter({hasText:'Saved.'}).waitFor();
   assert.equal(displays[0].photoFrame.config.position,'top-right');
   assert.equal(displays[0].photoFrame.config.temperature,true);
+  assert.deepEqual(displays[0].photoFrame.config.albumIds,[albumId]);
+  assert.equal(displays[0].photoFrame.config.includeIcloud,false);
+  assert.deepEqual(displays[0].photoFrame.config.albumSchedule.albumIds,[albumId]);
   await tab(kitchen,'device').click();
   await kitchen.locator('.device-label').fill('Kitchen renamed');
   await tab(kitchen,'security').click();

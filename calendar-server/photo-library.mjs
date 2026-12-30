@@ -1,0 +1,112 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+export const libraryLimits={bytes:500*1024*1024,photos:1000,albums:50,upload:2*1024*1024};
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const empty=()=>({albums:[],photos:[]});
+const validId=id=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id);
+const validPhoto=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
+const nameOf=value=>typeof value==='string'?value.trim().slice(0,80):'';
+export function selectedAlbums(config){return [...new Set([...(config?.albumIds||[]),...(config?.albumSchedule?.enabled?config.albumSchedule.albumIds:[])])]}
+export function filterAlbumIds(config,library){
+ const ids=new Set((library?.albums||[]).map(a=>a.id));
+ return {...config,albumIds:config.albumIds.filter(id=>ids.has(id)),albumSchedule:{...config.albumSchedule,albumIds:config.albumSchedule.albumIds.filter(id=>ids.has(id))}};
+}
+// Accept only bounded JPEGs produced by the upload client, never active content.
+export function jpegDimensions(b){
+ if(!Buffer.isBuffer(b)||b.length<12||b.length>libraryLimits.upload||b.readUInt16BE(0)!==0xffd8||b.readUInt16BE(b.length-2)!==0xffd9)return null;
+ let dimensions=null;
+ for(let i=2;i+4<b.length;){
+  if(b[i++]!==0xff)return null;
+  while(b[i]===0xff)i++;
+  const marker=b[i++];
+  if(marker===0xda)return dimensions;
+  if(marker===0xd9||i+2>b.length)return null;
+  const length=b.readUInt16BE(i);
+  if(length<2||i+length>b.length)return null;
+  if([0xc0,0xc1,0xc2].includes(marker)){
+   if(length<8)return null;
+   const height=b.readUInt16BE(i+3),width=b.readUInt16BE(i+5);
+   if(!width||!height||width>2160||height>2160)return null;
+   dimensions={width,height};
+  }
+  i+=length;
+ }
+ return null;
+}
+export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root,key,photoFrameFor}){
+ const dirFor=id=>path.join(root,hash(id));
+ const blobFor=(id,photo)=>path.join(dirFor(id),photo+'.enc');
+ const derived=id=>crypto.createHmac('sha256',key).update('digitaloxide-photo-library:'+id).digest();
+ const library=()=>state.photoLibrary||empty();
+ const view=()=>{const l=library();return {...l,bytes:l.photos.reduce((n,p)=>n+p.bytes,0),limits:libraryLimits}};
+ const change=fn=>{const old=state.photoLibrary,l=structuredClone(library());fn(l);state.photoLibrary=l;try{persist()}catch(e){if(old)state.photoLibrary=old;else delete state.photoLibrary;throw e}return view()};
+ const fail=(res,status,error)=>res.status(status).json({error});
+ const route=fn=>(req,res)=>{try{fn(req,res)}catch(e){console.error('Photo library operation failed:',e.message);fail(res,503,'Photo storage unavailable. Please retry.')}};
+ const getAlbum=(id)=>validId(id)?library().albums.find(a=>a.id===id):null;
+ function erase(id,files){for(const file of files)try{fs.rmSync(blobFor(id,file),{force:true})}catch(e){console.error('Photo cleanup failed:',e.message)}}
+ function removeUnused(l){const used=new Set(l.albums.flatMap(a=>a.photoIds));const orphan=l.photos.filter(p=>!used.has(p.id)).map(p=>p.id);l.photos=l.photos.filter(p=>used.has(p.id));return orphan}
+ function serve(req,res,id,photo){
+  if(!validPhoto(photo)||!library().photos.some(p=>p.id===photo))return fail(res,404,'Photo not found');
+  const data=fs.readFileSync(blobFor(id,photo)),dec=crypto.createDecipheriv('aes-256-gcm',derived(id),data.subarray(0,12));
+  dec.setAuthTag(data.subarray(12,28));const bytes=Buffer.concat([dec.update(data.subarray(28)),dec.final()]);
+  if(hash(bytes)!==photo)throw Error('Photo integrity check failed');
+  res.set('Content-Type','image/jpeg').set('Cache-Control','private, no-store').send(bytes);
+ }
+ app.get('/photo-library',guard,route((req,res)=>res.json(view())));
+ app.post('/photo-library/albums',guard,route((req,res)=>{
+  const name=nameOf(req.body?.name);if(!name)return fail(res,400,'Enter an album name');
+  if(library().albums.length>=libraryLimits.albums)return fail(res,409,'Album limit reached');
+  const id=crypto.randomBytes(12).toString('hex');res.json({albumId:id,library:change(l=>l.albums.push({id,name,photoIds:[],coverId:null}))});
+ }));
+ app.patch('/photo-library/albums/:album',guard,route((req,res)=>{
+  const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
+  const name=req.body?.name===undefined?a.name:nameOf(req.body.name),cover=req.body?.coverId===undefined?a.coverId:req.body.coverId;
+  if(!name||(cover!==null&&!a.photoIds.includes(cover)))return fail(res,400,'Invalid name or cover');
+  const order=req.body?.photoIds;
+  if(order!==undefined&&(!Array.isArray(order)||order.length!==a.photoIds.length||new Set(order).size!==order.length||order.some(id=>!a.photoIds.includes(id))))return fail(res,400,'Invalid album order');
+  res.json(change(l=>Object.assign(l.albums.find(x=>x.id===a.id),{name,coverId:cover,photoIds:order||a.photoIds})));
+ }));
+ app.post('/photo-library/albums/:album/photos',guard,express.raw({type:'image/jpeg',limit:libraryLimits.upload}),route((req,res)=>{
+  const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
+  const dimensions=jpegDimensions(req.body);if(!dimensions)return fail(res,400,'Upload a JPEG no larger than 2160 px and 2 MiB');
+  const id=hash(req.body),known=library().photos.some(p=>p.id===id),owner=req.account.id;
+  if(a.photoIds.includes(id))return res.json(view());
+  if(!known&&(library().photos.length>=libraryLimits.photos||view().bytes+req.body.length>libraryLimits.bytes))return fail(res,409,'Photo library storage limit reached');
+  const file=blobFor(owner,id);
+  if(!known){fs.mkdirSync(dirFor(owner),{recursive:true,mode:0o700});
+   const iv=crypto.randomBytes(12),enc=crypto.createCipheriv('aes-256-gcm',derived(owner),iv),data=Buffer.concat([enc.update(req.body),enc.final()]);
+   fs.writeFileSync(file+'.tmp',Buffer.concat([iv,enc.getAuthTag(),data]),{mode:0o600});fs.renameSync(file+'.tmp',file)}
+  try{res.json(change(l=>{if(!known)l.photos.push({id,bytes:req.body.length,created:Date.now(),...dimensions});const album=l.albums.find(x=>x.id===a.id);album.photoIds.push(id);album.coverId||=id}))}
+  catch(e){if(!known)erase(owner,[id]);throw e}
+ }));
+ app.post('/photo-library/albums/:album/photos/:photo/move',guard,route((req,res)=>{
+  const a=getAlbum(req.params.album),b=getAlbum(req.body?.albumId),id=req.params.photo;
+  if(!a||!b||!a.photoIds.includes(id)||a.id===b.id)return fail(res,400,'Choose a different album');
+  res.json(change(l=>{const from=l.albums.find(x=>x.id===a.id),to=l.albums.find(x=>x.id===b.id);if(!to.photoIds.includes(id))to.photoIds.push(id);to.coverId||=id;
+   if(req.body.copy!==true){from.photoIds=from.photoIds.filter(x=>x!==id);if(from.coverId===id)from.coverId=from.photoIds[0]||null}}));
+ }));
+ app.delete('/photo-library/albums/:album/photos/:photo',guard,route((req,res)=>{
+  const a=getAlbum(req.params.album),id=req.params.photo;if(!a||!a.photoIds.includes(id))return fail(res,404,'Photo not found');
+  let unused;const result=change(l=>{const album=l.albums.find(x=>x.id===a.id);album.photoIds=album.photoIds.filter(x=>x!==id);if(album.coverId===id)album.coverId=album.photoIds[0]||null;unused=removeUnused(l)});erase(req.account.id,unused);res.json(result);
+ }));
+ app.delete('/photo-library/albums/:album',guard,route((req,res)=>{
+  const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
+  let unused;const result=change(l=>{l.albums=l.albums.filter(x=>x.id!==a.id);unused=removeUnused(l)});erase(req.account.id,unused);res.json(result);
+ }));
+ app.get('/photo-library/photos/:photo',guard,route((req,res)=>serve(req,res,req.account.id,req.params.photo)));
+ function assigned(device){const config=photoFrameFor(device).config,ids=selectedAlbums(config);return ids.map(id=>getAlbum(id)).filter(Boolean)}
+ app.get('/dashboard-sync/photo-library',route((req,res)=>{
+  const d=deviceFromRequest(req);if(!d)return fail(res,401,'Paired display required');
+  const albums=assigned(d).map(({id,photoIds})=>({id,photoIds})),ids=new Set(albums.flatMap(a=>a.photoIds));
+  res.json({albums,photos:library().photos.filter(p=>ids.has(p.id))});
+ }));
+ app.get('/dashboard-sync/photo-library/:photo',route((req,res)=>{
+  const d=deviceFromRequest(req);if(!d)return fail(res,401,'Paired display required');
+  if(!assigned(d).some(a=>a.photoIds.includes(req.params.photo)))return fail(res,404,'Photo not assigned to this display');
+  serve(req,res,req.owner.id,req.params.photo);
+ }));
+ return {removeAccount(id){try{fs.rmSync(dirFor(id),{recursive:true,force:true})}catch(e){console.error('Account photo cleanup failed:',e.message)}}};
+}

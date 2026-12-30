@@ -24,9 +24,9 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   server={close:()=>new Promise(resolve=>{if(child.exitCode!==null)return resolve();child.once('exit',resolve);child.kill()})};
   for(let i=0;i<100&&!logs.includes('Calendar Connect listening');i++){if(child.exitCode!==null)throw Error('Test server exited');await new Promise(r=>setTimeout(r,30))}
   assert.match(logs,/Calendar Connect listening/);
-  const req=async(route,{method='GET',cookie,headers={},body,status=200}={})=>{
-   const r=await fetch('http://127.0.0.1:'+port+route,{method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
-   const data=await r.json();assert.equal(r.status,status,route);
+  const req=async(route,{method='GET',cookie,headers={},body,rawBody,binary=false,status=200}={})=>{
+   const r=await fetch('http://127.0.0.1:'+port+route,{method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...headers},...(rawBody!==undefined?{body:rawBody}:body!==undefined?{body:JSON.stringify(body)}:{})});
+   const data=binary?Buffer.from(await r.arrayBuffer()):await r.json();assert.equal(r.status,status,route);
    return {data,cookie:r.headers.get('set-cookie')?.split(';')[0]};
   };
   return {req,logs};
@@ -71,6 +71,29 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   assert.equal((await req(path,{method:'PUT',cookie:user,body:{revision:0,config}})).data.photoFrame.revision,1);
   await req(path,{method:'PUT',cookie:user,body:{revision:0,config},status:409});
   assert.equal((await req('/display/heartbeat',{method:'POST',headers:legacy.headers,body:{}})).data.photoFrame.config.enabled,false);
+  // The uploaded photo library is tenant-private and only assigned albums are accessible to a paired display.
+  const jpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwBKKKK+qPgj/9k=','base64');
+  const create=async(name,cookie=user)=>(await req('/photo-library/albums',{method:'POST',cookie,body:{name}})).data.albumId;
+  const album=await create('Bandit'),alternate=await create('Vacation'),foreignAlbum=await create('Private',admin);
+  const upload=(id,rawBody=jpeg)=>req('/photo-library/albums/'+id+'/photos',{method:'POST',cookie:user,headers:{'Content-Type':'image/jpeg'},rawBody});
+  await req('/photo-library',{status:401});
+  await req('/photo-library/albums/'+album+'/photos',{method:'POST',cookie:user,headers:{'Content-Type':'image/jpeg'},rawBody:Buffer.from('<svg/>'),status:400});
+  await req('/photo-library/albums/'+foreignAlbum+'/photos',{method:'POST',cookie:user,headers:{'Content-Type':'image/jpeg'},rawBody:jpeg,status:404});
+  const uploaded=(await upload(album)).data,photo=uploaded.photos[0].id;
+  assert.equal(uploaded.photos.length,1);assert.equal(uploaded.albums.find(a=>a.id===album).coverId,photo);
+  assert.equal((await upload(album)).data.photos.length,1);
+  assert.equal((await upload(alternate)).data.photos.length,1);
+  assert.deepEqual((await req('/photo-library',{cookie:admin})).data.photos,[]);
+  await req('/photo-library/photos/'+photo,{cookie:admin,status:404});
+  await req('/dashboard-sync/photo-library',{cookie:user,status:401});
+  await req('/dashboard-sync/photo-library/'+photo,{headers:legacy.headers,status:404});
+  await req(path,{method:'PUT',cookie:user,body:{revision:1,config:{...config,albumIds:[foreignAlbum]}},status:400});
+  Object.assign(config,{albumIds:[album],includeIcloud:false,albumSchedule:{enabled:true,start:'20:00',end:'21:00',includeIcloud:false,albumIds:[alternate]}});
+  await req(path,{method:'PUT',cookie:user,body:{revision:1,config}});
+  const manifest=(await req('/dashboard-sync/photo-library',{headers:chosen.headers})).data;
+  assert.deepEqual(manifest.albums.map(a=>a.id),[album,alternate]);
+  assert.equal(manifest.photos.length,1);
+  assert.deepEqual((await req('/dashboard-sync/photo-library/'+photo,{headers:chosen.headers,binary:true})).data,jpeg);
   const saved=(await req('/dashboard-profiles',{cookie:user})).data.profiles;
   assert.deepEqual(saved.find(p=>p.id===profile.id).assignedDevices,[{id:chosen.device.id,name:'Guest wall TV'}]);
   assert.deepEqual((await req('/display/devices',{cookie:admin})).data.devices,[]);
@@ -82,6 +105,12 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   const devices=(await req('/display/devices',{cookie:user})).data.devices;
   assert.equal(devices.length,3);
   assert.equal(devices.find(d=>d.id===chosen.device.id).profileId,profile.id);
+  assert.deepEqual((await req('/dashboard-sync/photo-library/'+photo,{headers:chosen.headers,binary:true})).data,jpeg);
+  await req('/photo-library/albums/'+album,{method:'DELETE',cookie:user});
+  assert.equal((await req('/dashboard-sync/photo-library',{headers:chosen.headers})).data.photos.length,1);
+  await req('/photo-library/albums/'+alternate+'/photos/'+photo,{method:'DELETE',cookie:user});
+  assert.equal((await req('/dashboard-sync/photo-library',{headers:chosen.headers})).data.photos.length,0);
+  await req('/dashboard-sync/photo-library/'+photo,{headers:chosen.headers,status:404});
   await req('/display/devices/'+chosen.device.id,{method:'DELETE',cookie:user});
   const revoked=await req('/display/heartbeat',{method:'POST',headers:chosen.headers,body:{client:'home-os'},status:401});
   assert.equal(revoked.data.code,'DISPLAY_REVOKED');
