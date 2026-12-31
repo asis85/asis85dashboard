@@ -3,7 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const libraryLimits={bytes:500*1024*1024,photos:1000,albums:50,upload:2*1024*1024};
+export const libraryLimits={bytes:500*1024*1024,photos:null,albums:50,upload:2*1024*1024};
+// A quota counts the unique compressed JPEG bytes stored for this household.
+export const validPhotoQuota=value=>value==='default'||value===null||(Number.isSafeInteger(value)&&value>=0);
+export function photoStorage(account){
+ const override=account?.photoQuotaBytes;
+ const configured=override===null||(Number.isSafeInteger(override)&&override>=0);
+ const limitBytes=configured?override:libraryLimits.bytes;
+ const usedBytes=(account?.tenant?.photoLibrary?.photos||[]).reduce((n,p)=>n+p.bytes,0);
+ return {mode:configured?(limitBytes===null?'unlimited':'custom'):'default',defaultLimitBytes:libraryLimits.bytes,limitBytes,usedBytes,overLimit:limitBytes!==null&&usedBytes>limitBytes};
+}
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const empty=()=>({albums:[],photos:[]});
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id);
@@ -36,13 +45,13 @@ export function jpegDimensions(b){
  }
  return null;
 }
-export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root,key,photoFrameFor}){
+export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root,key,photoFrameFor,accountForId}){
  const dirFor=id=>path.join(root,hash(id));
  const blobFor=(id,photo)=>path.join(dirFor(id),photo+'.enc');
  const derived=id=>crypto.createHmac('sha256',key).update('digitaloxide-photo-library:'+id).digest();
  const library=()=>state.photoLibrary||empty();
- const view=()=>{const l=library();return {...l,bytes:l.photos.reduce((n,p)=>n+p.bytes,0),limits:libraryLimits}};
- const change=fn=>{const old=state.photoLibrary,l=structuredClone(library());fn(l);state.photoLibrary=l;try{persist()}catch(e){if(old)state.photoLibrary=old;else delete state.photoLibrary;throw e}return view()};
+ const view=req=>{const l=library(),storage=photoStorage(accountForId(req.account.id));return {...l,bytes:storage.usedBytes,limits:{...libraryLimits,bytes:storage.limitBytes},storage}};
+ const change=(req,fn)=>{const old=state.photoLibrary,l=structuredClone(library());fn(l);state.photoLibrary=l;try{persist()}catch(e){if(old)state.photoLibrary=old;else delete state.photoLibrary;throw e}return view(req)};
  const fail=(res,status,error)=>res.status(status).json({error});
  const route=fn=>(req,res)=>{try{fn(req,res)}catch(e){console.error('Photo library operation failed:',e.message);fail(res,503,'Photo storage unavailable. Please retry.')}};
  const getAlbum=(id)=>validId(id)?library().albums.find(a=>a.id===id):null;
@@ -55,11 +64,11 @@ export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,r
   if(hash(bytes)!==photo)throw Error('Photo integrity check failed');
   res.set('Content-Type','image/jpeg').set('Cache-Control','private, no-store').send(bytes);
  }
- app.get('/photo-library',guard,route((req,res)=>res.json(view())));
+ app.get('/photo-library',guard,route((req,res)=>res.json(view(req))));
  app.post('/photo-library/albums',guard,route((req,res)=>{
   const name=nameOf(req.body?.name);if(!name)return fail(res,400,'Enter an album name');
   if(library().albums.length>=libraryLimits.albums)return fail(res,409,'Album limit reached');
-  const id=crypto.randomBytes(12).toString('hex');res.json({albumId:id,library:change(l=>l.albums.push({id,name,photoIds:[],coverId:null}))});
+  const id=crypto.randomBytes(12).toString('hex');res.json({albumId:id,library:change(req,l=>l.albums.push({id,name,photoIds:[],coverId:null}))});
  }));
  app.patch('/photo-library/albums/:album',guard,route((req,res)=>{
   const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
@@ -67,34 +76,37 @@ export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,r
   if(!name||(cover!==null&&!a.photoIds.includes(cover)))return fail(res,400,'Invalid name or cover');
   const order=req.body?.photoIds;
   if(order!==undefined&&(!Array.isArray(order)||order.length!==a.photoIds.length||new Set(order).size!==order.length||order.some(id=>!a.photoIds.includes(id))))return fail(res,400,'Invalid album order');
-  res.json(change(l=>Object.assign(l.albums.find(x=>x.id===a.id),{name,coverId:cover,photoIds:order||a.photoIds})));
+  res.json(change(req,l=>Object.assign(l.albums.find(x=>x.id===a.id),{name,coverId:cover,photoIds:order||a.photoIds})));
  }));
  app.post('/photo-library/albums/:album/photos',guard,express.raw({type:'image/jpeg',limit:libraryLimits.upload}),route((req,res)=>{
+  // The raw body parser can yield; recheck the live account and quota after it finishes.
+  const account=accountForId(req.account.id);if(!account)return fail(res,401,'Sign in to Digitaloxide Home');
   const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
   const dimensions=jpegDimensions(req.body);if(!dimensions)return fail(res,400,'Upload a JPEG no larger than 2160 px and 2 MiB');
   const id=hash(req.body),known=library().photos.some(p=>p.id===id),owner=req.account.id;
-  if(a.photoIds.includes(id))return res.json(view());
-  if(!known&&(library().photos.length>=libraryLimits.photos||view().bytes+req.body.length>libraryLimits.bytes))return fail(res,409,'Photo library storage limit reached');
+  if(a.photoIds.includes(id))return res.json(view(req));
+  const quota=photoStorage(account);
+  if(!known&&quota.limitBytes!==null&&quota.usedBytes+req.body.length>quota.limitBytes)return fail(res,409,'Photo storage limit reached. Delete photos or ask your administrator to increase your limit.');
   const file=blobFor(owner,id);
   if(!known){fs.mkdirSync(dirFor(owner),{recursive:true,mode:0o700});
    const iv=crypto.randomBytes(12),enc=crypto.createCipheriv('aes-256-gcm',derived(owner),iv),data=Buffer.concat([enc.update(req.body),enc.final()]);
    fs.writeFileSync(file+'.tmp',Buffer.concat([iv,enc.getAuthTag(),data]),{mode:0o600});fs.renameSync(file+'.tmp',file)}
-  try{res.json(change(l=>{if(!known)l.photos.push({id,bytes:req.body.length,created:Date.now(),...dimensions});const album=l.albums.find(x=>x.id===a.id);album.photoIds.push(id);album.coverId||=id}))}
+  try{res.json(change(req,l=>{if(!known)l.photos.push({id,bytes:req.body.length,created:Date.now(),...dimensions});const album=l.albums.find(x=>x.id===a.id);album.photoIds.push(id);album.coverId||=id}))}
   catch(e){if(!known)erase(owner,[id]);throw e}
  }));
  app.post('/photo-library/albums/:album/photos/:photo/move',guard,route((req,res)=>{
   const a=getAlbum(req.params.album),b=getAlbum(req.body?.albumId),id=req.params.photo;
   if(!a||!b||!a.photoIds.includes(id)||a.id===b.id)return fail(res,400,'Choose a different album');
-  res.json(change(l=>{const from=l.albums.find(x=>x.id===a.id),to=l.albums.find(x=>x.id===b.id);if(!to.photoIds.includes(id))to.photoIds.push(id);to.coverId||=id;
+  res.json(change(req,l=>{const from=l.albums.find(x=>x.id===a.id),to=l.albums.find(x=>x.id===b.id);if(!to.photoIds.includes(id))to.photoIds.push(id);to.coverId||=id;
    if(req.body.copy!==true){from.photoIds=from.photoIds.filter(x=>x!==id);if(from.coverId===id)from.coverId=from.photoIds[0]||null}}));
  }));
  app.delete('/photo-library/albums/:album/photos/:photo',guard,route((req,res)=>{
   const a=getAlbum(req.params.album),id=req.params.photo;if(!a||!a.photoIds.includes(id))return fail(res,404,'Photo not found');
-  let unused;const result=change(l=>{const album=l.albums.find(x=>x.id===a.id);album.photoIds=album.photoIds.filter(x=>x!==id);if(album.coverId===id)album.coverId=album.photoIds[0]||null;unused=removeUnused(l)});erase(req.account.id,unused);res.json(result);
+  let unused;const result=change(req,l=>{const album=l.albums.find(x=>x.id===a.id);album.photoIds=album.photoIds.filter(x=>x!==id);if(album.coverId===id)album.coverId=album.photoIds[0]||null;unused=removeUnused(l)});erase(req.account.id,unused);res.json(result);
  }));
  app.delete('/photo-library/albums/:album',guard,route((req,res)=>{
   const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
-  let unused;const result=change(l=>{l.albums=l.albums.filter(x=>x.id!==a.id);unused=removeUnused(l)});erase(req.account.id,unused);res.json(result);
+  let unused;const result=change(req,l=>{l.albums=l.albums.filter(x=>x.id!==a.id);unused=removeUnused(l)});erase(req.account.id,unused);res.json(result);
  }));
  app.get('/photo-library/photos/:photo',guard,route((req,res)=>serve(req,res,req.account.id,req.params.photo)));
  function assigned(device){const config=photoFrameFor(device).config,ids=selectedAlbums(config);return ids.map(id=>getAlbum(id)).filter(Boolean)}
