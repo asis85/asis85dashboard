@@ -91,9 +91,10 @@ const messages=[{title:'Household reminder',description,date:new Date(now-60000)
   assert.ok(await check(tile,'.news-headline')<large);
   await page.evaluate(()=>{s.cardAppearance[0].fontScale=160;s.newsStyle='list';render()});await frames();
   assert.equal(await tile.locator('.news-list article').count(),3);await check(tile,'.news-headline');
-  await page.evaluate(({short,long})=>{s.newsStyle='headline';s.bottomStripWidgets=['facts'];bottomStripFace=0;bottomFacts=[{text:short,source:'Useless Facts'},{text:long,source:'Useless Facts'}];bottomFactCursor=0;render()},{short,long});await frames();
+  await page.evaluate(({short,long})=>{s.newsStyle='headline';s.bottomStripWidgets=['facts'];bottomStripFace=0;bottomFacts=[{text:short,source:'Useless Facts'},{text:long,source:'Useless Facts'}];bottomFactCurrentKey='';bottomFactHistory=[];render()},{short,long:long.slice(0,225)});await frames();
   const factLarge=await check(strip,'.bottom-fact');
   await page.evaluate(()=>{bottomStripLast=0;rotateBrowserBottomStrip()});await frames();
+  assert.equal(await strip.locator('.bottom-fact').textContent(),long.slice(0,225).trim());
   assert.ok(await check(strip,'.bottom-fact')<factLarge);
   await page.setViewportSize({width:800,height:480});await frames();
   await check(tile,'.news-headline');await check(family,'.family-title,.family-description');await check(strip,'.bottom-fact');
