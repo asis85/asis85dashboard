@@ -42,7 +42,7 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
   await req('/dashboard-sync/settings',{method:'PUT',cookie:user,body:{revision:0,settings:{name:'Guest default'}}});
   const feeds=['https://news.example.com/rss.xml'];
   const branding=[{url:feeds[0],name:'Local publisher',categoryLabel:'Local News',logoURL:'https://news.example.com/logo.png',showLogo:true}];
-  const profile=(await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Guest wall',settings:{name:'Guest wall',newsCategories:['rss'],newsRSSFeeds:feeds,newsRSSBranding:branding,newsShowLogo:true}},status:201})).data.profile;
+  const profile=(await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Guest wall',settings:{name:'Guest wall',dashboardTitleColor:'#ffb454',dashboardSubtitleColor:'#b5f0ef',newsCategories:['rss'],newsRSSFeeds:feeds,newsRSSBranding:branding,newsShowLogo:true}},status:201})).data.profile;
   await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Bad feed',settings:{newsRSSFeeds:['https://127.0.0.1/rss']}},status:400});
   async function pair(profileId){
    const pair=(await req('/display/pair/start',{method:'POST',body:{},status:201})).data;
@@ -58,12 +58,12 @@ test('pairing explicitly assigns an owned profile, defaults for legacy callers, 
    return {device:approval.device,headers:{'X-Digitaloxide-Device-Token':claim.deviceToken}};
   }
   const legacy=await pair();assert.equal(legacy.device.profileId,null);
-  assert.equal((await req('/dashboard-sync/settings',{headers:legacy.headers})).data.settings.name,'Guest default');
+  const inherited=(await req('/dashboard-sync/settings',{headers:legacy.headers})).data.settings;assert.equal(inherited.name,'Guest default');assert.equal(inherited.dashboardTitleColor,undefined);
   const defaultPair=await pair('master');assert.equal(defaultPair.device.profileId,null);
   const chosen=await pair(profile.id);
   assert.equal(chosen.device.profileId,profile.id);assert.equal(chosen.device.profileName,'Guest wall');
   const wall=(await req('/dashboard-sync/settings',{headers:chosen.headers})).data.settings;
-  assert.equal(wall.name,'Guest wall');assert.deepEqual(wall.newsRSSFeeds,feeds);assert.deepEqual(wall.newsRSSBranding,branding);assert.equal(wall.newsShowLogo,true);
+  assert.equal(wall.name,'Guest wall');assert.equal(wall.dashboardTitleColor,'#ffb454');assert.equal(wall.dashboardSubtitleColor,'#b5f0ef');assert.deepEqual(wall.newsRSSFeeds,feeds);assert.deepEqual(wall.newsRSSBranding,branding);assert.equal(wall.newsShowLogo,true);
   const settings={...wall,tvBrowserSlots:[{id:0,widgets:['Clock','Mini Calendar'],seconds:30},{id:1,widgets:['Weather'],seconds:0},{id:2,widgets:['Calendar'],seconds:0},{id:3,widgets:['Photos'],seconds:0}],miniCalendarView:'week',calendarWeekStart:'monday',calendarEventColors:false};
   const calProfile=(await req('/dashboard-profiles',{method:'POST',cookie:user,body:{name:'Calendar wall',settings},status:201})).data.profile;
   const calPair=await pair(calProfile.id);

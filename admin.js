@@ -1067,11 +1067,24 @@ function profilePalettePreview(){
  if(!profileDraft)return;
  const p=Appearance.profile(profileDraft.settings,profileDraft.appearance,profileDraft.settings.theme==='light');
  $('profileAccent').value=p.accentColor;
+ renderProfileBrandColors(p);
  $('profilePaletteTiles').querySelectorAll('[data-palette-choice]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.paletteChoice===$('profileTheme').value)));
  renderAppearancePreview($('profilePalettePreview'),p,$('profilePaletteWarning'));
 }
 
 const validCardHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+const brandColorControls=[['profileBrandTitleColor','profileBrandTitleCustom','dashboardTitleColor'],['profileBrandSubtitleColor','profileBrandSubtitleCustom','dashboardSubtitleColor']];
+function renderProfileBrandColors(p){
+ const settings=profileDraft.settings,low=[];
+ for(const [pickerId,customId,key] of brandColorControls){
+  const color=settings[key],custom=validCardHex(color),picker=$(pickerId);
+  $(customId).checked=custom;picker.disabled=!custom;
+  const effective=(custom?color:p.textColor).toLowerCase();if(picker.value!==effective)picker.value=effective;
+  if(custom&&(key!=='dashboardSubtitleColor'||settings.dashboardSubtitleVisible!==false&&String(settings.dashboardSubtitle??'Home Command Center').trim())&&[p.backgroundColor,p.surfaceEnd||p.backgroundColor].some(bg=>Appearance.contrast(bg,color)<4.5))low.push(key==='dashboardTitleColor'?'title':'subtitle');
+ }
+ const warning=$('profileBrandColorWarning');warning.hidden=!low.length;
+ warning.textContent=low.length?'Low '+low.join(' and ')+' contrast — choose a more distinct color for readability.':'';
+}
 function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  const bg=validCardHex(style.backgroundColor)?style.backgroundColor:'#ffffff';
  const alpha=Math.round(Math.max(0,Math.min(100,style.opacity??opacity))*2.55).toString(16).padStart(2,'0');
@@ -1091,6 +1104,7 @@ function cloneProfileConfig(source){
  initial.dashboardTitle=typeof initial.dashboardTitle==='string'&&initial.dashboardTitle.trim()?initial.dashboardTitle:'Digitaloxide';
  initial.dashboardSubtitle=typeof initial.dashboardSubtitle==='string'?initial.dashboardSubtitle:'Home Command Center';
  initial.dashboardSubtitleVisible=initial.dashboardSubtitleVisible!==false;
+ for(const [, ,key] of brandColorControls)if(!validCardHex(initial[key]))delete initial[key];
  initial.hidden=Array.isArray(initial.hidden)?initial.hidden.filter(x=>names.includes(x)):[];
  initial.tileSizes=initial.tileSizes&&typeof initial.tileSizes==='object'?initial.tileSizes:{};
  normalizeFiveBoxConfig(initial);
@@ -1677,10 +1691,14 @@ function profileBottomHeader(settings){
 function renderProfileScreen(screen,grid,interactive=false){
  const settings=profileDraft.settings;
  const brand=screen.querySelector('.profile-screen-header strong');
- if(brand){const title=settings.dashboardTitle?.trim()||'Digitaloxide';if(title.toLowerCase()==='digitaloxide')brand.innerHTML='DIGITAL<span>OXIDE</span>';else brand.textContent=title.toUpperCase()}
+ if(brand){
+  const title=settings.dashboardTitle?.trim()||'Digitaloxide',color=validCardHex(settings.dashboardTitleColor)?settings.dashboardTitleColor:'';
+  if(title.toLowerCase()==='digitaloxide')brand.innerHTML='DIGITAL<span>OXIDE</span>';else brand.textContent=title.toUpperCase();
+  brand.style.color=color;const accent=brand.querySelector('span');if(accent)accent.style.color=color;
+ }
  let subtitle=screen.querySelector('.profile-preview-subtitle');
  if(brand&&!subtitle){subtitle=document.createElement('div');subtitle.className='profile-preview-subtitle';brand.after(subtitle)}
- if(subtitle){subtitle.textContent=settings.dashboardSubtitle??'Home Command Center';subtitle.hidden=settings.dashboardSubtitleVisible===false||!subtitle.textContent.trim()}
+ if(subtitle){subtitle.textContent=settings.dashboardSubtitle??'Home Command Center';subtitle.hidden=settings.dashboardSubtitleVisible===false||!subtitle.textContent.trim();const color=validCardHex(settings.dashboardSubtitleColor)?settings.dashboardSubtitleColor:'';subtitle.style.color=color;subtitle.style.opacity=color?'1':''}
  const theme=appearanceThemes[settings.appearanceTheme];
  screen.style.background=theme&&profileDraft.appearance.backgroundColor.toLowerCase()===theme[0]?'linear-gradient(135deg,'+theme[0]+','+theme[1]+')':profileDraft.appearance.backgroundColor;
  screen.style.color=profileDraft.appearance.textColor;
@@ -1876,7 +1894,11 @@ $('profileClockFormat').onchange=e=>{profileDraft.settings.format=e.target.value
 $('profileBrandTitle').oninput=e=>{profileDraft.settings.dashboardTitle=e.target.value;markProfileChanged()};
 $('profileBrandSubtitle').oninput=e=>{profileDraft.settings.dashboardSubtitle=e.target.value;markProfileChanged()};
 $('profileBrandSubtitleVisible').onchange=e=>{profileDraft.settings.dashboardSubtitleVisible=e.target.checked;markProfileChanged()};
-$('profileResetBrand').onclick=()=>{Object.assign(profileDraft.settings,{dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true});renderProfileStudio();markProfileChanged()};
+for(const [pickerId,customId,key] of brandColorControls){
+ $(customId).onchange=e=>{if(!profileDraft)return;if(e.target.checked)profileDraft.settings[key]=$(pickerId).value;else delete profileDraft.settings[key];markProfileChanged()};
+ $(pickerId).oninput=e=>{if(!profileDraft||!$(customId).checked||!validCardHex(e.target.value))return;profileDraft.settings[key]=e.target.value;markProfileChanged()};
+}
+$('profileResetBrand').onclick=()=>{Object.assign(profileDraft.settings,{dashboardTitle:'Digitaloxide',dashboardSubtitle:'Home Command Center',dashboardSubtitleVisible:true});for(const [, ,key] of brandColorControls)delete profileDraft.settings[key];renderProfileStudio();markProfileChanged()};
 $('profileName').oninput=e=>{profileDraft.name=e.target.value;markProfileChanged()};
 $('profileDesc').oninput=e=>{profileDraft.description=e.target.value;markProfileChanged()};
 $('profileBg').oninput=e=>{profileDraft.followScheme=false;profileDraft.paletteEdited=true;profileDraft.appearance.backgroundColor=e.target.value;profileDraft.settings.appearanceTheme='custom';$('profileTheme').value='custom';markProfileChanged()};

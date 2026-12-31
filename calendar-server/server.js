@@ -168,7 +168,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.4';
+const DASHBOARD_VERSION='4.15.5';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1538,7 +1538,7 @@ app.put('/account/time-zone',guard,(req,res)=>{
 });
 const dashboardConfigKeys=new Set([
  'timeZone',
- 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor',
+ 'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','dashboardTitleColor','dashboardSubtitleColor','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
@@ -1622,7 +1622,7 @@ function sanitizeDashboardConfig(input){
   if(key==='eventReminderSeconds'&&!['10','15','30','60'].includes(value))throw Error('Invalid reminder duration');
   if(key==='eventReminderStyle'&&!['full','banner'].includes(value))throw Error('Invalid reminder style');
   if(['eventReminderEnabled','eventReminderSound','eventReminderAllDay','eventReminderRepeat'].includes(key)&&typeof value!=='boolean')throw Error('Invalid reminder toggle');
-  if(['dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor'].includes(key)&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))throw Error('Invalid dashboard color');
+  if(['dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor','dashboardTitleColor','dashboardSubtitleColor'].includes(key)&&(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value)))throw Error('Invalid dashboard color');
   if(key==='takeoverPriority'&&!['plex','sports','first','rotate','notify'].includes(value))throw Error('Invalid takeover priority');
   if(['takeoverPlexSeconds','takeoverSportsSeconds'].includes(key)&&!['15','30','60','120','300'].includes(value))throw Error('Invalid takeover duration');
   if(key==='sportsNotifySeconds'&&!['5','10','15','30'].includes(value))throw Error('Invalid sports notification duration');
