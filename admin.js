@@ -338,9 +338,28 @@ const statusContact=d=> {
 };
 const slotFields=t=>[['Command Center OS',displayOSVersion(t)],['Active slot',t.active?(t.active===t.stable&&!t.trial?t.active+' · Default':t.active+' · Trial'):'Unknown'],['Slot A',t.slots?.A||'Unknown'],['Slot B',t.slots?.B||'Unknown']];
 const statusFields=items=>'<div class="field-grid">'+items.map(([k,v])=>'<div><span class="subtle">'+esc(k)+'</span><p><strong>'+esc(v)+'</strong></p></div>').join('')+'</div>';
+function healthSlotCards(d){
+ const m=d.management||{},t=m.telemetry||{};
+ if(!['A','B'].includes(t.active)&&!['A','B'].includes(t.stable)&&!t.slots?.A&&!t.slots?.B)return '';
+ const cards=['A','B'].map(slot=>{
+  const active=t.active===slot,stable=t.stable===slot,version=t.slots?.[slot],sequence=/^(2\.0\.0 Alpha \d+) Trial (\d+)$/.exec(version||'');
+  let role='Role unknown',tone='';
+  if(active){
+   role=t.trial?'Active · Trial':stable?'Active · Default':'Active';
+   tone=t.trial?'trial':'active';
+  }else if(version==='Incomplete'){role='Incomplete';tone='trial'}
+  else if(stable){role=t.trial?'Default · Rollback':'Default'}
+  else if(t.busy&&['A','B'].includes(t.active)){role='Maintenance';tone='trial'}
+  else if(['A','B'].includes(t.active)&&version){role='Standby'}
+  if(!m.online)tone='';
+  return '<div class="os-slot-card'+(tone?' '+tone:'')+'" data-health-slot="'+slot+'"><span class="subtle">Slot '+slot+'</span><strong class="os-slot-version">'+esc(sequence?'Sequence '+sequence[2]:version||'Unknown')+'</strong>'+
+   (sequence?'<span class="subtle">'+esc(sequence[1])+'</span>':'')+'<span class="os-slot-role pill'+(tone==='active'?' online':'')+'">'+esc(role)+'</span></div>';
+ }).join('');
+ return '<section class="os-slot-summary" aria-label="OS partition status"><h4>OS partition status</h4>'+(!m.online?'<p class="subtle">Last reported slot status · OS agent not connected</p>':'')+'<div class="os-slot-grid">'+cards+'</div></section>';
+}
 const healthStatus=d=>{
  const m=d.management||{},t=m.telemetry||{};
- return statusContact(d)+statusFields([['CPU temperature',t.cpuTemp==null?'Unknown':t.cpuTemp.toFixed(1)+' °C'],['Memory',t.memoryPercent==null?'Unknown':t.memoryPercent+'% used'],['Wi-Fi',t.wifiSignal==null?'Unknown':t.wifiSignal+'%'],['Uptime',t.uptime==null?'Unknown':Math.floor(t.uptime/3600)+' h '+Math.floor(t.uptime%3600/60)+' m'],['OS storage',gib(t.root)],['Shared storage',gib(t.shared)],['Dashboard health',t.dashboard||'Unknown']])+
+ return statusContact(d)+healthSlotCards(d)+statusFields([['CPU temperature',t.cpuTemp==null?'Unknown':t.cpuTemp.toFixed(1)+' °C'],['Memory',t.memoryPercent==null?'Unknown':t.memoryPercent+'% used'],['Wi-Fi',t.wifiSignal==null?'Unknown':t.wifiSignal+'%'],['Uptime',t.uptime==null?'Unknown':Math.floor(t.uptime/3600)+' h '+Math.floor(t.uptime%3600/60)+' m'],['OS storage',gib(t.root)],['Shared storage',gib(t.shared)],['Dashboard health',t.dashboard||'Unknown']])+
  '<h4>Health alerts</h4>'+(!m.online?'<p>Current OS health is unknown while the agent is not connected.</p>':m.alerts?.length?m.alerts.map(a=>'<div class="health-alert '+esc(a.severity)+'">'+esc(a.severity.toUpperCase()+': '+(healthLabels[a.code]||a.code))+'</div>').join(''):'<p>No active alerts.</p>');
 };
 const updateLabels={'Promoted':'Update completed — promoted to default','Trial queued':'Trial boot queued','Installing':'Installing signed update','Rolled back':'Update rolled back','Health check failed':'Health check failed','Update refused':'Update refused','Update failed':'Update failed'};
