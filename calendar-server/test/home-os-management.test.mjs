@@ -60,3 +60,44 @@ test('dim clock options and per-display weather expire without changing the old 
  assert.equal(sanitizeTelemetry({alpha:7,protocol:1,live:{dimClock:true}}).live.dimClock,true);
  assert.deepEqual(validatedConfig(defaults),defaults);
 });
+
+test('standby synchronization is separate from legacy config and bounded',async()=>{
+ const {validatedSlotSyncDays,sanitizeSlotSync,installHomeOSManagement}=await import('../home-os-management.mjs');
+ for(const days of [0,3,7,14])assert.equal(validatedSlotSyncDays(days),days);
+ for(const bad of [null,1,30,'14',true,{},-7])assert.throws(()=>validatedSlotSyncDays(bad));
+ assert.deepEqual(validatedConfig(defaults),defaults);
+ const slotSync={state:'monitoring',days:14,seconds:7*86400,candidate:'private'};
+ assert.deepEqual(sanitizeSlotSync(slotSync),{state:'monitoring',days:14,seconds:7*86400});
+ assert.equal(sanitizeSlotSync({...slotSync,seconds:-1}),null);
+ assert.equal(sanitizeSlotSync({...slotSync,state:'invalid'}),null);
+ assert.equal(sanitizeTelemetry({alpha:7,protocol:1,live:{slotSync}}).live.slotSync.seconds,7*86400);
+ const routes={};const app={post:(url,...fn)=>routes['POST '+url]=fn.at(-1),put:(url,...fn)=>routes['PUT '+url]=fn.at(-1),get:(url,...fn)=>routes['GET '+url]=fn.at(-1)};
+ const d={id:'one'},other={id:'two'},state={displayDevices:{one:d,two:other}};let saves=0;
+ const opts={state,guard:()=>{},persist:()=>saves++,deviceFromRequest:req=>req.device,checkPassword:()=>true,rate:()=>({}),bad:()=>{},screenScheduleFor:()=>({}),displayHeartbeats:new Map()};
+ installHomeOSManagement(app,opts);
+ let response;const res={status(code){this.code=code;return this},json(body){response=body;return body}};
+ const poll=routes['POST /display/os-agent/poll'],put=routes['PUT /display/devices/:id/slot-sync'];
+ put({params:{id:'one'},body:{days:14}},res);assert.equal(res.code,409);
+ poll({device:d,body:{telemetry:{alpha:7,protocol:1,live:{slotSync}}}},res);
+ assert.equal(response.slotSyncDays,7);assert.deepEqual(response.config,defaults);
+ put({params:{id:'one'},body:{days:14}},res);assert.equal(response.management.slotSyncDays,14);
+ assert.equal(d.slotSyncDays,14);assert.equal(other.slotSyncDays,undefined);
+ put({params:{id:'one'},body:{days:'7'}},res);assert.equal(res.code,400);assert.equal(d.slotSyncDays,14);
+ poll({device:d,body:{telemetry:{alpha:7,protocol:1,live:{slotSync}}}},res);
+ assert.equal(response.slotSyncDays,14);assert.deepEqual(response.config,defaults);assert.ok(saves>0);
+});
+
+test('Software Updates shows the retention options and capability-gates older OS versions',async()=>{
+ const fs=await import('node:fs'),vm=await import('node:vm');
+ const source=fs.readFileSync(new URL('../../admin.js',import.meta.url),'utf8');
+ const section=source.slice(source.indexOf('function slotSyncStatus('),source.indexOf('function updatesPanel('));
+ const context={esc:x=>String(x)};vm.createContext(context);vm.runInContext(section,context);
+ const d={management:{online:true,slotSyncDays:14,telemetry:{live:{slotSync:{state:'monitoring',days:14,seconds:7*86400}}}}};
+ const html=context.slotSyncPanel(d);
+ assert.match(html,/value="7"[^>]*>7 healthy days \(default\)/);
+ assert.match(html,/value="14" selected>14 healthy days/);
+ assert.match(html,/value="0"[^>]*>Disabled/);
+ assert.match(html,/7d 0h of healthy time remaining/);
+ assert.match(html,/Save synchronization setting/);
+ assert.doesNotMatch(context.slotSyncPanel({management:{telemetry:{live:{dimClock:true}}}}),/data-slot-sync-days/);
+});

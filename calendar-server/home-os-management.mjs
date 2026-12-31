@@ -30,7 +30,9 @@ const version=v=>typeof v==='string'&&(versions.test(v)||v==='2.0.0 Alpha 4 Stor
 const slotVersion=v=>v==='Incomplete'?v:version(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=4102444800?v:null;
 const storage=v=>{const total=number(v?.total,1,2**50),free=number(v?.free,0,total??0);return total!==null&&free!==null?{total,free}:null};
-const updateStates=['Installing','Trial queued','Promoted','Rolled back','Health check failed','Update refused','Update failed'];
+export const slotSyncDays=Object.freeze([0,3,7,14]);
+export const validatedSlotSyncDays=value=>{if(!slotSyncDays.includes(value))throw Error('Invalid standby synchronization period');return value};
+const updateStates=['Slot sync installing','Slot synchronized','Slot sync deferred','Slot sync cancelled','Installing','Trial queued','Promoted','Rolled back','Health check failed','Update refused','Update failed'];
 const recoveryStates=['Requested dashboard refresh','Restarted Chromium after missing heartbeat','Dashboard heartbeat restored','Remote Chromium restart','Wi-Fi reconnect requested','Network restored'];
 export function validatedConfig(value){
  if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!==Object.keys(defaults).sort().join(','))throw Error('Invalid management settings');
@@ -40,16 +42,21 @@ export function validatedConfig(value){
  return Object.fromEntries(Object.keys(defaults).map(k=>[k,value[k]]));
 }
 const bootId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const phases=new Set(['Checking for signed OTA updates','Preparing signed OTA update','Preparing signed USB update','Verifying OTA manifest signature','Verifying USB signature','Checking inactive root filesystem','Assigning unique root filesystem UUID','Verifying inactive root filesystem','Checking inactive boot filesystem','Preparing trial boot','Restarting into trial slot','Update failed','Downloading changed blocks','Using full signed package',
+const phases=new Set(['Checking for signed OTA updates','Preparing signed OTA update','Preparing signed USB update','Verifying OTA manifest signature','Verifying USB signature','Checking inactive root filesystem','Assigning unique root filesystem UUID','Verifying inactive root filesystem','Checking inactive boot filesystem','Preparing trial boot','Preparing standby slot','Preparing standby synchronization','Restarting into trial slot','Update failed','Downloading changed blocks','Using full signed package',
  ...['root','boot'].flatMap(kind=>['Comparing '+kind+' partition','Downloading and checking '+kind+' package','Copying and checking '+kind+' package','Writing '+kind+' partition','Syncing '+kind+' partition','Verifying '+kind+' partition'])]);
+export function sanitizeSlotSync(value){
+ if(!value||!['disabled','waiting','monitoring','ready','synchronized','newer-update'].includes(value.state)||!slotSyncDays.includes(value.days)
+    ||!Number.isInteger(value.seconds)||value.seconds<0||value.seconds>14*86400)return null;
+ return {state:value.state,days:value.days,seconds:value.seconds};
+}
 function sanitizeLive(value){
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
- const check=value.check,progress=value.progress,receipt=value.rebootReceipt;
+ const check=value.check,progress=value.progress,receipt=value.rebootReceipt,slotSync=sanitizeSlotSync(value.slotSync);
  const rebootReceipt=receipt&&typeof receipt.id==='string'&&ident.test(receipt.id)&&typeof receipt.before==='string'&&bootId.test(receipt.before)?{id:receipt.id,before:receipt.before}:null;
  const result=check&&typeof check.generation==='string'&&ident.test(check.generation)&&['available','current','checking','failed'].includes(check.state)?{generation:check.generation,state:check.state}:null;
  const total=number(progress?.total,1,2**40),done=number(progress?.done,0,total??0);
  return {boot:typeof value.boot==='string'&&bootId.test(value.boot)?value.boot:null,
-  ...(rebootReceipt?{rebootReceipt}:{}),...(value.dimClock===true?{dimClock:true}:{}),
+  ...(rebootReceipt?{rebootReceipt}:{}),...(slotSync?{slotSync}:{}),...(value.dimClock===true?{dimClock:true}:{}),
   restart:typeof value.restart==='string'&&ident.test(value.restart)?value.restart:null,check:result,
   progress:phases.has(progress?.phase)?{phase:progress.phase,percent:total!==null&&done!==null?Math.floor(100*done/total):null,...(total!==null&&done!==null?{done,total}:{})}:null};
 }
@@ -111,6 +118,7 @@ export function installHomeOSManagement(app,{state,guard,persist,persistHealth=p
  const current=d=>agents.get(d.id);
  const onlineWindow=r=>r?.data?.live?20000:75000;
  const config=d=>{try{return validatedConfig(d.managementConfig)}catch{return {...defaults}}};
+ const syncDays=d=>slotSyncDays.includes(d.slotSyncDays)?d.slotSyncDays:7;
  const dimClock=d=>{try{return validatedDimClock(d.dimClock)}catch{return {...dimDefaults}}};
  function expire(d,now){
   const c=d.managementCommand;
@@ -118,7 +126,7 @@ export function installHomeOSManagement(app,{state,guard,persist,persistHealth=p
  }
  function view(d){
   const now=Date.now(),r=current(d),online=!!r&&now-r.at<onlineWindow(r);
-  return {supported:!!r||!!d.managementConfig,online,lastSeen:r?.at||null,telemetry:r?.data||null,alerts:online?healthAlerts(r.data):[],config:config(d),dimClock:dimClock(d),
+  return {supported:!!r||!!d.managementConfig,online,lastSeen:r?.at||null,telemetry:r?.data||null,alerts:online?healthAlerts(r.data):[],config:config(d),slotSyncDays:syncDays(d),dimClock:dimClock(d),
    command:d.managementCommand?publicCommand(d.managementCommand,now):null,history:(d.managementAudit||[]).slice(-12)};
  }
  function publicCommand(c,now){return {id:c.id,action:c.action,created:c.created,expires:c.expires,state:effectiveState(c,now),updated:c.updated,result:c.result||null}}
@@ -153,7 +161,7 @@ export function installHomeOSManagement(app,{state,guard,persist,persistHealth=p
    else {c.state='dispatched';c.updated=now;audit(d,c);command={id:c.id,action:c.action,expires:c.expires};}
   }
   const hb=displayHeartbeats.get(d.id);
-  res.json({deviceId:d.id,serverTime:now,command,acknowledged,config:config(d),screenSchedule:screenScheduleFor(d),dimClock:dimClock(d),dimWeather:dimClock(d).showTemperature?freshWeather(hb?.dimWeather,now):null,
+  res.json({deviceId:d.id,serverTime:now,command,acknowledged,config:config(d),slotSyncDays:syncDays(d),screenSchedule:screenScheduleFor(d),dimClock:dimClock(d),dimWeather:dimClock(d).showTemperature?freshWeather(hb?.dimWeather,now):null,
    maintenanceSafe:!!hb&&now-hb.lastSeen<45000&&hb.maintenanceSafe===true});
  });
  app.get('/display/devices/:id/health-history',guard,(req,res)=>{
@@ -165,6 +173,12 @@ export function installHomeOSManagement(app,{state,guard,persist,persistHealth=p
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
   if(!current(d)&&!d.managementConfig)return res.status(409).json({error:'Command Center OS agent has not connected'});
   try{const {dimClock:rawDim,...rawConfig}=req.body||{};const cfg=validatedConfig(rawConfig),dim=rawDim===undefined?undefined:validatedDimClock(rawDim);d.managementConfig=cfg;if(dim!==undefined)d.dimClock=dim;persist();res.json({management:view(d)})}catch(e){res.status(400).json({error:e.message})}
+ });
+ app.put('/display/devices/:id/slot-sync',guard,(req,res)=>{
+  const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
+  if(!current(d)?.data?.live?.slotSync)return res.status(409).json({error:'A synchronization-capable OS agent must connect first'});
+  try{d.slotSyncDays=validatedSlotSyncDays(req.body?.days);persist();res.json({management:view(d)})}
+  catch(e){res.status(400).json({error:e.message})}
  });
  app.post('/display/devices/:id/os-command',guard,(req,res)=>{
   const d=state.displayDevices[req.params.id];if(!d)return res.status(404).json({error:'Display not found'});
