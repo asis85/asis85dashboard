@@ -309,7 +309,7 @@ function landscape(bounds){
    await weatherPage.setViewportSize({width,height});
    if(!resizeOnly)await weatherPage.evaluate(({stripHeight,text})=>{
     s.bottomStripWidgets=['facts'];s.bottomStripEnabled=true;s.bottomStripHeight=stripHeight;
-    bottomFacts=[{text,source:'Useless Facts'}];bottomFactCursor=0;bottomStripFace=0;render();
+    bottomFacts=[{text,source:'Useless Facts'}];bottomFactCurrentKey='';bottomFactHistory=[];bottomStripFace=0;render();
    },{stripHeight,text});
    await weatherPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const geometry=await weatherPage.locator('#browserBottomStrip.has-fact').evaluate(node=>{

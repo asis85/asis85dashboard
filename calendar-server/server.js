@@ -15,6 +15,7 @@ import { XMLParser } from 'fast-xml-parser';
 import ICAL from 'ical.js';
 import {calendarProviders, familyCalendarIds, selectedCalendars, validateCalendarSelection, connectionSelection, calendarSnapshot, sameCalendarSnapshot, plainCalendarText, familyFeed} from './smart-calendar.mjs';
 import {createNewsService,validateNewsSetting} from './news.mjs';
+import {createPublicFacts} from './random-facts.mjs';
 import {knownStockLogo,createStockLogoService} from './stock-logos.mjs';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
 import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbNeeded,refreshTMDB} from './plex-source.mjs';
@@ -167,7 +168,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.3';
+const DASHBOARD_VERSION='4.15.4';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -780,33 +781,9 @@ async function publicJSON(url,timeout=13000){
 }
 const fresh=(cache,key,maxAge)=>{const hit=cache.get(key);return hit&&Date.now()-hit.saved<maxAge?hit.data:null};
 function putCache(cache,key,data){cache.set(key,{saved:Date.now(),data});if(cache.size>70)cache.delete(cache.keys().next().value)}
-// Cached shared trivia: bounded provider calls, no arbitrary URLs or script content.
-const factCache={facts:[],updatedAt:0,inflight:null};
-async function loadPublicFacts(){
- if(factCache.facts.length&&Date.now()-factCache.updatedAt<30*60000)return factCache.facts;
- if(factCache.inflight)return factCache.inflight;
- factCache.inflight=(async()=>{
-  const facts=[];
-  // FactFacts requires a visible linked credit; use the alternative provider instead.
-  const responses=await Promise.allSettled(Array.from({length:4},()=>fetch('https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',{signal:AbortSignal.timeout(8000)})));
-  for(const response of responses){
-   if(response.status!=='fulfilled'||!response.value.ok)continue;
-   try{
-    const item=await response.value.json();
-    const factText=String(item?.text||'').trim().replace(/\s+/g,' ');
-    if(factText.length>=25&&factText.length<=230&&!/[<>]/.test(factText))facts.push({text:factText,source:'Useless Facts'});
-   }catch{}
-  }
-  if(!facts.length&&!factCache.facts.length)facts.push({text:'Octopuses have three hearts.',source:'Offline fact'},{text:'A day on Venus lasts longer than a Venusian year.',source:'Offline fact'});
-  if(facts.length){factCache.facts=[...new Map(facts.map(f=>[f.text.toLowerCase(),f])).values()];factCache.updatedAt=Date.now()}
-  return factCache.facts;
- })().finally(()=>{factCache.inflight=null});
- return factCache.inflight;
-}
-app.get('/public/facts',async(_req,res)=>{
- const facts=await loadPublicFacts();
- res.json({facts,updatedAt:factCache.updatedAt});
-});
+// Shared trivia pool, with bounded refresh and a substantial offline selection.
+const publicFacts=createPublicFacts();
+app.get('/public/facts',async(_req,res)=>res.json(await publicFacts.load()));
 const stockLogoService=createStockLogoService();
 app.get('/public/stock-logo',async(req,res)=>{
  const symbol=typeof req.query.symbol==='string'?req.query.symbol.trim().toUpperCase():'';
