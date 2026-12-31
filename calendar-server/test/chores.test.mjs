@@ -45,7 +45,7 @@ test('private child sessions, scoped tenant admin, PIN-protected display complet
   const inv=(await req('/invites',{method:'POST',cookie:admin,body:{},status:201})).data;
   const other=(await req('/register',{method:'POST',body:{username:'second',password,invite:inv.code},status:200})).cookie;
   const m=(await req('/chores/admin/members',{method:'POST',cookie:admin,body:{name:'Alex',color:'#123456',pin:'123456'},status:201})).data;
-  const sibling=(await req('/chores/admin/members',{method:'POST',cookie:admin,body:{name:'Sibling',color:'#123456',pin:'987654'},status:201})).data;
+  const sibling=(await req('/chores/admin/members',{method:'POST',cookie:admin,body:{name:'Sibling',color:'#123456',pin:'0987654321'},status:201})).data;
   assert.equal(m.pinHash,undefined);assert.equal(m.sessions,undefined);
   const initial=(await req('/chores/admin',{cookie:admin})).data;const day=initial.board.day;
   const task=(await req('/chores/admin/tasks',{method:'POST',cookie:admin,body:{title:'Dishes',frequency:'daily',start:day,time:'17:00',mode:'each',members:[m.id],points:10,approval:true},status:201})).data;
@@ -72,7 +72,8 @@ test('private child sessions, scoped tenant admin, PIN-protected display complet
   assert.ok(displayKey);
   const headers={'X-Digitaloxide-Display-Key':displayKey};
   assert.equal((await req('/dashboard-sync/chores',{headers,cookie:other})).data.members.length,2);
-  await req('/dashboard-sync/chores/complete',{method:'POST',headers,body:{memberId:sibling.id,taskId:task2.id,day,pin:'987654'}});
+  await req('/dashboard-sync/chores/complete',{method:'POST',headers,body:{memberId:sibling.id,taskId:task2.id,day,pin:'987654'},status:401});
+  await req('/dashboard-sync/chores/complete',{method:'POST',headers,body:{memberId:sibling.id,taskId:task2.id,day,pin:'0987654321'}});
   await req('/dashboard-sync/chores/complete',{method:'POST',cookie:other,body:{memberId:m.id,taskId:task.id,day,pin:'123456'},status:401});
   await server.stop();server=await start(dir);req=server.req;
   assert.equal((await req('/chores/child/me',{cookie:child.cookie})).data.points,10);

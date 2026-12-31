@@ -92,7 +92,7 @@ function landscape(bounds){
   assert.match(await page.locator('#choreBoardList').innerText(),/Feed the dogs/);
   await page.locator('[data-chore-task="task"]').click();
   await page.locator('#choreBoardPin').fill('123456');
-  await page.locator('#chorePinForm button').first().click();
+  await page.locator('#chorePinSubmit').click();
   await page.waitForFunction(()=>document.getElementById('choreBoardProgress').textContent.includes('1 of 1'));
   await page.locator('#choreBoardClose').click();
   assert.equal(await page.locator('#choresOverlay').isVisible(),false);
@@ -856,6 +856,8 @@ function landscape(bounds){
    assert.equal(await osPage.locator('#panel').evaluate(el=>getComputedStyle(el).overflowY),'auto');
   }
   await osPage.setViewportSize({width:1280,height:720});
+  // Reset the idle timer after viewport resizing, which may take time under CI load.
+  await osPage.keyboard.press('Tab');
   await osPage.clock.fastForward(119000);
   assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),true);
   await osPage.keyboard.press('Tab');

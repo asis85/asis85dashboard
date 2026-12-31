@@ -10,15 +10,16 @@ const events=[{title:'Past event',date:'2026-12-04T15:00:00Z',source:'google',ca
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
-  const page=await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'}),errors=[];
+  const page=await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block',hasTouch:true}),errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await page.addInitScript(()=>localStorage.setItem('dx-device-token','a'.repeat(64)));
+  let releaseIdentity;const identityGate=new Promise(resolve=>{releaseIdentity=resolve});
   let controls={revision:1,calendarDisplayMode:'dashboard',calendarQuickAccess:true,calendarView:'month'},network=0;
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url());let data={};
    if(u.pathname.startsWith('/api/calendar/')){
     const p=u.pathname.slice('/api/calendar'.length);
-    if(p==='/dashboard-sync/status')data={role:'display',accountId:'test',revision:1,initialized:true,effectiveTimeZone:'America/Los_Angeles',serverTime:epoch,deviceControls:controls};
+    if(p==='/dashboard-sync/status'){await identityGate;data={role:'display',accountId:'test',revision:1,initialized:true,effectiveTimeZone:'America/Los_Angeles',serverTime:epoch,deviceControls:controls};}
     else if(p==='/dashboard-sync/settings')data={revision:1,updatedAt:1,settings,effectiveTimeZone:'America/Los_Angeles',serverTime:epoch};
     else if(p==='/display/heartbeat')data={deviceId:'test',name:'Wall',controls};
     else if(p==='/dashboard-sync/calendar-grid'){
@@ -34,7 +35,11 @@ const events=[{title:'Past event',date:'2026-12-04T15:00:00Z',source:'google',ca
    return route.fulfill({path:file,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':undefined});
   });
   await page.goto(base);
+  await page.locator('#calendarButton').waitFor();
+  assert.equal(await page.locator('#calendarButton').isDisabled(),true);
+  releaseIdentity();
   await page.waitForFunction(()=>syncIdentityKnown&&syncRole==='display');
+  await page.waitForFunction(()=>!document.getElementById('calendarButton').disabled);
   assert.equal(await page.locator('[data-widget="Mini Calendar"]').count(),0);
   await page.evaluate(()=>{browserTVSlide[0]=1;render();calendarModeTick()});
   const mini=page.locator('[data-widget="Mini Calendar"]');
@@ -87,7 +92,7 @@ const events=[{title:'Past event',date:'2026-12-04T15:00:00Z',source:'google',ca
   await page.evaluate(()=>{calendarElapsed=120000;calendarModeTick()});await overlay.waitFor();
   await page.evaluate(()=>{calendarElapsed=120000;calendarModeTick()});assert.equal(await overlay.isVisible(),false);
   // Re-open and verify month grid stays in the viewport on all target sizes.
-  await page.locator('#calendarButton').click();await overlay.waitFor();
+  await page.locator('#calendarButton').tap();await overlay.waitFor();
   for(const [width,height] of [[1920,1080],[1366,768],[1024,600],[390,844]]){
    await page.setViewportSize({width,height});
    const rect=await overlay.locator('.calendar-date-grid').boundingBox();
