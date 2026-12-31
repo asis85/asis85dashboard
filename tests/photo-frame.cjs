@@ -7,7 +7,7 @@ const img='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCA
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox']});
  try{
-  const page=await browser.newPage({viewport:{width:1920,height:1080},serviceWorkers:'block'}),errors=[];
+  const page=await browser.newPage({viewport:{width:1920,height:1080},serviceWorkers:'block',hasTouch:true}),errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await page.addInitScript(()=>localStorage.setItem('dx-device-token','a'.repeat(64)));
   let schedule=null,refreshFail=false,libraryOffline=false,libraryDownloads=0,libraryEnabled=false,libraryRemoved=false;
@@ -47,7 +47,7 @@ const img='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCA
   await page.waitForFunction(old=>document.getElementById('photoFrameImage').getAttribute('src')!==old,first);
   refreshFail=true;await page.evaluate(()=>refreshPhotos());assert.equal(await page.locator('#photoFrame').isVisible(),true);
   await page.locator('#photoFrame').click();assert.equal(await page.locator('#photoFrame').isVisible(),false);
-  await page.locator('#photoFrameButton').click();await page.locator('#photoFrame').waitFor();
+  await page.locator('#photoFrameButton').tap();await page.locator('#photoFrame').waitFor();
   await page.evaluate(()=>{document.getElementById('scheduledMessageOverlay').hidden=false;photoFrameTick()});
   assert.equal(await page.locator('#photoFrame').isVisible(),false);
   await page.evaluate(()=>{document.getElementById('scheduledMessageOverlay').hidden=true;photoFrameTick()});

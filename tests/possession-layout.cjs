@@ -10,11 +10,11 @@ const competitors=[
  {team:{id:'26',abbreviation:'SEA'},homeAway:'home'}
 ];
 const summary={header:{competitions:[{competitors,status:{type:{state:'in'},period:2,displayClock:'15:00'}}]},drives:{current:{team:{id:'14'},isComplete:true,result:'Punt',plays:[]}}};
-let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24',homeTimeouts:{timeoutsRemainingCurrent:0},awayTimeouts:{timeoutsRemainingCurrent:2}};
+let playbackFixture=null,detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at LAR 24',possessionText:'LAR 24',homeTimeouts:{timeoutsRemainingCurrent:0},awayTimeouts:{timeoutsRemainingCurrent:2}};
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
-  const page=await browser.newPage({viewport:{width:1280,height:720}});
+  const page=await browser.newPage({viewport:{width:1280,height:720},hasTouch:true});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());
@@ -27,6 +27,7 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
     if(endpoint==='/public/nfl/live')return detailFixture?route.fulfill({json:detailFixture}):route.fulfill({status:502,json:{}});
     if(endpoint==='/status')return route.fulfill({json:{authenticated:true,configured:true,user:{id:'example',username:'Example home',role:'system-admin'},connected:[]}});
     if(endpoint==='/dashboard-sync/status')return route.fulfill({json:{role:'admin',initialized:true,revision:1,accountId:'example'}});
+    if(endpoint==='/dashboard-sync/plex')return route.fulfill({json:{playback:playbackFixture}});
     if(endpoint==='/dashboard-sync/settings')return route.fulfill({json:{initialized:true,revision:1,settings:config}});
     return route.fulfill({json:{}});
    }
@@ -176,12 +177,13 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   assert.equal(await sports.isVisible(),true);
   await page.evaluate(()=>updateTakeovers());
   assert.equal(await overlay.isVisible(),false,'dismissal must survive the refresh tick');
-  await sports.click();
+  await sports.tap();
   assert.equal(await overlay.isVisible(),true);
   assert.equal(await sports.isVisible(),false);
   await page.keyboard.press('Escape');
   assert.equal(await sports.isVisible(),true);
   // Plex starts while sports is dismissed. Both shortcuts are independently restored.
+  playbackFixture={title:'Example movie',player:'Living room',status:'playing'};
   await page.evaluate(()=>{
    s.plexMode='full';s.takeoverPriority='plex';plexScope=plexScopeKey();
    plexPlayback={title:'Example movie',player:'Living room',status:'playing'};plexLastSuccess=Date.now();
@@ -197,14 +199,15 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
    assert.ok(await page.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'header must not overflow');
   }
   await page.setViewportSize({width:1280,height:720});
-  await movie.click();
+  await movie.tap();
   assert.equal(await plex.isVisible(),true);
   await page.keyboard.press('Escape');
   assert.equal(await movie.isVisible(),true);
-  await sports.click();
+  await sports.tap();
   assert.equal(await overlay.isVisible(),true);
   // A new playback is not dismissed; explicit Sports resume holds until
   // dismissed or ended even when the configured Plex priority would win.
+  playbackFixture={...playbackFixture,title:'Next movie'};
   await page.evaluate(()=>{plexPlayback={...plexPlayback,title:'Next movie'};updateTakeovers()});
   assert.equal(await overlay.isVisible(),true);
   assert.equal(await plex.isVisible(),false);
@@ -213,6 +216,7 @@ let detailFixture=null,core={possession:{id:'26'},downDistanceText:'1st & 10 at 
   assert.equal(await plex.isVisible(),true);
   await page.locator('#plexDismiss').click();
   assert.equal(await sports.isVisible(),false);
+  playbackFixture=null;
   await page.evaluate(()=>{plexPlayback=null;updateTakeovers()});
   assert.equal(await movie.isVisible(),false);
   assert.deepEqual(errors,[]);

@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.6';
+const DASHBOARD_VERSION='4.15.7';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -2182,6 +2182,8 @@ function calendarModeTick(){
  const now=Date.now(),dt=Math.min(1500,Math.max(0,now-calendarModeLast));calendarModeLast=now;
  const today=localDayKey(dashboardNow());
  $('calendarButton').hidden=!calendarControl.quick||isProfilePreview;
+ // A paired display must finish identity/control restoration before accepting a manual view.
+ $('calendarButton').disabled=dedicatedDisplay&&(!syncIdentityKnown||syncRole!=='display');
  const blocked=takeoverBlocked()||dashboardScreenSleeping()||Date.now()<nativeSettingsHoldUntil||['gameTakeover','plexOverlay','photoFrame','pairingRestoreNotice','dashboardStartupNotice'].some(id=>$(id)?.hidden===false);
  if(!blocked&&calendarControl.mode==='rotate'){
   calendarElapsed+=dt;
@@ -3339,7 +3341,7 @@ $('resumeMovie').onclick=()=>resumeTakeover('plex');
 setInterval(()=>{maybeShowMorningBriefing();updateTakeovers()},10000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 // Private household chores live only in memory, scoped to the current identity.
-var choreBoardData=null,choreBoardScope='',choreBoardGeneration=0,choreBoardBusy=false,choreBoardManual=false,choreBoardDismissed='',choreBoardUntil=0,choreBoardChoice=null,choreBoardSaving=false;
+var choreBoardData=null,choreBoardScope='',choreBoardGeneration=0,choreBoardBusy=false,choreBoardManual=false,choreBoardDismissed='',choreBoardUntil=0,choreBoardChoice=null,choreBoardSaving=false,chorePinIdle=null;
 function currentChoreScope(){return JSON.stringify([syncRole,syncAccountId,pairedDeviceToken,syncKey])}
 function choreCardHTML(){
  if(isProfilePreview)return '<div class="family-content"><strong>Family chores</strong><p>Live household progress on your paired display</p></div>';
@@ -3349,7 +3351,7 @@ function choreCardHTML(){
 }
 function closeChoreBoard(dismiss=true){
  if(dismiss&&choreBoardData?.schedule)choreBoardDismissed=choreBoardData.schedule.key;
- choreBoardManual=false;choreBoardChoice=null;$('choreBoardPin').value='';$('chorePinForm').hidden=true;$('choreBoardStatus').textContent='';$('choresOverlay').hidden=true;$('choreBoardList').innerHTML='';
+ choreBoardManual=false;closeChorePin(false);$('choresOverlay').hidden=true;$('choreBoardList').innerHTML='';
 }
 function choreScopeReset(){
  const scope=currentChoreScope();if(scope===choreBoardScope)return;
@@ -3389,13 +3391,63 @@ async function refreshChoreBoard(){
 }
 $('choresButton').onclick=()=>{if(!choreBoardData)return;choreBoardManual=true;$('choresOverlay').hidden=false;renderChoreBoard();updateTakeovers()};
 $('choreBoardClose').onclick=()=>{closeChoreBoard();updateTakeovers()};
-$('choreBoardList').onclick=e=>{const b=e.target.closest('[data-chore-task]');if(!b||choreBoardSaving||!choreBoardData)return;const t=choreBoardData.tasks.find(x=>x.id===b.dataset.choreTask&&x.memberId===b.dataset.choreMember&&x.status==='open');if(!t)return;choreBoardManual=true;choreBoardChoice={taskId:t.id,memberId:t.memberId,day:choreBoardData.day};$('chorePinTitle').textContent=t.title;$('chorePinForm').hidden=false;$('choreBoardPin').focus()};
-$('chorePinCancel').onclick=()=>{choreBoardChoice=null;$('choreBoardPin').value='';$('choreBoardStatus').textContent='';$('chorePinForm').hidden=true;renderChoreBoard()};
-$('chorePinForm').onsubmit=async e=>{e.preventDefault();if(choreBoardSaving||!choreBoardChoice)return;const choice=choreBoardChoice,generation=choreBoardGeneration,pin=$('choreBoardPin').value;$('choreBoardPin').value='';choreBoardSaving=true;
- try{await syncRequest('chores/complete',{method:'POST',body:{...choice,pin}});if(generation!==choreBoardGeneration)return;$('chorePinCancel').click();await refreshChoreBoard()}
- catch(error){if(generation===choreBoardGeneration)$('choreBoardStatus').textContent=error.message}
- finally{choreBoardSaving=false}};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('choresOverlay').hidden){closeChoreBoard();e.preventDefault()}});
+// PINs remain transient, masked and verified only by the existing server endpoint.
+function updateChorePin(){
+ const input=$('choreBoardPin');
+ input.value=input.value.replace(/[^0-9]/g,'').slice(0,input.maxLength);
+ input.disabled=choreBoardSaving;
+ $('chorePinSubmit').disabled=choreBoardSaving||!input.validity.valid;
+ $('chorePinCancel').disabled=choreBoardSaving;
+ for(const key of $('chorePinForm').querySelectorAll('[data-chore-pin-key]'))key.disabled=choreBoardSaving;
+}
+function resetChorePinIdle(){
+ clearTimeout(chorePinIdle);chorePinIdle=null;
+ if($('chorePinDialog').open&&!choreBoardSaving)chorePinIdle=setTimeout(()=>closeChorePin(),120000);
+}
+function closeChorePin(restoreFocus=true){
+ clearTimeout(chorePinIdle);chorePinIdle=null;
+ const choice=choreBoardChoice;choreBoardChoice=null;
+ $('choreBoardPin').value='';$('choreBoardStatus').textContent='';
+ if($('chorePinDialog').open)$('chorePinDialog').close();
+ updateChorePin();
+ if(restoreFocus){
+  renderChoreBoard();
+  if(choice){const button=Array.from($('choreBoardList').querySelectorAll('[data-chore-task]')).find(b=>b.dataset.choreTask===choice.taskId&&b.dataset.choreMember===choice.memberId);if(button&&!button.disabled)button.focus()}
+ }
+}
+$('choreBoardList').onclick=e=>{
+ const b=e.target.closest('[data-chore-task]');if(!b||choreBoardSaving||choreBoardChoice||!choreBoardData)return;
+ const t=choreBoardData.tasks.find(x=>x.id===b.dataset.choreTask&&x.memberId===b.dataset.choreMember&&x.status==='open');if(!t)return;
+ choreBoardManual=true;choreBoardChoice={taskId:t.id,memberId:t.memberId,day:choreBoardData.day};
+ $('chorePinTitle').textContent=t.title;$('choreBoardPin').value='';$('choreBoardStatus').textContent='';
+ updateChorePin();$('chorePinDialog').showModal();$('choreBoardPin').focus();resetChorePinIdle();
+};
+$('chorePinForm').addEventListener('click',e=>{
+ const key=e.target.closest('[data-chore-pin-key]');if(!key||choreBoardSaving||!choreBoardChoice)return;
+ const input=$('choreBoardPin'),value=key.dataset.chorePinKey;
+ input.value=value==='clear'?'':value==='backspace'?input.value.slice(0,-1):input.value.length<input.maxLength?input.value+value:input.value;
+ $('choreBoardStatus').textContent='';updateChorePin();resetChorePinIdle();
+});
+$('choreBoardPin').addEventListener('input',()=>{$('choreBoardStatus').textContent='';updateChorePin();resetChorePinIdle()});
+$('chorePinForm').addEventListener('keydown',resetChorePinIdle);
+$('chorePinCancel').onclick=()=>{if(!choreBoardSaving)closeChorePin()};
+$('chorePinDialog').addEventListener('cancel',e=>{e.preventDefault();if(!choreBoardSaving)closeChorePin()});
+$('chorePinForm').onsubmit=async e=>{
+ e.preventDefault();if(choreBoardSaving||!choreBoardChoice||!$('choreBoardPin').validity.valid)return;
+ const choice=choreBoardChoice,generation=choreBoardGeneration,pin=$('choreBoardPin').value;
+ $('choreBoardPin').value='';choreBoardSaving=true;updateChorePin();resetChorePinIdle();$('choreBoardStatus').textContent='Verifying PIN…';
+ try{
+  await syncRequest('chores/complete',{method:'POST',body:{...choice,pin}});
+  if(generation!==choreBoardGeneration||choice!==choreBoardChoice)return;
+  closeChorePin();await refreshChoreBoard();
+ }catch(error){
+  if(generation===choreBoardGeneration&&choice===choreBoardChoice)$('choreBoardStatus').textContent=error.message;
+ }finally{
+  choreBoardSaving=false;updateChorePin();resetChorePinIdle();
+  if($('chorePinDialog').open)$('choreBoardPin').focus();
+ }
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('choresOverlay').hidden){e.preventDefault();if($('chorePinDialog').open){if(!choreBoardSaving)closeChorePin()}else closeChoreBoard()}});
 setInterval(refreshChoreBoard,10000);setInterval(choreBoardTick,1000);refreshChoreBoard();
 
 // Scheduled household announcements are fetched under the same display/account
