@@ -12,7 +12,7 @@ jobs:
         with:
           node-version: '22'
       - name: Check browser script syntax
-        run: node --check app.js && node --check dashboard-layout.js && node tests/dashboard-release.cjs
+        run: node --check app.js && node --check dashboard-layout.js && node tests/dashboard-release.cjs && node tests/photo-recovery.cjs
       - name: Check admin script syntax
         run: node --check admin.js
       - name: Check calendar server syntax
@@ -32,6 +32,7 @@ jobs:
           node tests/possession-layout.cjs
           node tests/display-security.cjs
           node tests/photo-frame.cjs
+          node tests/photo-recovery-browser.cjs
           node tests/calendar-grid.cjs
           node tests/touch-controls.cjs
       - name: Verify dependency imports
@@ -42,3 +43,4 @@ jobs:
           CALENDAR_ADMIN_PASSWORD: test
           CALENDAR_ENCRYPTION_KEY: test
           CALENDAR_SESSION_SECRET: test
+
