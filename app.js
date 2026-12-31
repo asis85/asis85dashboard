@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.2';
+const DASHBOARD_VERSION='4.15.3';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};

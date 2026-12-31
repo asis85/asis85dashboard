@@ -1,6 +1,6 @@
 import './appearance-palettes.js';
 const Appearance=globalThis.DigitaloxideAppearance;
-import {installPhotoLibrary,filterAlbumIds} from './photo-library.mjs';
+import {installPhotoLibrary,filterAlbumIds,photoStorage,validPhotoQuota} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
 import {installHomeOSManagement,weatherSample} from './home-os-management.mjs';
@@ -69,6 +69,12 @@ if(!database.users){
  migrated=true;
 }
 database.sessions||={};database.invites||={};
+// One-time upgrade: the original system administrator starts with unlimited
+// photo storage. Subsequent explicit choices (including Default) survive restarts.
+if(!database.settings.photoQuotaPolicyVersion){
+ if(database.users.admin&&!own(database.users.admin,'photoQuotaBytes'))database.users.admin.photoQuotaBytes=null;
+ database.settings.photoQuotaPolicyVersion=1;migrated=true;
+}
 for(const tenant of [...Object.values(database.users).map(u=>u.tenant),database.bootstrapTenant].filter(Boolean)){
  for(const field of ['accounts','displayDevices','dashboardProfiles'])tenant[field]=Object.assign(Object.create(null),tenant[field]||{});
  if(migrateReadability(tenant))migrated=true;
@@ -102,6 +108,7 @@ const normalizeUsername=x=>typeof x==='string'?x.trim().toLowerCase():'';
 const validUsername=x=>/^[a-z0-9][a-z0-9._-]{2,39}$/.test(x);
 const validPassword=x=>typeof x==='string'&&x.length>=16&&x.length<=256;
 const publicUser=u=>({id:u.id,username:u.username,role:u.role});
+const adminUser=u=>({...publicUser(u),photoStorage:photoStorage(u)});
 function sessionUser(req){
  const raw=cookies(req).dxcalendar||'';
  if(!/^[a-f0-9]{64}$/.test(raw))return null;
@@ -160,7 +167,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.2';
+const DASHBOARD_VERSION='4.15.3';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -170,7 +177,7 @@ app.post('/setup',(req,res)=>{
  if(!equal(req.body?.setupCode||'',setupCode)){bad(r);return res.status(401).json({error:'Incorrect setup code'})}
  const username=normalizeUsername(req.body?.username),password=req.body?.password;
  if(!validUsername(username)||!validPassword(password))return res.status(400).json({error:'Choose a 3–40 character username and a password of 16–256 characters'});
- const user={id:'admin',username,role:'system-admin',passwordHash:passwordHash(password),tenant:database.bootstrapTenant||newTenant()};
+ const user={id:'admin',username,role:'system-admin',photoQuotaBytes:null,passwordHash:passwordHash(password),tenant:database.bootstrapTenant||newTenant()};
  database.users.admin=user;delete database.bootstrapTenant;attempts.delete(r.ip);
  return issueSession(req,res,user);
 });
@@ -187,7 +194,18 @@ app.post('/logout',(req,res)=>{
  if(/^[a-f0-9]{64}$/.test(raw)){delete database.sessions[digest(raw)];persist()}
  res.clearCookie('dxcalendar',{path:'/api/calendar',httpOnly:true,secure:true,sameSite:'lax'}).json({ok:true});
 });
-app.get('/users',systemGuard,(_req,res)=>res.json({users:Object.values(database.users).map(publicUser)}));
+app.get('/users',systemGuard,(_req,res)=>res.json({users:Object.values(database.users).map(adminUser)}));
+app.patch('/users/:id/photo-quota',systemGuard,(req,res)=>{
+ const id=req.params.id,target=own(database.users,id)?database.users[id]:null;
+ if(!target)return res.status(404).json({error:'User not found'});
+ const value=req.body?.limitBytes;
+ if(!validPhotoQuota(value))return res.status(400).json({error:'Choose a valid photo storage limit'});
+ const updated={...target};
+ if(value==='default')delete updated.photoQuotaBytes;else updated.photoQuotaBytes=value;
+ const next={...database,users:{...database.users,[id]:updated}};
+ try{writeDatabase(next)}catch(error){console.error('Photo quota could not be saved:',error.message);return res.status(503).json({error:'Could not save photo storage limit'})}
+ database=next;res.json({user:adminUser(updated)});
+});
 // Only a system administrator can permanently delete another household.
 // Re-authenticate and confirm the current username; never delete the caller.
 app.delete('/users/:id',systemGuard,(req,res)=>{
@@ -218,11 +236,13 @@ app.delete('/users/:id',systemGuard,(req,res)=>{
 });
 app.post('/invites',systemGuard,(req,res)=>{
  const role=req.body?.role==='system-admin'?'system-admin':'user';
+ const quota=own(req.body||{},'photoQuotaBytes')?req.body.photoQuotaBytes:'default';
+ if(!validPhotoQuota(quota))return res.status(400).json({error:'Choose a valid photo storage limit'});
  for(const [id,invite] of Object.entries(database.invites))if(invite.expires<=Date.now())delete database.invites[id];
  if(Object.keys(database.invites).length>=100)return res.status(409).json({error:'Too many outstanding invitations'});
  const code=crypto.randomBytes(32).toString('hex'),expires=Date.now()+7*86400000;
- database.invites[digest(code)]={role,expires,issuedBy:req.account.id};persist();
- res.status(201).json({code,expires,role});
+ database.invites[digest(code)]={role,expires,issuedBy:req.account.id,...(quota==='default'?{}:{photoQuotaBytes:quota})};persist();
+ res.status(201).json({code,expires,role,photoStorage:photoStorage(database.invites[digest(code)])});
 });
 app.post('/register',(req,res)=>{
  if(!ready())return res.status(503).json({error:'Administrator setup required'});
@@ -233,6 +253,7 @@ app.post('/register',(req,res)=>{
  if(!validUsername(username)||!validPassword(password))return res.status(400).json({error:'Choose a 3–40 character username and a password of 16–256 characters'});
  if(Object.values(database.users).some(u=>u.username===username))return res.status(409).json({error:'Username is already in use'});
  const user={id:crypto.randomBytes(16).toString('hex'),username,role:invite.role,passwordHash:passwordHash(password),tenant:newTenant()};
+ if(own(invite,'photoQuotaBytes')&&validPhotoQuota(invite.photoQuotaBytes)&&invite.photoQuotaBytes!=='default')user.photoQuotaBytes=invite.photoQuotaBytes;
  database.users[user.id]=user;delete database.invites[id];attempts.delete(r.ip);
  return issueSession(req,res,user);
 });
@@ -1891,7 +1912,7 @@ app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
  device.photoFrame={revision:current.revision+1,config};persist();
  res.json({photoFrame:photoFrameFor(device)});
 });
-const photoLibrary=installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root:path.join(path.dirname(storeFile),'photo-library'),key,photoFrameFor});
+const photoLibrary=installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root:path.join(path.dirname(storeFile),'photo-library'),key,photoFrameFor,accountForId:id=>own(database.users,id)?database.users[id]:null});
 const management=installHomeOSManagement(app,{state,guard,persist,persistHealth:()=>writeDatabase(),deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
 function deviceProfilePalette(device){
  const p=profileForDevice(device),cfg=p?.settings||device.dashboardSettings?.config||dashboardDocument().settings||{};
@@ -2089,7 +2110,7 @@ app.post('/display/heartbeat',(req,res)=>{
  }
  const now=Date.now();
  const ls=b.photoLibrarySync;
- const photoLibrarySync=ls&&['syncing','ready','limited','offline','unsupported'].includes(ls.state)&&['cached','total','bytes'].every(k=>Number.isSafeInteger(ls[k])&&ls[k]>=0)&&ls.cached<=ls.total&&ls.total<=1000&&ls.bytes<=500*1024*1024?{state:ls.state,cached:ls.cached,total:ls.total,bytes:ls.bytes,reportedAt:now}:previous?.photoLibrarySync||null;
+ const photoLibrarySync=ls&&['syncing','ready','limited','offline','unsupported'].includes(ls.state)&&['cached','total','bytes'].every(k=>Number.isSafeInteger(ls[k])&&ls[k]>=0)&&ls.cached<=ls.total&&ls.bytes<=500*1024*1024?{state:ls.state,cached:ls.cached,total:ls.total,bytes:ls.bytes,reportedAt:now}:previous?.photoLibrarySync||null;
  const dimWeather=client==='home-os'?(Object.hasOwn(b,'dimWeather')?weatherSample(b.dimWeather,now):previous?.dimWeather||null):null;
  displayHeartbeats.set(device.id,{lastSeen:now,dashboardUpdate,dimWeather,photoLibrarySync,maintenanceSafe:client==='home-os'&&b.maintenanceSafe===true,
   width:Number.isInteger(width)&&width>0&&width<15000?width:null,

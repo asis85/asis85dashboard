@@ -329,7 +329,7 @@ Deploy **both dashboard and calendar containers** together using the existing da
 - Uploads are resized to at most 2160 pixels on the long side and encoded as
   JPEG (up to 2 MiB). Original files are not retained. Browser-supported image
   formats can be uploaded; export HEIC as JPEG if the browser cannot decode it.
-- Each household has a 500 MiB / 1,000-photo / 50-album library. The calendar
+- Each household has a default 500 MiB storage quota (administrator-adjustable) and a 50-album library. The calendar
   service stores metadata in its encrypted database and encrypted photo files
   in the existing persistent /data volume. Back up the whole volume and key.
   Identical encoded photos are deduplicated within the household.
@@ -401,3 +401,9 @@ The Mini Calendar uses larger date numerals, stronger month heading, larger colo
 ### Inline logo and full-width Stock Watch (v4.15.2)
 
 The fifth-card stock ticker no longer reserves a separate Market Watch column. The issuer logo sits next to the price, the selected trading statistics and graph share the full width, and the optional market status and quote timestamp sit inline below. The ticker measures the content of all quotes and grows the font to fit the allocated width and height after choosing an adaptive page density. All existing per-field choices and layouts remain. Turn off Company name and Stock symbol while leaving Company logos on for a logo-only identity; a missing or failed logo falls back to the symbol. Explicitly turning logos off suppresses this fallback. No Home OS OTA is needed.
+
+### Per-account Photo Library quotas (v4.15.3)
+
+Users & invitations → Accounts → Photo storage displays current unique uploaded JPEG usage and lets system administrators choose Default (500 MiB), a custom MiB limit, or Unlimited. The upgrade sets the original administrator account (stable ID `admin`, normally `asis85`) to Unlimited once; future settings persist. Invitations can carry the same quota and apply it to the new account upon registration. Existing invitations and standard accounts without an override retain 500 MiB.
+
+The server enforces the effective quota against stored unique compressed JPEG bytes; duplicate album references do not consume additional space. Reducing limits never deletes existing photos; deletes free bytes when the last reference is removed. Unlimited removes the account byte and former 1,000-photo count cap, not the physical disk limit. All accounts retain the 2 MiB/2160 px per-JPEG and 50-album limits; the separate per-display offline cache limits are unchanged.

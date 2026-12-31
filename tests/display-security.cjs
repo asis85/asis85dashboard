@@ -17,8 +17,9 @@ const displays=[
 const writes=[];
 const household={occasions:[],messages:[]};
 const albumId='e'.repeat(24),photoId='f'.repeat(64);
-const library={albums:[],photos:[],bytes:0,limits:{photos:1000,bytes:524288000}};
-let users=[{id:'owner',username:'Example owner',role:'system-admin'},{id:'guest',username:'Example guest',role:'user'}];
+const library={albums:[],photos:[],bytes:0,limits:{photos:null,bytes:null}};
+const storage=value=>({mode:value==='default'?'default':value===null?'unlimited':'custom',limitBytes:value==='default'?524288000:value,usedBytes:0,defaultLimitBytes:524288000,overLimit:false});
+let users=[{id:'owner',username:'Example owner',role:'system-admin',photoStorage:storage(null)},{id:'guest',username:'Example guest',role:'user',photoStorage:storage('default')}];
 let existingCalendar=false,deleteFailure=true;
 const deletionPassword=require('node:crypto').randomBytes(20).toString('hex');
 let failNext=false,liveRequests=0,liveFail=false;
@@ -57,6 +58,15 @@ const commandPassword=require('node:crypto').randomBytes(20).toString('hex');
     }
     else if(p==='/integrations/package-tracking')body={providers:{}};
     else if(p==='/users')body={users};
+    else if(p.endsWith('/photo-quota')&&method==='PATCH'){
+     const user=users.find(u=>p==='/users/'+u.id+'/photo-quota'),{limitBytes}=route.request().postDataJSON();
+     assert.ok(user);writes.push({quota:limitBytes,id:user.id});
+     user.photoStorage=storage(limitBytes);body={user};
+    }
+    else if(p==='/invites'&&method==='POST'){
+     const {role,photoQuotaBytes}=route.request().postDataJSON();writes.push({inviteQuota:photoQuotaBytes});
+     body={code:'test-invitation',role,photoStorage:storage(photoQuotaBytes)};
+    }
     else if(p==='/users/guest'&&method==='DELETE'){
      const payload=route.request().postDataJSON();writes.push({userDelete:payload.confirmUsername});
      assert.equal(payload.password,deletionPassword);
@@ -120,6 +130,8 @@ const commandPassword=require('node:crypto').randomBytes(20).toString('hex');
   await page.locator('#libraryUpload').click();
   await page.locator('#libraryStatus').filter({hasText:'1 of 1 photos uploaded.'}).waitFor();
   assert.equal(library.photos.length,1);
+  assert.match(await page.locator('#libraryUsage').innerText(),/Unlimited/);
+  assert.equal(await page.locator('#libraryQuotaProgress').isVisible(),false);
   await page.locator('[data-page="displays"]').click();
   await row('kitchen').locator('[data-device="manage"]').click();
   assert.match(page.url(),/#displays\/kitchen\/device$/);
@@ -290,6 +302,35 @@ const commandPassword=require('node:crypto').randomBytes(20).toString('hex');
   await page.locator('[data-workspace-tab="accounts"]').click();
   await page.locator('[data-delete-user="guest"]').waitFor();
   assert.equal(await page.locator('[data-delete-user="owner"]').count(),0);
+  // The original administrator can edit their own quota, but cannot delete themselves.
+  await page.locator('[data-photo-quota="owner"]').click();
+  assert.equal(await page.locator('#photoQuotaMode').inputValue(),'unlimited');
+  await page.locator('#photoQuotaCancel').click();
+  await page.setViewportSize({width:390,height:720});
+  await page.locator('[data-photo-quota="guest"]').click();
+  assert.equal(await page.locator('#photoQuotaMode').inputValue(),'default');
+  await page.locator('#photoQuotaMode').selectOption('custom');
+  await page.locator('#photoQuotaMiB').fill('2048');
+  await page.locator('#photoQuotaSave').click();
+  await page.locator('#photoQuotaDialog').waitFor({state:'hidden'});
+  await page.locator('.user-account-row').filter({hasText:'Example guest'}).getByText('0 MiB used · 2 GiB limit').waitFor();
+  assert.equal(writes.find(w=>w.id==='guest'&&w.quota!==undefined).quota,2147483648);
+  await page.locator('[data-photo-quota="guest"]').click();
+  await page.locator('#photoQuotaMode').selectOption('unlimited');
+  await page.locator('#photoQuotaSave').click();
+  await page.locator('.user-account-row').filter({hasText:'Example guest'}).getByText('0 MiB used · Unlimited').waitFor();
+  await page.locator('[data-photo-quota="guest"]').click();
+  await page.locator('#photoQuotaMode').selectOption('default');
+  await page.locator('#photoQuotaSave').click();
+  await page.locator('.user-account-row').filter({hasText:'Example guest'}).getByText('0 MiB used · 500 MiB limit (default)').waitFor();
+  await page.locator('[data-workspace-tab="invites"]').click();
+  await page.locator('#inviteQuotaMode').selectOption('custom');
+  await page.locator('#inviteQuotaMiB').fill('1024');
+  await page.locator('#inviteForm button[type="submit"]').click();
+  await page.locator('#inviteQuotaResult').getByText('Photo storage: 1 GiB').waitFor();
+  assert.equal(writes.find(w=>w.inviteQuota!==undefined).inviteQuota,1073741824);
+  await page.locator('[data-workspace-tab="accounts"]').click();
+  await page.setViewportSize({width:1280,height:720});
   await page.locator('[data-delete-user="guest"]').click();
   const deleteDialog=page.locator('#deleteUserDialog');
   await deleteDialog.waitFor();

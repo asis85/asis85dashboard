@@ -115,17 +115,59 @@ $('accountTimeZoneForm').onsubmit=async e=>{
 $('profileTimeZone').onchange=e=>{if(!profileDraft||activeProfileId===defaultProfileId)return;profileDraft.settings.timeZone=e.target.value;renderTimeZoneSettings();markProfileChanged()};
 $('profileAccountTimeLink').onclick=()=>navigate('account','time');
 let userDirectory=[],deleteUserTarget=null,deleteUserBusy=false;
+let quotaTarget=null,quotaBusy=false;
+const quotaAmount=n=>n===null?'Unlimited':Number.isFinite(n)?(n>=1073741824?Number((n/1073741824).toFixed(2))+' GiB':Number((n/1048576).toFixed(2))+' MiB'):'Unavailable';
+function quotaText(storage){return quotaAmount(storage.usedBytes)+' used · '+(storage.limitBytes===null?'Unlimited':quotaAmount(storage.limitBytes)+' limit')+(storage.mode==='default'?' (default)':'')+(storage.overLimit?' · Over limit':'')}
+function quotaProgress(storage){return storage.limitBytes===null?'':'<progress aria-label="Photo storage used" max="'+Math.max(1,storage.limitBytes)+'" value="'+Math.min(storage.usedBytes,Math.max(1,storage.limitBytes))+'"></progress>'}
+function syncQuotaEditor(prefix){
+ const custom=$(prefix+'Mode').value==='custom';
+ $(prefix+'Custom').hidden=!custom;$(prefix+'MiB').disabled=!custom;$(prefix+'MiB').required=custom;
+}
+function quotaEditorValue(prefix){
+ const mode=$(prefix+'Mode').value;
+ if(mode==='default')return 'default';if(mode==='unlimited')return null;
+ const field=$(prefix+'MiB'),value=Math.round(Number(field.value)*1048576);
+ if(!field.value.trim()||!Number.isSafeInteger(value)||value<0)throw Error('Enter a valid storage limit in MiB.');
+ return value;
+}
 async function loadUsers(){
  try{
   const data=await api('/users');userDirectory=Array.isArray(data.users)?data.users:[];
-  $('userList').innerHTML=userDirectory.map(u=>'<div class="user-account-row"><div><strong>'+esc(u.username)+'</strong><small>'+(u.role==='system-admin'?'System administrator':'Standard user')+'</small></div>'+
-   (u.id===account.id?'<span class="pill">Your account</span>':'<button type="button" class="danger" data-delete-user="'+esc(u.id)+'" aria-label="Delete '+esc(u.username)+'">Delete user</button>')+'</div>').join('')||'<p>No users found.</p>';
+  $('userList').innerHTML=userDirectory.map(u=>'<div class="user-account-row"><div><strong>'+esc(u.username)+'</strong><small>'+(u.role==='system-admin'?'System administrator':'Standard user')+'</small>'+
+   (u.photoStorage?'<div class="user-quota-usage"><small>'+esc(quotaText(u.photoStorage))+'</small>'+quotaProgress(u.photoStorage)+'</div>':'<small>Photo storage unavailable</small>')+'</div><div class="user-account-actions">'+
+   (u.photoStorage?'<button type="button" data-photo-quota="'+esc(u.id)+'" aria-label="Edit photo storage for '+esc(u.username)+'">Photo storage</button>':'')+
+   (u.id===account.id?'<span class="pill">Your account</span>':'<button type="button" class="danger" data-delete-user="'+esc(u.id)+'" aria-label="Delete '+esc(u.username)+'">Delete user</button>')+'</div></div>').join('')||'<p>No users found.</p>';
  }catch(e){message('Unable to load users: '+e.message)}
 }
+function openPhotoQuota(id){
+ const target=userDirectory.find(u=>u.id===id);if(!target?.photoStorage||quotaBusy)return;
+ quotaTarget=target;$('photoQuotaTitle').textContent='Photo storage · '+target.username;
+ $('photoQuotaUsage').textContent=quotaText(target.photoStorage);
+ $('photoQuotaMode').value=target.photoStorage.mode;
+ $('photoQuotaMiB').value=target.photoStorage.mode==='custom'?target.photoStorage.limitBytes/1048576:1024;
+ $('photoQuotaStatus').textContent='';syncQuotaEditor('photoQuota');$('photoQuotaDialog').showModal();
+}
+$('photoQuotaMode').onchange=()=>syncQuotaEditor('photoQuota');
+$('inviteQuotaMode').onchange=()=>syncQuotaEditor('inviteQuota');
+$('photoQuotaCancel').onclick=()=>{if(!quotaBusy)$('photoQuotaDialog').close()};
+$('photoQuotaDialog').addEventListener('cancel',e=>{if(quotaBusy)e.preventDefault()});
+$('photoQuotaDialog').addEventListener('close',()=>{quotaTarget=null});
+$('photoQuotaForm').onsubmit=async e=>{
+ e.preventDefault();if(!quotaTarget||quotaBusy)return;
+ const target=quotaTarget;quotaBusy=true;$('photoQuotaSave').disabled=true;$('photoQuotaCancel').disabled=true;
+ try{
+  const limitBytes=quotaEditorValue('photoQuota');$('photoQuotaStatus').textContent='Saving…';
+  const result=await api('/users/'+encodeURIComponent(target.id)+'/photo-quota',{method:'PATCH',body:{limitBytes}});
+  if(result.user?.id!==target.id||!result.user.photoStorage)throw Error('The server did not confirm the storage limit.');
+  $('photoQuotaDialog').close();message('Photo storage limit saved for '+target.username+'.');await loadUsers();
+ }catch(error){$('photoQuotaStatus').textContent=error.message}
+ finally{quotaBusy=false;$('photoQuotaSave').disabled=false;$('photoQuotaCancel').disabled=false}
+};
 function updateDeleteUserButton(){
  $('deleteUserSubmit').disabled=deleteUserBusy||!deleteUserTarget||$('deleteUserConfirm').value!==deleteUserTarget.username||!$('deleteUserPassword').value;
 }
 $('userList').onclick=e=>{
+ const quota=e.target.closest('[data-photo-quota]');if(quota){openPhotoQuota(quota.dataset.photoQuota);return}
  const button=e.target.closest('[data-delete-user]');if(!button||deleteUserBusy)return;
  const target=userDirectory.find(u=>u.id===button.dataset.deleteUser);if(!target||target.id===account.id)return;
  deleteUserTarget=target;$('deleteUserForm').reset();
@@ -150,7 +192,7 @@ $('deleteUserForm').onsubmit=async e=>{
 };
 $('inviteForm').onsubmit=async e=>{
  e.preventDefault();
- try{const result=await api('/invites',{method:'POST',body:{role:$('inviteRole').value}});$('inviteCode').value=result.code;$('inviteResult').hidden=false;message('Invitation created. Share it privately.')}
+ try{const photoQuotaBytes=quotaEditorValue('inviteQuota');const result=await api('/invites',{method:'POST',body:{role:$('inviteRole').value,photoQuotaBytes}});$('inviteCode').value=result.code;$('inviteQuotaResult').textContent=result.photoStorage?'Photo storage: '+quotaAmount(result.photoStorage.limitBytes)+(result.photoStorage.mode==='default'?' (default)':''):'Photo storage limit not confirmed by server.';$('inviteResult').hidden=false;message('Invitation created. Share it privately.')}
  catch(e){message('Unable to invite user: '+e.message)}
 };
 $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText($('inviteCode').value);message('Invitation copied.')}catch{$('inviteCode').select();message('Copy the selected invitation code.')}};
@@ -2200,7 +2242,11 @@ setInterval(async()=>{
 },10000);
 function renderPhotoLibrary(){
  const data=photoLibraryData;if(!data)return;
- $('libraryUsage').textContent=data.photos.length+' of '+data.limits.photos+' photos · '+libraryMiB(data.bytes)+' of '+libraryMiB(data.limits.bytes)+' used · '+data.albums.length+' albums';
+ const storage=data.storage||{usedBytes:data.bytes,limitBytes:data.limits.bytes};
+ $('libraryUsage').textContent=data.photos.length+' photos · '+quotaText(storage)+' · '+data.albums.length+' albums';
+ const progress=$('libraryQuotaProgress'),warning=$('libraryQuotaWarning'),limited=storage.limitBytes!==null;
+ progress.hidden=!limited;if(limited){progress.max=Math.max(1,storage.limitBytes);progress.value=Math.min(storage.usedBytes,progress.max)}
+ warning.hidden=!limited||storage.usedBytes<storage.limitBytes;warning.textContent='Photo storage is at or above its limit. Delete unused photos or ask your administrator to increase the limit.';
  const album=data.albums.find(a=>a.id===librarySelected)||data.albums[0];librarySelected=album?.id||'';
  $('libraryAlbums').innerHTML=data.albums.map(a=>'<button type="button" class="library-album-tile" data-select-library-album="'+esc(a.id)+'" aria-pressed="'+String(a.id===librarySelected)+'">'+(a.coverId?'<img loading="lazy" alt="" src="/api/calendar/photo-library/photos/'+esc(a.coverId)+'">':'<span class="library-album-placeholder">Empty album</span>')+'<strong>'+esc(a.name)+'</strong><small>'+a.photoIds.length+' photos</small></button>').join('');
  $('libraryAlbum').innerHTML=data.albums.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+' ('+a.photoIds.length+')</option>').join('')||'<option>No albums</option>';
