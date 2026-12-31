@@ -415,3 +415,7 @@ The fifth-card Random Facts widget retains a bounded, deduplicated public trivia
 ### Dashboard title and subtitle colors (v4.15.5)
 
 In Dashboard Profiles → Appearance → Branding & theme, turn on Custom title color or Custom subtitle color to choose independent header colors. Each override follows the dashboard profile (or Default Dashboard / individual display configuration), including draft previews and paired web/Home OS displays. Uncheck either custom color to inherit its usual palette treatment; with neither override, the Digitaloxide wordmark retains its two-tone design. Reset branding restores the default title, subtitle, visibility and palette-based colors without changing the selected dashboard palette. The editor warns if a chosen custom color has poor contrast against the profile's background; separate device palette/schedule overrides can change that background.
+
+### OS partition status in Health & Monitoring (v4.15.6)
+
+Connected displays → Health & Monitoring shows two slot cards with reported OS versions and active/default/trial/standby status. A trial highlights the active slot separately from the default rollback slot. Offline cards show explicitly last-reported status without live highlighting; missing versions remain Unknown, incomplete slots remain Incomplete. Software Updates retains its existing full slot details and update controls. This is a portal-only display change; the existing native telemetry and updater are unchanged.
