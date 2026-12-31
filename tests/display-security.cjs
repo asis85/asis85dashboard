@@ -466,6 +466,37 @@ const commandPassword=require('node:crypto').randomBytes(20).toString('hex');
   liveFail=false;
   await hall.locator('[data-device-panel=management] [data-os-live]').filter({hasText:'Live status'}).waitFor();
   await tab(hall,'health').click();
+  const slotA=hall.locator('[data-health-status] [data-health-slot="A"]');
+  const slotB=hall.locator('[data-health-status] [data-health-slot="B"]');
+  await slotB.getByText('Active · Default',{exact:true}).waitFor();
+  assert.match(await slotA.innerText(),/2.0.0 Alpha 4 Storage Pilot.*Standby/s);
+  assert.match(await slotB.innerText(),/Unknown.*Active · Default/s);
+  // All slot states come from live telemetry, not the displayed OS release or
+  // inferred parity. Trial and default can point to different partitions.
+  const telemetry=displays[1].management.telemetry;
+  Object.assign(telemetry,{slots:{A:'2.0.0 Alpha 3 Trial 17',B:'2.0.0 Alpha 3 Trial 15'},version:'2.0.0 Alpha 3 Trial 17',active:'A',stable:'B',trial:true});
+  await slotA.getByText('Active · Trial',{exact:true}).waitFor();
+  assert.match(await slotA.innerText(),/Sequence 17/);
+  assert.match(await slotB.innerText(),/Sequence 15.*Default · Rollback/s);
+  assert.ok(await slotA.evaluate(el=>el.classList.contains('trial')));
+  assert.ok(!(await slotB.evaluate(el=>el.classList.contains('active'))));
+  displays[1].management.online=false;
+  await hall.locator('[data-health-status]').getByText('Last reported slot status · OS agent not connected',{exact:true}).waitFor();
+  assert.equal(await hall.locator('[data-health-status] .os-slot-card.active, [data-health-status] .os-slot-card.trial').count(),0);
+  assert.match(await slotA.innerText(),/Sequence 17.*Active · Trial/s);
+  displays[1].management.online=true;
+  Object.assign(telemetry,{active:'B',stable:'B',trial:false,slots:{A:'Incomplete',B:'2.0.0 Alpha 3 Trial 15'}});
+  await slotA.locator('.os-slot-role').getByText('Incomplete',{exact:true}).waitFor();
+  assert.match(await slotB.innerText(),/Sequence 15.*Active · Default/s);
+  assert.ok(await slotB.evaluate(el=>el.classList.contains('active')));
+  Object.assign(telemetry,{active:'A',stable:'A',trial:false,slots:{A:'2.0.0 Alpha 3 Trial 17',B:'2.0.0 Alpha 3 Trial 15'}});
+  await slotA.getByText('Active · Default',{exact:true}).waitFor();
+  assert.match(await slotB.innerText(),/Sequence 15.*Standby/s);
+  // An unreported device must not show fabricated slot information.
+  Object.assign(telemetry,{active:null,stable:null,slots:{}});
+  await slotA.waitFor({state:'detached'});
+  Object.assign(telemetry,{active:'B',stable:'B',slots:{A:'2.0.0 Alpha 3 Trial 13',B:'2.0.0 Alpha 3 Trial 15'}});
+  await slotB.getByText('Active · Default',{exact:true}).waitFor();
   await hall.locator('[data-health-graphs] svg').first().waitFor();
   assert.equal(await hall.locator('[data-health-graphs] svg').count(),5);
   const older=hall.locator('[data-older-events]');
@@ -479,6 +510,7 @@ const commandPassword=require('node:crypto').randomBytes(20).toString('hex');
   // A reboot and reconnect at the same timestamp remain individually visible.
   for(const width of [1280,390]){
    await page.setViewportSize({width,height:720});
+   for(const slot of [slotA,slotB])assert.ok(await slot.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1}),'Slot card fits at '+width+'px');
    const charts=await hall.locator('.health-chart svg').evaluateAll(svgs=>svgs.map(svg=>{
     const sym=type=>svg.querySelector('[data-event-type="'+type+'"]');
     const position=type=>sym(type).transform.baseVal.getItem(0).matrix;
