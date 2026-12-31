@@ -75,18 +75,42 @@ test('older Home OS, normal browsers and previews preserve compatibility',async(
 test('Home OS heartbeat keeps token on generic 401, 503 or network errors; confirmed revocation disconnects',async()=>{
  const code=app.slice(app.indexOf('async function heartbeatDisplay(){'),app.indexOf('const profilePicker='));
  for(const [status,body,throws,expected] of [[401,{},false,0],[503,{},false,0],[0,{},true,0],[401,{code:'DISPLAY_REVOKED'},false,1],[200,{deviceId:'id'},false,0]]){
-  let disconnected=0,saved=0;
+  let disconnected=0,saved=0,request;
+  const report={id:'100-1-abc',code:'photo-retry'};
   const context={isProfilePreview:false,pairedDeviceToken:A,scheduleHeartbeatBusy:false,disconnectingDisplay:false,
    homeOSPrefs:{enabled:true},scheduleBridge:async()=>null,screen:{width:1920,height:1080},
+   AbortController,setTimeout,clearTimeout,recoveryNativeAwake:null,recoveryNativeSeen:0,recoveryReports:[report],
    DASHBOARD_VERSION:"4.10.2",dashboardUpdate:{target:"",state:"current"},frameLibraryReport:null,remoteScreenSchedule:null,
-   fetch:async()=>{if(throws)throw Error('offline');return {status,ok:status===200,json:async()=>body}},
+   fetch:async(_url,opts)=>{request=opts;if(throws)throw Error('offline');return {status,ok:status===200,json:async()=>body}},
    disconnectDisplay:async()=>{disconnected++},window:{digitaloxidePairing:{save:async key=>{assert.equal(key,A);saved++}}},
    deviceName:'Wall',dimWeatherReport:()=>null,dashboardMaintenanceSafe:()=>false,showNativeAlerts(){},applyRemoteControls(){},syncScreenSchedule:async()=>{}};
   vm.createContext(context);vm.runInContext(code,context);
   await vm.runInContext('heartbeatDisplay()',context);
+  assert.ok(request?.signal instanceof AbortSignal);assert.deepEqual(JSON.parse(request.body).recoveryEvents,[report]);
   assert.equal(disconnected,expected);assert.equal(saved,status===200?1:0);
   assert.equal(context.scheduleHeartbeatBusy,false);
+  assert.equal(context.recoveryReports.length,status===200?0:1);
  }
+});
+
+test('native wake status triggers recovery only on observed sleep-to-wake transition',async()=>{
+ const code=app.slice(app.indexOf('async function heartbeatDisplay(){'),app.indexOf('const profilePicker='));
+ let nativeStatus={ok:true,screenAwake:false},wakes=0;
+ const context={isProfilePreview:false,pairedDeviceToken:A,scheduleHeartbeatBusy:false,disconnectingDisplay:false,
+  homeOSPrefs:{enabled:true},scheduleBridge:async()=>nativeStatus,screen:{width:1920,height:1080},
+  AbortController,setTimeout,clearTimeout,recoveryNativeAwake:null,recoveryNativeSeen:0,recoveryReports:[],
+  DASHBOARD_VERSION:'4.15.8',dashboardUpdate:{target:'',state:'current'},frameLibraryReport:null,remoteScreenSchedule:null,
+  recoverWidgets:reason=>{assert.equal(reason,'native-wake');wakes++},
+  fetch:async()=>({status:200,ok:true,json:async()=>({})}),window:{},
+  deviceName:'Wall',dimWeatherReport:()=>null,dashboardMaintenanceSafe:()=>false,showNativeAlerts(){},applyRemoteControls(){},syncScreenSchedule:async()=>{}};
+ vm.createContext(context);vm.runInContext(code,context);
+ async function heartbeat(){await vm.runInContext('heartbeatDisplay()',context);assert.equal(context.scheduleHeartbeatBusy,false)}
+ await heartbeat();assert.equal(context.recoveryNativeAwake,false);assert.equal(wakes,0);
+ nativeStatus=null;await heartbeat();assert.equal(context.recoveryNativeAwake,false);
+ nativeStatus={ok:true,screenAwake:true};await heartbeat();assert.equal(wakes,1);
+ await heartbeat();assert.equal(wakes,1);
+ nativeStatus={ok:true,screenAwake:false};await heartbeat();assert.equal(wakes,1);
+ nativeStatus={ok:true,screenAwake:true};await heartbeat();assert.equal(wakes,2);
 });
 
 test('temporarily unavailable native host is retried before startup can start pairing',async()=>{
