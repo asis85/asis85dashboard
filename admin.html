@@ -79,6 +79,9 @@ label.check{display:flex;gap:9px;align-items:center;margin:12px 0}
 .tv-layout-options select{max-width:480px}
 .tv-appearance{margin:18px 0 12px;padding:15px;border:1px solid #315371;border-radius:12px;background:#091b2e}
 .tv-appearance>label{font-weight:750;color:var(--text)}
+.brand-color-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}
+.brand-color-control{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0c1c2e}
+.brand-color-control>label:first-child{margin:0;font-weight:620}.brand-color-control input[type="color"]{width:64px;height:39px;padding:3px;background:#102a42;border:1px solid #426383;border-radius:8px;cursor:pointer}.brand-color-control input[type="color"]:disabled{opacity:.6;cursor:not-allowed}.brand-color-control .check{flex-basis:100%;margin:0}
 .tv-color-row{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0}
 .tv-color-row label{display:flex;align-items:center;gap:12px;font-weight:620}
 .tv-color-row input[type="color"]{width:62px;height:39px;padding:3px;background:#102a42;border:1px solid #426383;border-radius:8px;cursor:pointer}
@@ -397,7 +400,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 @media(max-width:780px){.display-row>.display-connections{grid-column:4;grid-row:1}.management-card{padding:12px}}
 @media(max-width:520px){.display-connections .pill{font-size:10px;padding:4px 6px;max-width:110px}.display-row .device-profile{grid-column:1/4}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.4</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.5</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -647,6 +650,11 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <label for="profileBrandTitle">Dashboard title</label><input id="profileBrandTitle" maxlength="48" placeholder="Digitaloxide">
 <label for="profileBrandSubtitle">Dashboard subtitle</label><input id="profileBrandSubtitle" maxlength="60" placeholder="Home Command Center">
 <label class="check"><input id="profileBrandSubtitleVisible" type="checkbox"> Show subtitle</label>
+<div class="brand-color-grid">
+ <div class="brand-color-control"><label for="profileBrandTitleColor">Title color</label><input type="color" id="profileBrandTitleColor" value="#edf6ff" disabled><label class="check"><input id="profileBrandTitleCustom" type="checkbox"> Custom title color</label></div>
+ <div class="brand-color-control"><label for="profileBrandSubtitleColor">Subtitle color</label><input type="color" id="profileBrandSubtitleColor" value="#edf6ff" disabled><label class="check"><input id="profileBrandSubtitleCustom" type="checkbox"> Custom subtitle color</label></div>
+</div>
+<p class="appearance-warning" id="profileBrandColorWarning" role="status" hidden></p>
 <button type="button" id="profileResetBrand">Reset branding</button>
 <label for="profileTheme">Dashboard palette</label><select id="profileTheme"><option value="system">Use light / dark preference</option><option value="digitaloxide">Digitaloxide</option><option value="midnight">Midnight</option><option value="ocean">Ocean</option><option value="aurora">Aurora</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="custom">Custom solid color</option></select>
 <div id="profilePaletteTiles"></div>
@@ -737,4 +745,4 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <h2 id="deleteUserTitle">Delete user</h2><p id="deleteUserWarning"></p><p>This permanently removes the account, saved dashboard profiles, paired displays, calendar connections, and chores from Digitaloxide. Existing external calendars and backups are not deleted. This cannot be undone here.</p>
 <form id="deleteUserForm"><label for="deleteUserConfirm">Type the username to confirm</label><input id="deleteUserConfirm" required autocomplete="off" autocapitalize="none" spellcheck="false"><label for="deleteUserPassword">Your current administrator password</label><input id="deleteUserPassword" required type="password" autocomplete="current-password"><p id="deleteUserStatus" role="alert"></p><div class="actions"><button type="button" id="deleteUserCancel">Cancel</button><button type="submit" id="deleteUserSubmit" class="danger" disabled>Delete permanently</button></div></form>
 </dialog>
-<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=11"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=79"></script></body></html>
+<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=11"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=80"></script></body></html>

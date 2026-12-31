@@ -83,6 +83,18 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   assert.equal($('profileScreenGrid').lastElementChild.style.getPropertyValue('--slot-fg'),'#f4d78a');
   assert.equal($('profileScreenGrid').firstElementChild.style.getPropertyValue('--slot-bg'),'#ffffff59');
   assert.equal($('profileBrandTitle').value,'Digitaloxide');
+  assert.equal($('profileBrandTitleColor').disabled,true);assert.equal($('profileBrandSubtitleColor').disabled,true);
+  const brand=$('profileScreen').querySelector('.profile-screen-header strong');
+  assert.equal(brand.style.color,'');assert.equal(brand.querySelector('span').style.color,'');
+  $('profileBrandTitleCustom').click();input($('profileBrandTitleColor'),'#ffb454');
+  assert.equal(brand.style.color,'rgb(255, 180, 84)');assert.equal(brand.querySelector('span').style.color,'rgb(255, 180, 84)');
+  $('profileBrandSubtitleCustom').click();input($('profileBrandSubtitleColor'),'#031b35');
+  assert.equal($('profileBrandColorWarning').hidden,false);
+  $('profileResetBrand').click();
+  assert.equal($('profileBrandTitleColor').disabled,true);assert.equal($('profileBrandSubtitleColor').disabled,true);assert.equal($('profileBrandColorWarning').hidden,true);
+  $('profileBrandTitleCustom').click();input($('profileBrandTitleColor'),'#ffb454');
+  $('profileBrandSubtitleCustom').click();input($('profileBrandSubtitleColor'),'#b5f0ef');
+  assert.equal($('profileScreen').querySelector('.profile-preview-subtitle').style.color,'rgb(181, 240, 239)');
   input($('profileBrandTitle'),'Smouse Home');input($('profileBrandSubtitle'),'Living Room');
   $('profileBrandSubtitleVisible').click();
   assert.equal($('profileScreen').querySelector('.profile-screen-header strong').textContent,'SMOUSE HOME');
@@ -164,7 +176,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   input($('profileName'),'Living Room');
   $('profileSave').click();
   await eventually(()=>saved.length===1&&$('profileAssignmentSection').hidden===false);
-  assert.equal(saved[0].settings.tvBrowserStyle,true);assert.equal(saved[0].settings.dashboardTitle,'Smouse Home');assert.equal(saved[0].settings.dashboardSubtitle,'Living Room');assert.equal(saved[0].settings.dashboardSubtitleVisible,false);
+  assert.equal(saved[0].settings.tvBrowserStyle,true);assert.equal(saved[0].settings.dashboardTitle,'Smouse Home');assert.equal(saved[0].settings.dashboardSubtitle,'Living Room');assert.equal(saved[0].settings.dashboardSubtitleVisible,false);assert.equal(saved[0].settings.dashboardTitleColor,'#ffb454');assert.equal(saved[0].settings.dashboardSubtitleColor,'#b5f0ef');
   assert.deepEqual(saved[0].settings.nflTeams,['KC','SEA']);assert.deepEqual(saved[0].settings.mlbTeams,['ATL','SEA']);assert.equal(saved[0].settings.sportsDisplayMode,'scoreboard');assert.equal(saved[0].settings.experienceGameDay,true);assert.equal(saved[0].settings.experienceBackground,true);
   assert.equal(saved[0].settings.takeoverPriority,'rotate');assert.equal(saved[0].settings.takeoverPlexSeconds,'120');assert.equal(saved[0].settings.takeoverSportsSeconds,'15');assert.equal(saved[0].settings.sportsNotify,true);assert.equal(saved[0].settings.sportsNotifyPosition,'top');
   assert.equal(saved[0].settings.plexMode,'takeover');assert.equal(saved[0].settings.plexSlot,2);assert.equal(saved[0].settings.plexPlayer,'Living room');
@@ -192,6 +204,7 @@ test('profile builder: new layout, card selection, bottom strip, save, and legac
   // The unified browser layout reuses legacy native slots and strip choices.
   // Opening a draft does not write anything to its saved profile.
   change($('profileSelect'),'existing');
+  assert.equal($('profileBrandTitleColor').disabled,true);assert.equal($('profileBrandSubtitleColor').disabled,true);
   assert.equal($('profileScreenGrid').children.length,4);
   change($('profileLayoutMode'),'five');
   assert.equal($('profileTVSlots').querySelector('[data-tv-rotate]').value,'75');
