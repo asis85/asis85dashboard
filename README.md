@@ -26,6 +26,10 @@ Configure an HTTPS endpoint and a short-lived read-only bearer token in Connecti
 
 This is a proposed contract, not a live service. Backend should authenticate every request, use exact allowed GitHub Pages origin for CORS (including OPTIONS and Authorization header), return Cache-Control: no-store, rate limit, and store upstream secrets server-side. Never publish credentials in GitHub. Use separate per-user scoped revocable tokens. Avoid exposing private feeds publicly. Calendar connector should expand recurrence and normalize timezone-aware timestamps. Apple Music can use a compatible Home Assistant or Mac playback source; MusicKit playback and controls are not implemented. Apple account-wide live playback is not available through the standard catalog API.
 
+## MyVoyageBoard photo layout (v4.15.12)
+
+Profiles → Widgets → MyVoyageBoard → Ship photo layout offers Photo above details (default), Side by side, and Automatic. Automatic uses the allocated card dimensions. Stacked mode centers the uncropped ship photo above the full-width voyage name, port, countdown, and voyage count, adapting text to fit the viewport. The photo-off option keeps a full-width text-only card.
+
 ## MyVoyageBoard widget settings (v4.15.10)
 
 Profiles → Widgets → MyVoyageBoard shows the household connection and next booked voyage. Each profile can hide the ship photo or countdown, and select a rotation interval (15, 30, 60, 120 seconds or next voyage only). Existing profiles default to photo and countdown on and 30-second rotation. Manual voyage settings remain saved in the collapsed fallback section and are only used when disconnected.
