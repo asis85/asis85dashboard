@@ -599,6 +599,11 @@ function landscape(bounds){
   await voyageCard.getByText('Alaska Adventure',{exact:true}).waitFor();
   await voyagePage.evaluate(()=>{voyageLast=Date.now()-31000;rotateCompactCards()});
   await voyageCard.getByText('Caribbean Voyage',{exact:true}).waitFor();
+  await voyagePage.evaluate(()=>{s.voyageShowPhoto=false;s.voyageShowCountdown=false;s.voyageRotateSeconds='0';render()});
+  await voyageCard.getByText('Alaska Adventure',{exact:true}).waitFor();
+  assert.equal(await voyageCard.locator('.ship-photo-wrap,#countdown').count(),0);
+  await voyagePage.evaluate(()=>{voyageLast=Date.now()-120000;rotateCompactCards()});
+  assert.match(await voyageCard.innerText(),/Alaska Adventure/);
   assert(!JSON.stringify(await voyagePage.evaluate(()=>({...localStorage,...sessionStorage}))).includes(voyageToken));
   await voyagePage.close();
   assert.deepEqual(voyageErrors,[]);
@@ -607,6 +612,18 @@ function landscape(bounds){
   assert.equal(await admin.locator('#profilePhotoInterval').inputValue(),'60');
   assert.equal(await admin.locator('[data-widget-choice="voyage"]').getAttribute('aria-pressed'),'true');
   assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),false);
+  await admin.locator('#profileVoyageStatus').getByText('Connected',{exact:true}).waitFor();
+  assert.match(await admin.locator('#profileVoyageUpcoming').innerText(),/Alaska Adventure/);
+  assert.equal(await admin.locator('#profileVoyageManual').getAttribute('open'),null);
+  assert.equal(await admin.locator('#profileVoyageShowPhoto').isChecked(),true);
+  assert.equal(await admin.locator('#profileVoyageShowCountdown').isChecked(),true);
+  assert.equal(await admin.locator('#profileVoyageRotateSeconds').inputValue(),'30');
+  await admin.locator('#profileVoyageShowPhoto').uncheck();
+  await admin.locator('#profileVoyageShowCountdown').uncheck();
+  await admin.locator('#profileVoyageRotateSeconds').selectOption('60');
+  assert.deepEqual(await admin.evaluate(()=>[profileDraft.settings.voyageShowPhoto,profileDraft.settings.voyageShowCountdown,profileDraft.settings.voyageRotateSeconds]),[false,false,'60']);
+  assert.equal(await admin.evaluate(()=>profileVoyageSample(profileDraft.settings)[1]),'Alaska Adventure');
+  // Leave the existing saved profile intact for later pairing tests.
   voyageFixture={connected:false,status:'not_connected',stale:false,lastSuccessfulSync:null,voyages:[],voyage:null,endpoint:''};
   // Reopen a clean saved profile: compact assignment button, optional dialog.
   admin.on('dialog',dialog=>dialog.accept());
