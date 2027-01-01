@@ -627,7 +627,8 @@ function landscape(bounds){
   await checkVoyageLayout('stacked');
   await voyagePage.evaluate(()=>{s.voyagePhotoLayout='auto';render()});
   await checkVoyageLayout('side');
-  await voyagePage.setViewportSize({width:1600,height:1080});
+  await voyagePage.setViewportSize({width:1100,height:1250});
+  await voyagePage.waitForFunction(()=>{const box=document.querySelector('[data-widget="MyVoyageBoard"] .widget-content');return box&&box.clientHeight>=230&&box.clientHeight>=box.clientWidth*.42});
   await checkVoyageLayout('stacked');
   await voyagePage.setViewportSize({width:1920,height:1080});
   await voyagePage.evaluate(()=>{s.voyagePhotoLayout='stacked';managedVoyageFeed.voyages[0].name='Alaska Adventure';render()});
