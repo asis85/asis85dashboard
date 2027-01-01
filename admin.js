@@ -261,7 +261,19 @@ function layoutScheduleRow(entry={time:'06:00',layout:'classic'}){
 function layoutScheduleCard(d){
  if(['Apple TV','iPad'].includes(displayPlatform(d)))return '<h3>Scheduled layouts</h3><p class="subtle">Layout schedules are available on browser dashboards and Command Center OS. Native apps currently use Classic Grid.</p>';
  const schedule=d.controls?.layoutSchedule||{enabled:false,entries:[]};
- return '<section class="screen-schedule-settings" data-layout-schedule><h3>Scheduled layouts</h3><p class="subtle">Uses this display’s time zone. Each time selects the saved widget arrangement for that layout in its assigned profile. The last entry continues overnight. Active takeovers and full-screen views finish before switching.</p><label class="check"><input type="checkbox" data-layout-schedule-enabled '+(schedule.enabled?'checked':'')+'> Enable daily layout schedule</label><div class="layout-schedule-rows" data-layout-schedule-rows>'+schedule.entries.map(layoutScheduleRow).join('')+'</div><div class="actions"><button type="button" data-device="add-layout-time">Add time</button><button type="button" class="primary" data-device="save-layout-schedule">Save layout schedule</button></div><p role="status" data-layout-schedule-feedback></p></section>';
+ return '<section class="layout-schedule-settings" data-layout-schedule><h3>Scheduled layouts</h3><p>Choose when this display automatically switches between the layouts saved in its assigned dashboard profile.</p>'+
+ '<label class="layout-schedule-toggle"><span class="layout-schedule-toggle-copy"><strong>Automatic layout switching</strong><span id="layoutScheduleDescription" data-layout-schedule-description>'+(schedule.enabled?'Follow the layout changes below.':'Use the assigned profile’s default layout all day.')+'</span></span><span class="layout-switch-control"><input type="checkbox" role="switch" aria-label="Automatic layout switching" aria-describedby="layoutScheduleDescription" data-layout-schedule-enabled '+(schedule.enabled?'checked':'')+'><span class="layout-switch-track" aria-hidden="true"></span><strong data-layout-schedule-state aria-hidden="true">'+(schedule.enabled?'On':'Off')+'</strong></span></label>'+
+ '<h4>Daily layout changes</h4><p class="subtle">Each start time uses this display’s time zone. The last layout continues overnight, and active takeovers and full-screen views finish before switching.</p>'+
+ '<div class="layout-schedule-empty" data-layout-schedule-empty '+(schedule.entries.length?'hidden':'')+'>No layout changes added. Use <strong>Add layout change</strong> to choose a start time and a layout.</div>'+
+ '<div class="layout-schedule-rows" data-layout-schedule-rows>'+schedule.entries.map(layoutScheduleRow).join('')+'</div><div class="actions"><button type="button" data-device="add-layout-time">+ Add layout change</button><button type="button" class="primary" data-device="save-layout-schedule">Save layout schedule</button></div><p class="subtle">Changes apply to this display only, after saving. Screen wake and sleep are controlled separately.</p><p role="status" data-layout-schedule-feedback></p></section>';
+}
+function updateLayoutScheduleUI(card){
+ const section=card?.querySelector('[data-layout-schedule]');if(!section)return;
+ const enabled=section.querySelector('[data-layout-schedule-enabled]').checked;
+ section.querySelector('[data-layout-schedule-state]').textContent=enabled?'On':'Off';
+ section.querySelector('[data-layout-schedule-description]').textContent=enabled?'Follow the layout changes below.':'Use the assigned profile’s default layout all day.';
+ section.querySelector('[data-layout-schedule-empty]').hidden=section.querySelector('[data-layout-schedule-rows]').children.length>0;
+ section.querySelector('[data-layout-schedule-feedback]').textContent='';
 }
 function resetLockLabel(d){return d.controls?.factoryResetLocked===true?'Reset lock on':'Reset lock off'}
 function deviceSecurityCard(d){
@@ -301,7 +313,7 @@ function deviceCard(d){
  '</div>';
 }
 let deviceEditGeneration=0;
-const deviceSections=[['device','General'],['appearance','Appearance'],['schedule','Schedule'],['photo-frame','Photo Frame'],['health','Health & Monitoring'],['updates','Software Updates'],['management','System Management'],['security','Security']];
+const deviceSections=[['device','General'],['appearance','Appearance'],['layout-schedule','Layout schedule'],['schedule','Screen schedule'],['photo-frame','Photo Frame'],['health','Health & Monitoring'],['updates','Software Updates'],['management','System Management'],['security','Security']];
 const osSections=['health','updates','management'];
 function deviceReadabilityHTML(d){
  const c=d.controls||{},modes=[['standard','Standard (original text sizes)'],['close','Up close (3 ft)'],['room','Across the room (7 ft)'],['far','Far away (12 ft)'],['custom','Custom distance']];
@@ -482,7 +494,7 @@ function deviceEditor(d){
  [['showNightButton','Night'],['showFullscreenButton','Fullscreen'],['showSettingsButton','Settings']].map(([key,label])=>
  '<label><input type="checkbox" data-tv-option="'+key+'" '+(d.controls?.[key]!==false?'checked':'')+'> Show '+label+'</label>').join('')+
  '</div><p class="subtle">Hiding Settings on the display does not affect administrator access.</p></section>'+
- photoFramePanel(d)+ '<section class="device-panel" data-device-panel="schedule" hidden>'+layoutScheduleCard(d)+(screenScheduleCard(d)||'<h3>Daily screen schedule</h3><p class="subtle">This feature requires a compatible Command Center OS display.</p>')+(platform==='Home OS'||d.management?.supported?'<div data-hdmi-settings>'+hdmiBehaviorCard(d)+'</div>':'')+'</section></div>'+
+ photoFramePanel(d)+ '<section class="device-panel" data-device-panel="layout-schedule" hidden>'+layoutScheduleCard(d)+'</section><section class="device-panel" data-device-panel="schedule" hidden>'+(screenScheduleCard(d)||'<h3>Daily screen schedule</h3><p class="subtle">This feature requires a compatible Command Center OS display.</p>')+(platform==='Home OS'||d.management?.supported?'<div data-hdmi-settings>'+hdmiBehaviorCard(d)+'</div>':'')+'</section></div>'+
  '<div class="workspace-save" data-device-footer><span class="subtle" data-device-save-hint>Changes apply only to this display.</span><button type="button" class="primary" data-device="save">Save device</button></div></div>';
 }
 function showDeviceSection(card,section='device'){
@@ -490,7 +502,7 @@ function showDeviceSection(card,section='device'){
  activeDeviceSection=card.querySelector('[data-device-section="'+section+'"]')?section:'device';
  for(const pane of card.querySelectorAll('[data-device-panel]'))pane.hidden=pane.dataset.devicePanel!==activeDeviceSection;
  for(const tab of card.querySelectorAll('[data-device-section]'))tab.setAttribute('aria-pressed',String(tab.dataset.deviceSection===activeDeviceSection));
- card.querySelector('[data-device-footer]').hidden=['security','schedule','management','photo-frame','health','updates'].includes(activeDeviceSection);
+ card.querySelector('[data-device-footer]').hidden=['security','layout-schedule','schedule','management','photo-frame','health','updates'].includes(activeDeviceSection);
  updateDeviceDirty();
 }
 function updateDeviceDirty(){
@@ -499,7 +511,7 @@ function updateDeviceDirty(){
  status.textContent=deviceDirty.size?'Unsaved changes':'Saved settings';
  status.classList.toggle('unsaved',deviceDirty.size>0);
  const hint=$('displayDetailView').querySelector('[data-device-save-hint]');
- if(hint)hint.textContent=deviceDirty.has('settings')?'Unsaved device settings.':deviceDirty.has('hdmi')?'HDMI behavior must be saved in Schedule.':deviceDirty.has('schedule')||deviceDirty.has('layout-schedule')?'Schedule changes must be saved in Schedule.':deviceDirty.has('photo-frame')?'Save changes in Photo Frame.':deviceDirty.has('management')?'OS changes must be saved in System Management.':'Changes apply only to this display.';
+ if(hint)hint.textContent=deviceDirty.has('settings')?'Unsaved device settings.':deviceDirty.has('hdmi')?'HDMI behavior must be saved in Screen schedule.':deviceDirty.has('layout-schedule')?'Save changes in Layout schedule.':deviceDirty.has('schedule')?'Save changes in Screen schedule.':deviceDirty.has('photo-frame')?'Save changes in Photo Frame.':deviceDirty.has('management')?'OS changes must be saved in System Management.':'Changes apply only to this display.';
 }
 function deviceRoute(setting){
  const [raw,requested]=String(setting||'').split('/');const section=requested==='profiles'?'device':requested;
@@ -539,8 +551,8 @@ function renderDevices(){
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
 $('page-displays').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(!card)return;if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
-$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
-$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
+$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;if(e.target.closest('[data-layout-schedule]'))updateLayoutScheduleUI($('displayDetailView'));deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
+$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;if(e.target.closest('[data-layout-schedule]'))updateLayoutScheduleUI($('displayDetailView'));deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts will be replaced. Display color overrides are retained.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 function confirmOSCommand(label,name,action){
  const dialog=$('osCommandDialog'),password=$('osCommandPassword');
@@ -705,9 +717,9 @@ $('page-displays').onclick=async e=>{
  if(action==='os-refresh'){await refreshManagement(card);return}
  if(action==='add-layout-time'||action==='remove-layout-time'){
   const rows=card.querySelector('[data-layout-schedule-rows]');
-  if(action==='add-layout-time'){if(rows.children.length>=12){card.querySelector('[data-layout-schedule-feedback]').textContent='Up to 12 layout changes per day.';return}rows.insertAdjacentHTML('beforeend',layoutScheduleRow({time:String((6+rows.children.length*2)%24).padStart(2,'0')+':00',layout:'classic'}))}
+  if(action==='add-layout-time'){if(rows.children.length>=12){card.querySelector('[data-layout-schedule-feedback]').textContent='Up to 12 layout changes per day.';return}const used=new Set([...rows.querySelectorAll('[data-layout-time]')].map(input=>input.value));let hour=(6+rows.children.length*2)%24;while(used.has(String(hour).padStart(2,'0')+':00'))hour=(hour+1)%24;rows.insertAdjacentHTML('beforeend',layoutScheduleRow({time:String(hour).padStart(2,'0')+':00',layout:'classic'}))}
   else button.closest('[data-layout-schedule-row]').remove();
-  deviceEditGeneration++;deviceDirty.add('layout-schedule');updateDeviceDirty();return;
+  updateLayoutScheduleUI(card);deviceEditGeneration++;deviceDirty.add('layout-schedule');updateDeviceDirty();return;
  }
  invalidateManagementRefresh();
  deviceBusy=true;

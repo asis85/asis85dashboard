@@ -62,7 +62,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
    else if(p==='/display/devices')body={devices:timeFixture?.devices||[]};
-   else if(p.endsWith('/layout-schedule')&&method==='PUT'){const data=route.request().postDataJSON();timeFixture.savedSchedule=data;body={schedule:data.schedule,revision:data.revision+1}}
+   else if(p.endsWith('/layout-schedule')&&method==='PUT'){const data=route.request().postDataJSON();timeFixture.savedSchedule=data;body={schedule:data.schedule,revision:data.revision+1};const target=timeFixture.devices?.find(d=>p==='/display/devices/'+encodeURIComponent(d.id)+'/layout-schedule');if(target)target.controls={...target.controls,layoutSchedule:body.schedule,layoutScheduleRevision:body.revision}}
    else if(p==='/display/pair/approve'){pairedRequest=route.request().postDataJSON();body={device:{name:pairedRequest.name,profileId:pairedRequest.profileId,profileName:profile.name}};}
    else if(p==='/public/stock-logo')return route.fulfill({contentType:'image/png',body:Buffer.from(publisherLogo.split(',')[1],'base64')});
    else if(p==='/public/stocks')body={quotes};
@@ -134,6 +134,68 @@ function landscape(bounds){
   await schedulePage.evaluate(()=>{displayLayoutSchedule={enabled:false,entries:[]};refreshLayoutSchedule()});
   assert.equal(await schedulePage.locator('#grid').getAttribute('data-layout'),'classic');
   assert.deepEqual(scheduleErrors,[]);await schedulePage.close();
+  // The per-display layout schedule must be discoverable, explain its states,
+  // preserve saved entries when switched off, and remain separate from screen power.
+  const scheduleDevice={id:'schedule-editor',name:'Schedule test display',client:'home-os',online:true,supportsScreenSchedule:true,profileId:'master',controls:{layoutSchedule:{enabled:false,entries:[]},layoutScheduleRevision:3},screenSchedule:{schedule:{enabled:true,wake:'06:00',sleep:'21:00',zone:'inherit'},revision:2,effectiveZone:'America/Los_Angeles'}};
+  const scheduleFixture={devices:[scheduleDevice],zone:'America/Los_Angeles',epoch:+testTime};
+  const scheduleAdmin=await browser.newPage({viewport:{width:1100,height:800}});
+  const scheduleAdminErrors=await fixtures(scheduleAdmin,'admin',false,scheduleFixture);
+  await scheduleAdmin.goto(base+'/admin#displays');
+  await scheduleAdmin.getByRole('button',{name:'Manage Schedule test display',exact:true}).click();
+  const layoutTab=scheduleAdmin.getByRole('button',{name:'Layout schedule',exact:true});
+  const screenTab=scheduleAdmin.getByRole('button',{name:'Screen schedule',exact:true});
+  await layoutTab.click();
+  const layoutEditor=scheduleAdmin.locator('[data-layout-schedule]');
+  const toggle=layoutEditor.getByRole('switch',{name:'Automatic layout switching'});
+  assert.equal(await layoutEditor.isVisible(),true);
+  assert.equal(await scheduleAdmin.locator('[data-device-panel="schedule"]').isVisible(),false);
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await layoutEditor.locator('[data-layout-schedule-state]').innerText(),'Off');
+  assert.match(await layoutEditor.locator('[data-layout-schedule-description]').innerText(),/default layout all day/);
+  assert.equal(await layoutEditor.locator('[data-layout-schedule-empty]').isVisible(),true);
+  await layoutEditor.locator('.layout-schedule-toggle-copy').click();
+  assert.equal(await toggle.isChecked(),true);
+  assert.equal(await layoutEditor.locator('[data-layout-schedule-state]').innerText(),'On');
+  assert.match(await layoutEditor.locator('[data-layout-schedule-description]').innerText(),/Follow the layout changes/);
+  await layoutEditor.getByRole('button',{name:'Save layout schedule'}).click();
+  await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/at least one entry/}).waitFor();
+  const addLayout=layoutEditor.getByRole('button',{name:'+ Add layout change',exact:true});
+  await addLayout.click();
+  assert.equal(await layoutEditor.locator('[data-layout-schedule-empty]').isVisible(),false);
+  await layoutEditor.locator('[data-layout-mode]').selectOption('information');
+  await addLayout.click();
+  const rows=layoutEditor.locator('[data-layout-schedule-row]');
+  await rows.nth(1).locator('[data-layout-time]').fill('18:00');
+  await rows.nth(1).locator('[data-layout-mode]').selectOption('fullscreen');
+  await layoutEditor.getByRole('button',{name:'Save layout schedule'}).click();
+  await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/Saved\./}).waitFor();
+  const expectedEntries=[{time:'06:00',layout:'information'},{time:'18:00',layout:'fullscreen'}];
+  assert.deepEqual(scheduleFixture.savedSchedule,{revision:3,schedule:{enabled:true,entries:expectedEntries}});
+  await screenTab.click();
+  assert.equal(await layoutEditor.isVisible(),false);
+  assert.equal(await scheduleAdmin.locator('[data-screen-schedule-enabled]').isChecked(),true);
+  assert.equal(await scheduleAdmin.locator('[data-screen-sleep]').inputValue(),'21:00');
+  await layoutTab.click();
+  await toggle.focus();await toggle.press('Space');
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await rows.count(),2);
+  await layoutEditor.getByRole('button',{name:'Save layout schedule'}).click();
+  await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/Saved\./}).waitFor();
+  assert.deepEqual(scheduleFixture.savedSchedule,{revision:4,schedule:{enabled:false,entries:expectedEntries}});
+  await scheduleAdmin.reload();
+  await layoutEditor.waitFor();
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await rows.count(),2);
+  for(const width of [1100,600,390]){
+   await scheduleAdmin.setViewportSize({width,height:800});
+   assert.ok(await layoutEditor.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('.layout-schedule-row input,.layout-schedule-row select,.layout-schedule-row button,.layout-schedule-toggle')].every(item=>{const b=item.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&b.height>=29})}),width+' layout schedule controls fit');
+  }
+  await rows.nth(1).getByRole('button',{name:'Remove scheduled layout'}).click();
+  await rows.first().getByRole('button',{name:'Remove scheduled layout'}).click();
+  assert.equal(await layoutEditor.locator('[data-layout-schedule-empty]').isVisible(),true);
+  assert.deepEqual(scheduleAdminErrors,[]);await scheduleAdmin.close();
+  console.log('Admin layout schedule: separate tabs, accessible switch, empty state, save and reload, preserved disabled entries and responsive controls passed.');
+
 
   choresFixture={day:'2026-12-16',members:[{id:'member',name:'Alex',color:'#56d6ed'}],tasks:[{id:'task',memberId:'member',title:'Feed the dogs',time:'17:00',points:5,status:'open'}],schedule:null};
   await page.evaluate(()=>refreshChoreBoard());
