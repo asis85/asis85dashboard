@@ -3,6 +3,7 @@ const Appearance=globalThis.DigitaloxideAppearance;
 import {installPhotoLibrary,filterAlbumIds,photoStorage,validPhotoQuota} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
+import {recordDashboardRecovery} from './health-history.mjs';
 import {installHomeOSManagement,weatherSample} from './home-os-management.mjs';
 import {createTrackingService,configureTracking,settingsView} from './package-tracking.mjs';
 import {installHouseholdDates,readability,migrateReadability,readabilityDefaults} from './household-dates.mjs';
@@ -168,7 +169,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.7';
+const DASHBOARD_VERSION='4.15.8';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -580,7 +581,7 @@ app.post('/energy/ecoflow/disconnect',guard,(_req,res)=>{
 
 // Read-only public iCloud Shared Album bridge. The photo API is undocumented.
 // Only Apple sharedstreams hosts are contacted; never accept a remote host from input.
-const albumCache=new Map();
+const albumCache=new Map(),albumInflight=new Map(),albumRefreshAttempts=new Map();
 const albumIdPattern=/^[A-Za-z0-9_-]{10,100}$/;
 const appleAlbumHost=/^p\d{1,4}-sharedstreams\.icloud\.com$/;
 function appleAlbumPartition(token){
@@ -689,16 +690,10 @@ async function cloudkitAlbum(key){
  return {name:'iCloud Shared Album',photos};
 }
 
-app.get('/photos/icloud',async(req,res)=>{
- const token=String(req.query.album||'');
- if(!albumIdPattern.test(token))return res.status(400).json({error:'Invalid public Shared Album link'});
- const cached=albumCache.get(token);
- if(cached&&cached.expires>Date.now())return res.json(cached.value);
- try{
+async function loadPhotoAlbum(token){
   if(token.length>=20){
    const value=await cloudkitAlbum(token);
-   albumCache.set(token,{expires:Date.now()+8*60*1000,value});
-   return res.json(value);
+   return value;
   }
   const partition=appleAlbumPartition(token);
   const host='p'+String(partition>=1&&partition<1000?partition:1).padStart(2,'0')+'-sharedstreams.icloud.com';
@@ -706,7 +701,7 @@ app.get('/photos/icloud',async(req,res)=>{
   const photos=(Array.isArray(stream.data?.photos)?stream.data.photos:[])
    .filter(p=>p&&p.mediaAssetType!=='video'&&typeof p.photoGuid==='string')
    .slice(0,240);
-  if(!photos.length)return res.json({name:String(stream.data?.streamName||'iCloud Photos').slice(0,90),photos:[]});
+  if(!photos.length)return {name:String(stream.data?.streamName||'iCloud Photos').slice(0,90),photos:[]};
   const items={};
   for(let i=0;i<photos.length;i+=50){
    const result=await appleAlbumCall(stream.host,token,'webasseturls',{photoGuids:photos.slice(i,i+50).map(p=>p.photoGuid)});
@@ -728,12 +723,32 @@ app.get('/photos/icloud',async(req,res)=>{
   }
   const value={name:String(stream.data.streamName||'iCloud Photos').slice(0,90),photos:result};
   if(!result.length)console.warn('iCloud album returned photo records without usable image derivatives:',photos.length);
-  albumCache.set(token,{expires:Date.now()+10*60*1000,value});
-  if(albumCache.size>30)albumCache.delete(albumCache.keys().next().value);
-  res.json(value);
- }catch(error){
+  return value;
+}
+app.get('/photos/icloud',async(req,res)=>{
+ const token=String(req.query.album||'');
+ if(!albumIdPattern.test(token))return res.status(400).json({error:'Invalid public Shared Album link'});
+ const now=Date.now(),cached=albumCache.get(token),fresh=req.query.refresh==='1';
+ // A display may ask for new signed URLs, but never hammer Apple per bad image.
+ // Share in-flight requests and limit forced refresh to once/minute per album.
+ let pending=albumInflight.get(token);
+ if(!pending&&cached&&cached.expires>now&&(!fresh||now-(albumRefreshAttempts.get(token)||0)<60000))return res.json(cached.value);
+ if(!pending){
+  if(albumInflight.size>=30)return res.status(503).json({error:'Photo service busy. Retrying shortly.'});
+  if(fresh&&now-(albumRefreshAttempts.get(token)||0)<60000)return res.status(503).json({error:'Photo service retry pending.'});
+  albumRefreshAttempts.set(token,now);
+  if(albumRefreshAttempts.size>100)albumRefreshAttempts.delete(albumRefreshAttempts.keys().next().value);
+  pending=loadPhotoAlbum(token).then(value=>{
+   albumCache.set(token,{expires:Date.now()+(token.length>=20?8:10)*60000,value});
+   if(albumCache.size>30)albumCache.delete(albumCache.keys().next().value);
+   return value;
+  }).finally(()=>albumInflight.delete(token));
+  albumInflight.set(token,pending);
+ }
+ try{res.json(await pending)}
+ catch(error){
   console.error('Public iCloud album lookup failed:',error.message);
-  res.status(error.status||502).json({error:error.status===404?'Album was not found. Check that Public Website is enabled and the shared link opens in a private browser window.':'iCloud photo service failed ('+String(error.message).slice(0,100)+'). Try refresh, then check the calendar service logs.'});
+  res.status(error.status||502).json({error:error.status===404?'Album was not found. Check that Public Website is enabled and the shared link opens in a private browser window.':'iCloud photo service failed. Retrying automatically.'});
  }
 });
 
@@ -2086,6 +2101,7 @@ app.post('/display/heartbeat',(req,res)=>{
   }else dashboardUpdate=null;
  }
  const now=Date.now();
+ if(recordDashboardRecovery(device,b.recoveryEvents,now))persist();
  const ls=b.photoLibrarySync;
  const photoLibrarySync=ls&&['syncing','ready','limited','offline','unsupported'].includes(ls.state)&&['cached','total','bytes'].every(k=>Number.isSafeInteger(ls[k])&&ls[k]>=0)&&ls.cached<=ls.total&&ls.bytes<=500*1024*1024?{state:ls.state,cached:ls.cached,total:ls.total,bytes:ls.bytes,reportedAt:now}:previous?.photoLibrarySync||null;
  const dimWeather=client==='home-os'?(Object.hasOwn(b,'dimWeather')?weatherSample(b.dimWeather,now):previous?.dimWeather||null):null;

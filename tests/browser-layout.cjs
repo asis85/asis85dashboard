@@ -352,7 +352,7 @@ function landscape(bounds){
   await weatherPage.evaluate(()=>{
    s.cardHeaderMode='full';s.tvBrowserSlots=s.tvSlots.map((slot,i)=>i===1?{...slot,widgets:["Today's Weather","7-Day Forecast"],seconds:30}:slot);
    s.bottomStripWidgets=['stocks','facts','news'];s.bottomStripHeight=14;bottomStripFace=0;bottomStripLast=Date.now();browserTVSlide=[0,0,0,0];browserTVLast=[Date.now(),Date.now(),Date.now(),Date.now()];
-   s.photoAlbum='https://www.icloud.com/sharedalbum/#fixture';photoData={name:'Test album',photos:[{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lR0AAAAASUVORK5CYII='}]};render();replaceWidgetOnly('Photos');updatePhotoSlide();
+   s.photoAlbum='https://www.icloud.com/sharedalbum/#fixture123';resetPhotoScope();photoData={name:'Test album',photos:[{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lR0AAAAASUVORK5CYII='}]};render();replaceWidgetOnly('Photos');updatePhotoSlide();
   });
   const photo=weatherPage.locator('[data-widget="Photos"] .photo-stage');
   await photo.waitFor();

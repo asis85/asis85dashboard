@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.7';
+const DASHBOARD_VERSION='4.15.8';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -79,6 +79,14 @@ let gridCalendarScope='',gridCalendarCache=new Map(),gridCalendarPending=new Map
 
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
+let photoScope='',photoScopeGeneration=0,photoRetryAt=0,photoFailures=0,photoImageFailures=0,photoFreshAfterFailure=false;
+let photoSwapSequence=0,photoLastGood=null;
+let recoveryReports=[],recoverySerial=0,recoveryLastWake=0,recoveryNativeAwake=null,recoveryNativeSeen=0,recoveryScheduledSleep=null,recoveryFallbackBusy=false,recoveryFallbackLast=0;
+function logRecovery(code){
+ const item={id:Date.now()+'-'+(++recoverySerial)+'-'+Math.random().toString(36).slice(2,10),code};
+ if(pairedDeviceToken&&!isProfilePreview)recoveryReports=[...recoveryReports,item].slice(-12);
+ console.info('Dashboard recovery:',code);
+}
 let frameIcloudScope='',frameConfig=null,frameZone='local',frameManual=false,framePauseUntil=0,frameLast=0,frameIndex=-1,frameScope='',frameLoading=false,frameGeneration=0,frameCurrent='',frameURL='',frameCacheScope='',frameRetry=0;
 let frameLibraryManifest={albums:[],photos:[]},frameLibraryReport=null,frameLibraryCache=null,frameLibraryToken='',frameLibraryScope='',frameLibraryLast=0,frameLibraryBusy=false,frameLibraryPlan=new Set(),frameLibraryCached=new Set(),frameLibraryGeneration=0;
 const frameLibraryInflight=new Map();
@@ -792,7 +800,7 @@ function applySharedSettings(config,version,updatedAt){
  if(before!==JSON.stringify(sharedSnapshot())){
   render();
   if(previous.weatherRotateInterval!==s.weatherRotateInterval){weatherSlide=0;weatherSlideChangedAt=Date.now();changeWeatherSlide(0)}
-  if(previous.photoAlbum!==s.photoAlbum){photoData=null;refreshPhotos()}
+  if(previous.photoAlbum!==s.photoAlbum){resetPhotoScope();refreshPhotos()}
   if(previous.stockSymbols!==s.stockSymbols){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;tickerPageStart=0;renderBrowserBottomStrip();refreshStocks()}
   if(previous.stockDisplayCount!==s.stockDisplayCount||previous.stockRotateInterval!==s.stockRotateInterval){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}
   if(previous.nflTeam!==s.nflTeam||previous.nflTeams!==JSON.stringify(s.nflTeams)){nflData=null;favoriteFeeds.nfl=[];refreshNFL()}
@@ -986,12 +994,18 @@ async function syncScreenSchedule(remote){
 async function heartbeatDisplay(){
  if(isProfilePreview||!pairedDeviceToken||scheduleHeartbeatBusy||disconnectingDisplay)return;
  scheduleHeartbeatBusy=true;
- const token=pairedDeviceToken;
+ const token=pairedDeviceToken,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
  try{
-  const supportsScreenSchedule=homeOSPrefs.enabled&&!!(await scheduleBridge({op:'status'}));
-  const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',
+  const nativeStatus=homeOSPrefs.enabled?await scheduleBridge({op:'status'}):null;
+  const supportsScreenSchedule=!!nativeStatus;
+  if(typeof nativeStatus?.screenAwake==='boolean'){
+   const wasAwake=recoveryNativeAwake;recoveryNativeAwake=nativeStatus.screenAwake;recoveryNativeSeen=Date.now();
+   if(wasAwake===false&&recoveryNativeAwake)recoverWidgets('native-wake');
+  }else if(Date.now()-recoveryNativeSeen>60000)recoveryNativeAwake=null;
+  const reports=recoveryReports.slice();
+  const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,photoLibrarySync:frameLibraryReport,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
+   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,photoLibrarySync:frameLibraryReport,recoveryEvents:reports,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   if(response.status===401){
    // A proxy/auth outage can also return 401. Home OS discards credentials
@@ -1002,6 +1016,7 @@ async function heartbeatDisplay(){
   if(!response.ok)return;
   const data=await response.json();
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
+  recoveryReports=recoveryReports.filter(e=>!reports.some(r=>r.id===e.id));
   if(homeOSPrefs.enabled&&data.deviceId&&window.digitaloxidePairing)await window.digitaloxidePairing.save(token);
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   deviceName=data.name||deviceName;
@@ -1010,7 +1025,7 @@ async function heartbeatDisplay(){
   showNativeAlerts(data.nativeAlerts);
   applyRemoteControls(data.controls);
   if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
- }catch{}finally{scheduleHeartbeatBusy=false}
+ }catch{}finally{clearTimeout(timeout);scheduleHeartbeatBusy=false}
 }
 const profilePicker=$('displayProfileDialog');
 $('displayProfileButton').onclick=async()=>{
@@ -2833,72 +2848,106 @@ function parsePhotoAlbum(value){
   return /^[A-Za-z0-9]{8,40}$/.test(token)?token:'';
  }catch{return ''}
 }
-let photoSwapSequence=0;
-function updatePhotoSlide(){
- const img=$('photoSlide');if(!img||!photoData?.photos?.length)return;
- const photos=photoData.photos;
- photoIndex%=photos.length;
- const slide=photos[photoIndex];
- if(img.dataset.src!==slide.url&&img.dataset.pendingSrc!==slide.url){
-  const swap=++photoSwapSequence;
-  img.dataset.pendingSrc=slide.url;
-  const preload=new Image();
-  preload.onload=()=>{
-   if(swap!==photoSwapSequence||!img.isConnected)return;
-   img.src=slide.url;
-   img.dataset.src=slide.url;
-   delete img.dataset.pendingSrc;
-  };
-  preload.onerror=()=>{
-   if(swap!==photoSwapSequence||!img.isConnected)return;
-   delete img.dataset.pendingSrc;
-   const status=$('photoCaption');
-   if(status){status.textContent='Photo temporarily unavailable';status.parentElement.hidden=false;}
-  };
-  preload.src=slide.url;
- }
- if($('photoCaption')){$('photoCaption').textContent=slide.caption||'';if(browserFourCardActive())$('photoCaption').parentElement.hidden=!slide.caption;else $('photoCaption').parentElement.hidden=false;}
- if($('photoProgress'))$('photoProgress').textContent=browserFourCardActive()?'':(photoIndex+1)+' / '+photos.length;
+function resetPhotoScope(){
+ const scope=parsePhotoAlbum(s.photoAlbum);
+ if(scope===photoScope)return scope;
+ photoScope=scope;photoScopeGeneration++;photoData=null;photoError='';photoIndex=0;photoRetryAt=0;photoFailures=0;photoImageFailures=0;photoFreshAfterFailure=false;photoLastGood=null;photoSwapSequence++;
+ const img=$('photoSlide');
+ if(img){img.removeAttribute('src');delete img.dataset.src;delete img.dataset.pendingSrc}
+ return scope;
 }
-async function refreshPhotos(){
- const token=parsePhotoAlbum(s.photoAlbum);
- if(photoBusy)return;
+function photoFailed(imageFailure=false){
+ if(!photoFailures)logRecovery('photo-retry');
+ photoFailures++;if(imageFailure)photoImageFailures++;
+ photoRetryAt=Date.now()+Math.min(60000,5000*2**Math.min(photoFailures-1,4));
+}
+function photoCaption(slide,index,total,error=false){
+ const status=$('photoCaption'),progress=$('photoProgress');
+ if(status){status.textContent=error?'Photo temporarily unavailable':slide?.caption||'';status.parentElement.hidden=browserFourCardActive()&&!status.textContent}
+ if(progress)progress.textContent=browserFourCardActive()||!slide?'':(index+1)+' / '+total;
+}
+function updatePhotoSlide(){
+ const scope=resetPhotoScope();let img=$('photoSlide');if(!img||!photoData?.photos?.length||!scope)return;
+ const photos=photoData.photos;photoIndex%=photos.length;
+ const slide=photos[photoIndex];
+ if(img.dataset.src===slide.url&&!img.dataset.pendingSrc&&!photoFailures){photoCaption(slide,photoIndex,photos.length);return}
+ // Keep the previously decoded photo and its caption while a replacement loads.
+ if(!img.dataset.src&&photoLastGood?.scope===scope){
+  // Reattach the decoded node when a rotating card returns; the signed URL
+  // may have expired and must not be fetched just to show the last good photo.
+  const retained=photoLastGood.node;photoSwapSequence++;delete retained.dataset.pendingSrc;
+  img.parentNode.replaceChild(retained,img);img=retained;
+  photoCaption(photoLastGood.slide,photoLastGood.index,photoLastGood.total);
+ }
+ if(document.hidden||recoveryNativeAwake===false||navigator.onLine===false||photoRetryAt>Date.now()||img.dataset.pendingSrc===slide.url)return;
+ if(img.dataset.src===slide.url&&!photoFailures)return;
+ const swap=++photoSwapSequence,index=photoIndex;
+ img.dataset.pendingSrc=slide.url;
+ const preload=new Image();let settled=false;
+ const finish=ok=>{
+  if(settled)return;settled=true;clearTimeout(timeout);preload.onload=preload.onerror=null;
+  if(swap!==photoSwapSequence||!img.isConnected||scope!==parsePhotoAlbum(s.photoAlbum))return;
+  delete img.dataset.pendingSrc;
+  if(!ok){
+   photoFailed(true);
+   if(!img.dataset.src)photoCaption(null,0,0,true);
+   return;
+  }
+  preload.id=img.id;preload.alt=img.alt;preload.dataset.src=slide.url;
+  img.parentNode.replaceChild(preload,img);
+  photoLastGood={scope,slide,index,total:photos.length,node:preload};photoCaption(slide,index,photos.length);
+  if(photoFailures)logRecovery('photo-restored');
+  photoFailures=photoImageFailures=0;photoFreshAfterFailure=false;photoRetryAt=0;photoError='';
+ };
+ const timeout=setTimeout(()=>finish(false),15000);
+ preload.onload=()=>finish(true);preload.onerror=()=>finish(false);preload.src=slide.url;
+}
+async function refreshPhotos(fresh=false){
+ const token=resetPhotoScope(),generation=photoScopeGeneration;
+ if(photoBusy)return false;
  if(!token){
   photoData=null;
   photoError=s.photoAlbum?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';
   const card=$('grid')?.querySelector('.card[data-widget="Photos"]');
   if(card){const content=card.querySelector('.widget-content');if(content)content.innerHTML=widget('Photos');card.dataset.photoState=s.photoAlbum?'empty':'unset';scheduleGridLayout()}
-  return;
+  return false;
  }
  photoBusy=true;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);
+ let ok=false;
  try{
-  const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token),{cache:'no-store'});
+  const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token)+(fresh?'&refresh=1':''),{cache:'no-store',signal:controller.signal});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||('Album service returned HTTP '+response.status));
-  if(token!==parsePhotoAlbum(s.photoAlbum))return;
+  if(generation!==photoScopeGeneration||token!==parsePhotoAlbum(s.photoAlbum))return false;
   if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
   const previous=photoData?.photos?.[photoIndex]?.url;
   photoData=data;
   photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';
   photoIndex=previous?Math.max(0,data.photos.findIndex(p=>p.url===previous)):0;
- }catch(e){if(token===parsePhotoAlbum(s.photoAlbum))photoError=e.message}
+  if(!data.photos.length){photoLastGood=null;photoFailures=photoImageFailures=0;photoRetryAt=0;photoFreshAfterFailure=false;photoSwapSequence++}
+  else if(fresh&&photoImageFailures){photoFreshAfterFailure=true;photoRetryAt=0;photoIndex=(photoIndex+1)%data.photos.length}
+  else if(photoFailures&&!photoImageFailures){photoRetryAt=0;if(!$('photoSlide')){photoFailures=0;logRecovery('photo-restored')}}
+  ok=true;
+ }catch(e){if(generation===photoScopeGeneration&&token===parsePhotoAlbum(s.photoAlbum)){photoError=e.message;photoFailed()}}
  finally{
-  photoBusy=false;
-  if(token!==parsePhotoAlbum(s.photoAlbum)){refreshPhotos();return}
+  clearTimeout(timeout);photoBusy=false;
+  if(generation!==photoScopeGeneration||token!==parsePhotoAlbum(s.photoAlbum)){refreshPhotos();return false}
   const photoCard=$('grid')?.querySelector('.card[data-widget="Photos"]');
   const ready=Boolean(photoData?.photos?.length);
   const nextState=ready?'ready':s.photoAlbum?'empty':'unset';
   if(photoCard){
    const content=photoCard.querySelector('.widget-content');
-   if(content&&(photoCard.dataset.photoState!==nextState||!ready)){
-    content.innerHTML=widget('Photos');
-    photoCard.dataset.photoState=nextState;
-    scheduleGridLayout();
+   // Never recreate an already loaded photo just because this is the first refresh.
+   if(content&&(!ready||!content.querySelector('#photoSlide'))){
+    content.innerHTML=widget('Photos');scheduleGridLayout();
    }
+   photoCard.dataset.photoState=nextState;
    updatePhotoSlide();
   }
   if(tab==='Photos'&&$('dlg').open)panel();
  }
+ return ok;
 }
 
 let lastDisplayDay="";
@@ -2995,7 +3044,7 @@ function weatherDescription(code){
  return 'Forecast conditions';
 }
 async function json(url,opts){const r=await fetch(url,opts);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
-async function refreshWeather(){const id=++seq,place=dimWeatherPlace();try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq||place!==dimWeatherPlace())return;weather=w;dimWeatherSample={temperature:w.current?.temperature_2m,unit:s.unit,place,at:performance.now()};render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq){render();refreshSmartExperience()}}catch{if(id===seq){weather=null;render()}}}
+async function refreshWeather(){const id=++seq,place=dimWeatherPlace();try{const u=new URL('https://api.open-meteo.com/v1/forecast');Object.entries({latitude:s.place.lat,longitude:s.place.lon,timezone:'auto',temperature_unit:s.unit==='F'?'fahrenheit':'celsius',current:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',hourly:'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',wind_speed_unit:s.unit==='F'?'mph':'kmh',forecast_days:7}).forEach(([k,v])=>u.searchParams.set(k,v));const w=await json(u);if(id!==seq||place!==dimWeatherPlace())return;weather=w;dimWeatherSample={temperature:w.current?.temperature_2m,unit:s.unit,place,at:performance.now()};render();try{const a=await json('https://api.weather.gov/alerts/active?point='+s.place.lat.toFixed(4)+','+s.place.lon.toFixed(4));w.alert=a.features?.length?a.features.map(x=>x.properties.event).join(', '):'No active NWS alerts'}catch{w.alert='Weather alerts unavailable'}if(id===seq){render();refreshSmartExperience()}}catch{if(id===seq){if(dimWeatherSample?.place!==place)weather=null;render()}}}
 async function connect(){if(!s.connect||!token){remote={};render();return}try{const u=new URL(s.connect);if(u.protocol!=='https:')throw Error('HTTPS required');remote=await json(u,{headers:{Authorization:'Bearer '+token},cache:'no-store'});render();$('saved').textContent='Connection updated'}catch(e){remote={};render();$('saved').textContent='Connection failed: '+e.message}}
 const tabs=['Dashboard Sync','General','Smart Experience','Weather','Clock','Calendars','Music & TV','MyVoyageBoard','Home Energy','Photos','Stocks','Sports','Widgets','Connections','Backup'];
 const field=(k,l,type='text')=>'<label>'+l+'</label><input data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'">';
@@ -3090,7 +3139,7 @@ const t=e.target,k=t.dataset.key;
 if(k){if(syncRole==='display'&&!['fitScreen','displayMode'].includes(k))return;s[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='weatherRotateInterval'){weatherSlide=0;weatherSlideChangedAt=Date.now()}render();if(k.startsWith('experience'))refreshSmartExperience();if(k==='nflTeam'){delete s.nflTeams;favoriteFeeds.nfl=[];nflData=null;save();refreshNFL()}
 if(k==='mlbTeam'){delete s.mlbTeams;favoriteFeeds.mlb=[];mlbData=null;save();refreshMLB()}
 if(k==='sportsNFL'||k==='sportsMLB'||k==='sportsAutoSeason'||k==='sportsRotateInterval'){sportsSwitchedAt=Date.now();updateSportsVisibility()}if(k==='stockSymbols'){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;tickerPageStart=0;renderBrowserBottomStrip();refreshStocks()}
-if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){photoData=null;photoIndex=0;refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
+if(k==='stockDisplayCount'||k==='stockRotateInterval'){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}if(k==='photoAlbum'){resetPhotoScope();refreshPhotos()}if(k==='voyageShip'&&$('shipPreview'))$('shipPreview').innerHTML=shipPhotoHTML(s.voyageShip,true);if(k==='unit')refreshWeather();if(k==='connect'){token='';remote={};render();panel()}}
 if(t.dataset.widget){if(syncRole==='display')return;s.hidden=s.hidden.filter(x=>x!==t.dataset.widget);if(!t.checked)s.hidden.push(t.dataset.widget);save();render()}
 if(t.dataset.calendarProvider&&t.files[0]){
  const provider=t.dataset.calendarProvider;
@@ -3306,7 +3355,7 @@ if(homeOSSettingsButton){
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,5*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&$('photoSlide')&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,5*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&recoveryNativeAwake!==false&&$('photoSlide')&&!$('photoSlide').dataset.pendingSrc&&!photoFailures&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&(browserFourCardActive()?weather?.current:weather?.hourly?.time?.length)&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);
@@ -3328,7 +3377,7 @@ setInterval(()=>{
  const current=sportsLeague==='nfl'?nflData:mlbData;
  const index=pool.findIndex(x=>x.league===sportsLeague&&x.data.game?.id===current?.game?.id&&x.data.teamName===current?.teamName);
  const next=pool[(index+1)%pool.length];sportsLeague=next.league;if(next.league==='nfl'){nflData=next.data;refreshNFLLiveDetail()}else{mlbData=next.data;refreshMLBLiveDetail()}replaceWidgetOnly('Sports',false);
-},1000);setInterval(()=>{if(s.photoAlbum)refreshPhotos()},30*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+},1000);setInterval(()=>{if(s.photoAlbum&&!document.hidden&&recoveryNativeAwake!==false&&navigator.onLine!==false)refreshPhotos()},5*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 $('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss'){hideMorningBriefing();refreshGameTakeover()}});
 $('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;if(activeGameKey)dismissedGames.add(activeGameKey);takeoverManual='';$('gameTakeover').hidden=true;updateResumeButtons()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('gameTakeover').hidden){$('gameDismiss')?.click();e.preventDefault()}else if(e.key==='Escape'&&!$('plexOverlay').hidden){$('plexDismiss').click();e.preventDefault()}});
@@ -3622,6 +3671,62 @@ setInterval(()=>{
  if(Date.now()-dashboardUpdateLast>=interval)checkDashboardRelease();
 },15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-dashboardAutoRefreshStarted>=60000&&Date.now()-dashboardUpdateLast>=15000)checkDashboardRelease()});
+
+// Recovery works on existing OS builds, including DPMS implementations that
+// never emit browser visibility events. New OS builds expose actual wake state.
+function recoverWidgets(reason){
+ if(isProfilePreview||document.hidden||recoveryNativeAwake===false||navigator.onLine===false||Date.now()-recoveryLastWake<30000)return;
+ recoveryLastWake=Date.now();logRecovery(reason);
+ for(const refresh of [refreshWeather,refreshStocks,refreshCalendars,refreshNFL,refreshMLB,refreshPlex,refreshHouseholdFeed,refreshNews,refreshSharedSync]){
+  Promise.resolve().then(()=>refresh()).catch(()=>{});
+ }
+ if(parsePhotoAlbum(s.photoAlbum))refreshPhotos(true);
+ if(pairedDeviceToken)heartbeatDisplay();
+}
+function recoveryReloadGuard(record=false){
+ try{
+  const key='dx-photo-recovery-reload-v1',last=Number(sessionStorage.getItem(key)||0);
+  if(!Number.isFinite(last)||last&&Date.now()-last<3600000)return false;
+  if(record)sessionStorage.setItem(key,String(Date.now()));
+  return true;
+ }catch{return false}
+}
+function recoveryReloadSafe(){
+ return dashboardUpdateEligible()&&!dashboardUpdateBusy&&!dashboardUpdate.target&&!dashboardUpdateBlock()&&
+  recoveryNativeAwake!==false&&navigator.onLine!==false&&document.hasFocus()&&
+  $('photoFrame')?.hidden!==false&&$('calendarOverlay')?.hidden!==false&&
+  !plexRequestBusy&&!plexActive()&&!allFavoriteGames().some(x=>x.data.game?.status?.state==='live');
+}
+async function photoRecoveryFallback(){
+ if(recoveryFallbackBusy||Date.now()-recoveryFallbackLast<60000||scheduleHeartbeatBusy||photoImageFailures<3||!photoFreshAfterFailure||!$('photoSlide')||!recoveryReloadSafe()||!recoveryReloadGuard())return;
+ recoveryFallbackBusy=true;recoveryFallbackLast=Date.now();
+ const scope=photoScope,credential=pairedDeviceToken||syncKey,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+ try{
+  const [health,identity]=await Promise.all([dashboardReleaseFetch('/api/calendar/health',controller.signal).then(r=>r.json()),syncRequest('status',{signal:controller.signal})]);
+  if(health.ok!==true||health.configured!==true||health.dashboardVersion!==DASHBOARD_VERSION||identity.role!=='display'||identity.accountId!==syncAccountId)return;
+  if(scope!==photoScope||credential!==(pairedDeviceToken||syncKey)||photoImageFailures<3||!recoveryReloadSafe()||!recoveryReloadGuard(true))return;
+  logRecovery('dashboard-reload');
+  await heartbeatDisplay();
+  if(scope===photoScope&&credential===(pairedDeviceToken||syncKey)&&photoImageFailures>=3&&recoveryReloadSafe())location.reload();
+ }catch{}finally{clearTimeout(timeout);recoveryFallbackBusy=false}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)recoverWidgets('browser-wake')});
+window.addEventListener('online',()=>recoverWidgets('network-restored'));
+window.addEventListener('focus',()=>{if(recoveryScheduledSleep||photoFailures)recoverWidgets('browser-wake')});
+let recoveryTickAt=Date.now();
+setInterval(()=>{
+ const now=Date.now(),sleeping=dashboardScreenSleeping(),gap=now-recoveryTickAt;
+ recoveryTickAt=now;
+ if(recoveryScheduledSleep===true&&!sleeping)recoverWidgets('scheduled-wake');
+ if(gap>30000)recoverWidgets('browser-wake');
+ recoveryScheduledSleep=sleeping;
+ if(isProfilePreview||document.hidden||navigator.onLine===false||recoveryNativeAwake===false)return;
+ if(photoFailures&&photoRetryAt&&now>=photoRetryAt&&!photoBusy){
+  if(photoImageFailures>=3&&photoFreshAfterFailure)photoRecoveryFallback();
+  // A fresh album lookup can replace expired signed URLs. Back off on failures.
+  refreshPhotos(true);
+ }
+},5000);
 
 // Photo-frame mode is a presentation layer: the normal dashboard, health checks,
 // pairing and background updates keep running. The server config is per device.

@@ -15,6 +15,31 @@ function prune(h,now){
  for(const [key,ms,step] of [['minute',DAY,MIN],['quarter',7*DAY,15*MIN],['hour',30*DAY,60*MIN]])h[key]=h[key].filter(x=>x[0]>=now-ms-step).slice(-(Math.ceil(ms/step)+2));
  h.events=h.events.filter(e=>e.at>=now-30*DAY).slice(-3000);
 }
+// Fixed codes only, authenticated by the display heartbeat. No album URLs,
+ // captions, credentials or arbitrary diagnostic text are accepted.
+const dashboardRecoveryLabels=Object.freeze({
+ 'native-wake':'Dashboard widgets refreshed after screen wake',
+ 'scheduled-wake':'Dashboard widgets refreshed after scheduled wake',
+ 'browser-wake':'Dashboard widgets refreshed after browser wake',
+ 'network-restored':'Dashboard widgets refreshed after network recovery',
+ 'photo-retry':'Photo card recovery started',
+ 'photo-restored':'Photo card recovered',
+ 'dashboard-reload':'Dashboard recovery refresh requested'
+});
+export function recordDashboardRecovery(device,reports,now){
+ if(!Array.isArray(reports)||!reports.length)return false;
+ let changed=false;
+ for(const r of reports.slice(0,12)){
+  if(!r||typeof r.id!=='string'||!/^\d{1,16}-\d{1,10}-[a-z0-9]{1,12}$/.test(r.id)||!Object.hasOwn(dashboardRecoveryLabels,r.code))continue;
+  const h=device.healthHistory||={started:now,minute:[],quarter:[],hour:[],events:[],last:null};
+  const label=dashboardRecoveryLabels[r.code];
+  // Deduplicate retransmissions and limit writes even from a malfunctioning client.
+  if(h.events.some(e=>e.recoveryId===r.id||e.label===label&&now-e.at<60000))continue;
+  h.events.push({at:now,type:'recovery',label,detail:'',recoveryId:r.id});changed=true;
+ }
+ if(changed)prune(device.healthHistory,now);
+ return changed;
+}
 export function recordHealth(device,t,now,alerts,windowMs,browserOnline){
  const h=device.healthHistory||=( {started:now,minute:[],quarter:[],hour:[],events:[],last:null} );
  const prev=h.last;
@@ -52,5 +77,5 @@ export function healthHistory(device,range,now){
   events.push({at:h.last.at+h.last.windowMs,type:'offline',label:'OS agent contact lost',detail:''});
  return {range,from,to:now,step,started:h?.started||null,metrics:metricKeys,
   samples:(h?.[key]||[]).filter(r=>r[0]+step>from&&r[0]<=now).map(r=>({at:r[0],values:r.slice(1).map(m=>m[0]?Math.round(m[1]/m[0]*10)/10:null),min:r.slice(1).map(m=>m[2]),max:r.slice(1).map(m=>m[3])})),
-  events:events.sort((a,b)=>a.at-b.at)};
+  events:events.sort((a,b)=>a.at-b.at).map(({at,type,label,detail})=>({at,type,label,detail}))};
 }
