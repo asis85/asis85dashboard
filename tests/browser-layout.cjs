@@ -31,6 +31,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    daily:{time:['2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23','2026-12-24'],weather_code:[3,73,73,61,45,3,61],temperature_2m_max:[51,44,36,40,36,42,42],temperature_2m_min:[43,33,32,31,27,27,34],precipitation_probability_max:[85,62,65,25,24,62,73],sunrise:['2026-12-18T07:53:00'],sunset:['2026-12-18T16:23:00']}
   }});
   if(withWeather&&url.hostname==='api.weather.gov')return route.fulfill({json:{features:[]}});
+  if(url.hostname==='myvoyageboard.com'&&url.pathname.startsWith('/ship-photo/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="350"><rect width="800" height="350" fill="#1576a5"/></svg>'});
   if(url.origin!==base)return route.fulfill({status:503,contentType:'application/json',body:'{}'});
   if(url.pathname.startsWith('/api/calendar/')){
    const p=url.pathname.slice('/api/calendar'.length),method=route.request().method();
@@ -366,6 +367,8 @@ function landscape(bounds){
   });
   const photo=weatherPage.locator('[data-widget="Photos"] .photo-stage');
   await photo.waitFor();
+  assert.equal(await photo.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Photos use the card background, not a dark frame');
+  assert.equal(await photo.locator('img').evaluate(el=>getComputedStyle(el).objectFit),'contain','TV photos retain their full aspect ratio');
   const shown=await todayCard.locator('.widget-content').boundingBox();
   const photoShown=await photo.boundingBox();
   const stockTitle=weatherPage.locator('#browserBottomStrip .ticker-heading>b');
@@ -597,6 +600,9 @@ function landscape(bounds){
   await voyagePage.evaluate(()=>{s.tvBrowserSlots=[{id:0,widgets:['MyVoyageBoard'],seconds:0},{id:1,widgets:['Clock'],seconds:0},{id:2,widgets:['Calendar'],seconds:0},{id:3,widgets:['Photos'],seconds:0}];render()});
   const voyageCard=voyagePage.locator('#grid [data-widget="MyVoyageBoard"]');
   await voyageCard.getByText('Alaska Adventure',{exact:true}).waitFor();
+  const shipFrame=voyageCard.locator('.ship-photo-wrap');
+  assert.equal(await shipFrame.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Ship photo has no dark frame');
+  assert.equal(await shipFrame.locator('img').evaluate(el=>getComputedStyle(el).objectFit),'contain','Ship photos remain uncropped');
   await voyagePage.evaluate(()=>{voyageLast=Date.now()-31000;rotateCompactCards()});
   await voyageCard.getByText('Caribbean Voyage',{exact:true}).waitFor();
   await voyagePage.evaluate(()=>{s.voyageShowPhoto=false;s.voyageShowCountdown=false;s.voyageRotateSeconds='0';render()});
