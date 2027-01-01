@@ -26,8 +26,49 @@ Configure an HTTPS endpoint and a short-lived read-only bearer token in Connecti
 
 This is a proposed contract, not a live service. Backend should authenticate every request, use exact allowed GitHub Pages origin for CORS (including OPTIONS and Authorization header), return Cache-Control: no-store, rate limit, and store upstream secrets server-side. Never publish credentials in GitHub. Use separate per-user scoped revocable tokens. Avoid exposing private feeds publicly. Calendar connector should expand recurrence and normalize timezone-aware timestamps. Apple Music can use a compatible Home Assistant or Mac playback source; MusicKit playback and controls are not implemented. Apple account-wide live playback is not available through the standard catalog API.
 
-## MyVoyageBoard integration proposal
-Add a separate authenticated read-only endpoint (e.g. /api/dashboard-feed.php) to MyVoyageBoard after reviewing its current code. Select the earliest upcoming booked voyage belonging to the token owner, excluding hidden/cancelled/completed records according to explicit user settings. Do not treat dream voyages as booked. Return only approved name, startDate, ship, departure port, and optionally ship photo/itinerary in a future schema. No payments, documents, cabin, booking number or credentials. Issue/revoke tokens from Account Settings → Connected Apps; store token hashes and scopes server-side. The optional connector can relay this response as the `voyage` property. No production changes are included. Countdown uses device-local midnight on departure date, not exact sailing time.
+## MyVoyageBoard connected service (v4.15.9)
+
+Install the MyVoyageBoard read-only API v1 add-on first. In MyVoyageBoard,
+go to **Account Settings → Connected Apps**, generate a Command Center token,
+and copy the HTTPS connector endpoint. In Command Center, open
+**Admin Portal → Connected Services → MyVoyageBoard**, paste both values, and
+choose **Test & save connection**. The connection is household-specific and
+stored in the existing AES-256-GCM encrypted calendar data volume. Preserve
+the volume and its encryption key when redeploying. Tokens never appear in
+dashboard settings, display responses, or exported layouts.
+
+The server accepts only the exact HTTPS dashboard-feed.php path on
+myvoyageboard.com or www.myvoyageboard.com, with an optional IANA timezone.
+Redirects are disallowed: use the canonical URL copied from MyVoyageBoard.
+It tests a replacement token before saving, and limits API response sizes.
+The service syncs every five minutes, including while displays sleep;
+authorized dashboards poll the local sanitized feed about every 30 seconds.
+No changes to existing calendar, Plex, profile, or pairing credentials are
+required. Select the MyVoyageBoard widget in Dashboard Profiles to display
+the earliest upcoming booked cruise, rotating multiple cruises every 30 seconds.
+Ship pictures are matched by name using the established MyVoyageBoard photo
+paths. Countdown uses the display's selected time zone and departure date,
+not exact sailing time. The feed URL's timezone controls the upstream date
+boundary.
+
+**Sync now** checks an existing connection (with a short anti-flood interval).
+Temporary failures retain the last successful non-departed voyages and show a
+stale indicator; a rejected/revoked token clears the cached feed and prompts
+reconnection. An authoritative empty feed shows no upcoming voyages instead
+of reviving a manual cruise. **Disconnect** removes the token and its snapshot;
+manual profile countdowns remain saved. To revoke the originating token as
+well, revoke it in MyVoyageBoard. This change targets the web dashboard, Admin
+Portal and browser-based Home OS displays; native apps need their own relay
+consumption update if they do not already use the web dashboard. No OS OTA
+is necessary.
+
+API: admin session and existing same-origin write guards protect
+`/api/calendar/integrations/myvoyageboard` (GET/PUT/DELETE) and
+`/api/calendar/integrations/myvoyageboard/refresh` (POST).
+`/api/calendar/dashboard-sync/myvoyageboard` is an authenticated read-only
+relay for authorized paired displays and signed-in users; it returns only
+approved voyage name, date, ship and departure port plus sanitized connection
+status. Saved profile and draft previews use the same tenant-scoped service.
 
 ## Limitations
 Basic ICS import skips recurring events and treats non-UTC dates as local; no live iCloud/Google/Outlook connection is included. No live Apple Music, Apple TV, EcoFlow, Immich, Mealie or server monitoring backend is included. Widget ordering uses arrows, not drag/resize. No cloud sync or photo slideshow yet. Manual energy estimates omit losses and assume steady net load. Settings backups include imported event titles and manual voyage information; keep private. Original weather page loads third-party radar only on request. No actual private account credentials or production API were tested.

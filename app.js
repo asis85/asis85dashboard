@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.8';
+const DASHBOARD_VERSION='4.15.9';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -68,6 +68,7 @@ let token='',weather=null,remote={},tab='General',seq=0;
 let weatherSlide=0,weatherSlideChangedAt=Date.now();
 let calendarPage=0,calendarPageSize=4,calendarPages=1,calendarPageLast=Date.now(),calendarListSignature='';
 let voyageSlide=0,voyageLast=Date.now();
+let managedVoyageFeed=null,managedVoyageScope='',managedVoyageGeneration=0,managedVoyageBusy=false,managedVoyageLastFetch=0;
 
 let calendarStatus={configured:false,authenticated:false,available:{},connected:[]},calendarLists={},calendarEvents=[],calendarError='',calendarProviders={};
 let calendarLastSuccessful=0,calendarStale=false;
@@ -105,12 +106,12 @@ function shipPhotos(name){
  const candidates=[slug];
  if(slug.startsWith('norwegian-'))candidates.push(slug.slice(10));
  else candidates.push('norwegian-'+slug);
- return [...new Set(candidates)].map(x=>'https://myvoyageboard.com/ship-photo/'+encodeURIComponent(x)+'.png');
+ return ['/ship-photo/','/ship-info/ship-photo/'].reduce((all,dir)=>all.concat([...new Set(candidates)].map(x=>'https://myvoyageboard.com'+dir+encodeURIComponent(x)+'.png')),[]);
 }
 function shipPhotoHTML(name,preview=false){
  const urls=shipPhotos(name);
  if(!urls.length)return preview?'<p class="status" id="voyageShipHelp">Enter a ship name to preview its photo.</p>':'';
- return '<div class="ship-photo-wrap'+(preview?' ship-photo-preview':'')+'"><img class="ship-photo" data-ship-photo src="'+esc(urls[0])+'" alt="'+esc(name)+' ship" loading="lazy"><div class="ship-photo-fallback" hidden>🚢 Ship photo unavailable</div></div>';
+ return '<div class="ship-photo-wrap'+(preview?' ship-photo-preview':'')+'"><img class="ship-photo" data-ship-photo src="'+esc(urls[0])+'" alt="'+esc(name)+' ship" loading="lazy" referrerpolicy="no-referrer"><div class="ship-photo-fallback" hidden>🚢 Ship photo unavailable</div></div>';
 }
 // Try the alternate ship filename, then show a clean placeholder for missing photos.
 document.addEventListener('error',event=>{
@@ -673,7 +674,7 @@ async function loadProfileBrowserPreview(){
   browserTVLayoutSignature='';
   profilePreviewReady=true;profilePreviewError='';calendarStatus.authenticated=true;
   document.title=profile.name+' · Digitaloxide Browser Preview';
-  render();updateSharedSyncBadge();refreshPlex();refreshNews();refreshFamily();
+  render();updateSharedSyncBadge();refreshPlex();refreshNews();refreshFamily();refreshVoyages(true);
   refreshWeather();refreshPhotos();refreshNFL();refreshMLB();refreshStocks();refreshCalendars();
  }catch(error){
   profilePreviewError=error.message;
@@ -817,7 +818,7 @@ async function refreshSharedSync(){
  try{
   const timeStarted=displayClock.mono(),status=await syncRequest('status');
   if(syncIdentityKnown&&(syncAccountId!==status.accountId||syncRole!==status.role)){
-   plexPlayback=null;plexDismissed='';newsArticles=[];newsRequestId++;familyFeedData=null;familyGeneration++;redrawNews();refreshPlexOverlay();updatePlexTiming();
+   plexPlayback=null;plexDismissed='';newsArticles=[];newsRequestId++;familyFeedData=null;familyGeneration++;managedVoyageFeed=null;managedVoyageGeneration++;remote={};redrawNews();replaceWidgetOnly('MyVoyageBoard');refreshPlexOverlay();updatePlexTiming();
    if(pairedDeviceToken||syncKey){clearLibraryCache();localStorage.removeItem('dxhome')}
    location.reload();return;
   }
@@ -836,7 +837,7 @@ async function refreshSharedSync(){
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);refreshPlex();
   }
   if(timeChanged){experienceMinute=-1;render();tick()}
-  refreshNews();refreshFamily();if(firstIdentity)refreshHouseholdFeed();
+  refreshNews();refreshFamily();refreshVoyages(firstIdentity);if(firstIdentity)refreshHouseholdFeed();
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
   if(syncRole==='none')syncError=syncInitialized?'Pair this display or sign in through Settings → Calendars.':'Sign in to your account to publish your dashboard.';
   else if(!syncConflict)syncError='';
@@ -1205,7 +1206,7 @@ function morningBriefingHTML(){
  const forecast=(Number.isFinite(Number(high))?'High '+Math.round(Number(high))+'°'+s.unit:'Forecast unavailable')+
   (rain!=null&&Number.isFinite(Number(rain))?' · '+Math.round(Number(rain))+'% chance of rain':'');
  const sports=[['NFL',nflData],['MLB',mlbData]].filter(([league,d])=>(league==='NFL'?s.sportsNFL!==false:s.sportsMLB!==false)&&d?.game&&(d.game.status?.state==='live'||d.game.status?.state==='scheduled'&&new Date(d.game.date).getTime()-dashboardEpoch()<=36*3600000&&new Date(d.game.date).getTime()>dashboardEpoch()));
- const voyage=remote.voyage||{name:s.voyageName,startDate:s.voyageDate};
+ const voyage=displayVoyages()[0]||{};
  const days=voyage.startDate?Math.ceil(((/^\d{4}-\d{2}-\d{2}$/.test(voyage.startDate)?displayClock.civilEpoch(voyage.startDate,0):new Date(voyage.startDate).getTime())-dashboardEpoch())/86400000):NaN;
  return '<div class="experience-dialog"><div class="experience-eyebrow">DIGITALOXIDE · MORNING BRIEFING</div><h2>Good morning'+(s.name?', '+esc(s.name):'')+'</h2><p>'+esc(displayFormat(dashboardNow(),{weekday:'long',month:'long',day:'numeric'}))+'</p>'+
  '<div class="experience-facts"><section><span>☀️</span><strong>Weather</strong><p>'+esc(forecast)+'</p></section>'+
@@ -1529,7 +1530,7 @@ async function refreshPlex(){
 }
 function render(){
  if(isProfilePreview&&!profilePreviewReady)return;
- resetNewsScope();resetFamilyScope();
+ resetNewsScope();resetFamilyScope();resetManagedVoyageScope();
  renderDashboardBrand();
  applyTVButtonVisibility();
  browserTVRefreshTheme();
@@ -1636,11 +1637,69 @@ function pagedCalendarHTML(){
   '<div class="tv-calendar-row"><div><strong>'+esc(row.day)+'</strong><small>'+esc(row.time)+'</small></div><span'+(homeOSPrefs.enabled?'':' title="'+esc(row.title)+'"')+'>'+esc(row.title)+'</span></div>').join('')+'</div>'+
   '<div class="tv-calendar-footer">'+(calendarPages>1?'Page '+(calendarPage+1)+' of '+calendarPages+' · '+events.length+' events':'')+'</div></div>';
 }
+// Managed service is separate from the legacy memory-only connector. An
+// authoritative empty service feed must not resurrect a manual or legacy trip.
+function managedVoyageScopeKey(){return JSON.stringify([isProfilePreview?draftPreviewId||profilePreviewId:syncAccountId,syncRole,pairedDeviceToken,syncKey])}
+function resetManagedVoyageScope(){
+ const next=managedVoyageScopeKey();if(next===managedVoyageScope)return false;
+ managedVoyageScope=next;managedVoyageFeed=null;managedVoyageGeneration++;managedVoyageBusy=false;managedVoyageLastFetch=0;voyageSlide=0;voyageLast=Date.now();return true;
+}
+async function refreshVoyages(force=false){
+ if(resetManagedVoyageScope())replaceWidgetOnly('MyVoyageBoard');
+ const allowed=isProfilePreview?profilePreviewReady:syncIdentityKnown&&syncRole!=='none';
+ if(!allowed||managedVoyageBusy||document.hidden||recoveryNativeAwake===false||!force&&Date.now()-managedVoyageLastFetch<30000)return;
+ if(navigator.onLine===false){if(managedVoyageFeed?.connected&&!managedVoyageFeed.stale){managedVoyageFeed={...managedVoyageFeed,stale:true,status:'stale'};replaceWidgetOnly('MyVoyageBoard')}return;}
+ const scope=managedVoyageScope,generation=++managedVoyageGeneration;
+ managedVoyageBusy=true;managedVoyageLastFetch=Date.now();
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+ const current=()=>scope===managedVoyageScopeKey()&&generation===managedVoyageGeneration;
+ try{
+  let result;
+  if(isProfilePreview){
+   const route=draftPreviewId?'draft-preview/'+encodeURIComponent(draftPreviewId):encodeURIComponent(profilePreviewId);
+   const response=await fetch('/api/calendar/dashboard-profiles/'+route+'/myvoyageboard',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+   if(!response.ok)throw Object.assign(Error('Preview unavailable'),{status:response.status});
+   result=await response.json();
+  }else result=await syncRequest('myvoyageboard',{signal:controller.signal});
+  if(!current())return;
+  if(!isProfilePreview&&result.accountId!==syncAccountId)throw Object.assign(Error('Account changed'),{status:409});
+  if(typeof result.connected!=='boolean'||!Array.isArray(result.voyages))throw Error('Invalid voyage response');
+  const before=JSON.stringify(managedVoyageFeed&&[managedVoyageFeed.connected,managedVoyageFeed.status,managedVoyageFeed.stale,managedVoyageFeed.voyages]);
+  const after=JSON.stringify([result.connected,result.status,result.stale,result.voyages]);
+  const previousVoyages=JSON.stringify(managedVoyageFeed?.voyages||[]);
+  managedVoyageFeed=result;
+  if(previousVoyages!==JSON.stringify(result.voyages)){voyageSlide=0;voyageLast=Date.now()}
+  if(before!==after){replaceWidgetOnly('MyVoyageBoard');tick()}
+ }catch(e){
+  if(!current())return;
+  if(e.status===401||e.status===403||e.status===409){
+   if(managedVoyageFeed){managedVoyageFeed=null;voyageSlide=0;replaceWidgetOnly('MyVoyageBoard')}
+  }else if(managedVoyageFeed?.connected&&!managedVoyageFeed.stale){
+   managedVoyageFeed={...managedVoyageFeed,stale:true,status:'stale'};replaceWidgetOnly('MyVoyageBoard');
+  }
+ }finally{clearTimeout(timeout);if(generation===managedVoyageGeneration)managedVoyageBusy=false}
+}
 function displayVoyages(){
+ resetManagedVoyageScope();
+ if(managedVoyageFeed?.connected){
+  const today=localDayKey(dashboardNow());
+  return (managedVoyageFeed.voyages||[]).filter(v=>v&&v.name&&v.startDate>=today);
+ }
  const manual={name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};
  const source=Array.isArray(remote.voyages)&&remote.voyages.length?remote.voyages:remote.voyage?[remote.voyage]:[manual];
  const valid=source.filter(v=>v&&v.name);
  return valid.length?valid:[manual];
+}
+function voyageFeedLabel(){
+ return managedVoyageFeed?.connected?(managedVoyageFeed.stale?'Last synced voyages':'MyVoyageBoard connected'):(remote.voyage||remote.voyages?.length)?'Connected feed':'Manual countdown';
+}
+function emptyVoyageHTML(){
+ if(managedVoyageFeed?.connected){
+  if(managedVoyageFeed.status==='reauth_required')return '<p>MyVoyageBoard needs reconnection.</p><p class="status">Reconnect in Admin Portal.</p>';
+  if(managedVoyageFeed.stale)return '<p>Voyage feed temporarily unavailable.</p><p class="status">Waiting for the next sync.</p>';
+  return '<p>No upcoming voyages.</p><p class="status">Booked voyages appear here automatically.</p>';
+ }
+ return '<p>No voyage connected.</p><p class="status">Connect MyVoyageBoard in Admin Portal or set a manual countdown.</p>';
 }
 function compactVoyageHTML(v){
  const list=displayVoyages();
@@ -1648,7 +1707,7 @@ function compactVoyageHTML(v){
  '<div class="tv-voyage-details"><strong class="tv-voyage-ship">'+esc(v.ship||'Next adventure')+'</strong>'+
  '<h3 title="'+esc(v.name)+'">'+esc(v.name)+'</h3><small>'+esc(v.port||'')+'</small>'+
  '<small class="tv-voyage-label">UNTIL DEPARTURE</small><div id="countdown" data-date="'+esc(v.startDate||'')+'"></div>'+
- (list.length>1?'<small>'+((voyageSlide%list.length)+1)+' of '+list.length+' voyages</small>':'')+'</div></div>';
+ (list.length>1?'<small>'+((voyageSlide%list.length)+1)+' of '+list.length+' voyages</small>':'')+(managedVoyageFeed?.connected&&managedVoyageFeed.stale?'<small class="status">Last synced voyages</small>':'')+'</div></div>';
 }
 function rotateCompactCards(){
  if(!browserFourCardActive()||document.hidden)return;
@@ -1894,9 +1953,9 @@ if(n==='Calendar'){
 }
 if(n==='Now Playing'){const m=remote.music;return m?.title?'<h3>'+esc(m.title)+'</h3><p>'+esc(m.artist)+'</p><small>'+esc(m.device||'')+' · '+esc(m.state||'')+'</small>':'<p>♫ No playback source connected.</p><p class="status">Apple Music / Apple TV require a compatible private connector.</p>'}
 if(n==='MyVoyageBoard'){
- const v=browserFourCardActive()?displayVoyages()[voyageSlide%Math.max(1,displayVoyages().length)]||{}:remote.voyage||{name:s.voyageName,startDate:s.voyageDate,ship:s.voyageShip,port:s.voyagePort};
+ const voyages=displayVoyages(),v=voyages[browserFourCardActive()?voyageSlide%Math.max(1,voyages.length):0]||{};
  if(browserFourCardActive()&&v.name)return compactVoyageHTML(v);
- return v.name?shipPhotoHTML(v.ship)+'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+(remote.voyage?'Connected feed':'Manual countdown')+'</small><p class="optional-nav"><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':'<p>No voyage connected.</p><p class="status">Enter a manual countdown or configure your read-only voyage feed.</p>';
+ return v.name?shipPhotoHTML(v.ship)+'<h3>'+esc(v.name)+'</h3><p class="accent">'+esc(v.ship)+'</p><small>'+esc(v.port)+'</small><div class="big" id="countdown" data-date="'+esc(v.startDate)+'"></div><small>'+esc(voyageFeedLabel())+'</small><p class="optional-nav"><a href="https://myvoyageboard.com" target="_blank" rel="noopener">Open MyVoyageBoard</a></p>':emptyVoyageHTML();
 }
 if(n==='Home Energy'){
  const mapped=ecoData?.readings||{};
@@ -2951,7 +3010,7 @@ async function refreshPhotos(fresh=false){
 }
 
 let lastDisplayDay="";
-function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=dashboardNow(),p=displayClock.parts(d),h=p.hour,day=localDayKey(d);if(lastDisplayDay&&day!==lastDisplayDay){lastDisplayDay=day;replaceWidgetOnly('Calendar');replaceWidgetOnly('Birthdays & Holidays');updateClockInfo()}lastDisplayDay=day;if(p.minute!==experienceMinute){experienceMinute=p.minute;applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=displayFormat(d,{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:(homeOSPrefs.clockFormat||s.format)==='12'},'en-US');const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=displayFormat(d,{hour:'numeric',minute:'2-digit',hour12:(homeOSPrefs.clockFormat||s.format)==='12'});if($('remoteClockDate'))$('remoteClockDate').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
+function tick(){if(morningEndsAt)updateExperienceProgress('morningProgress',morningEndsAt,morningDuration);if(reminderEndsAt)updateExperienceProgress('reminderProgress',reminderEndsAt,reminderDuration);const d=dashboardNow(),p=displayClock.parts(d),h=p.hour,day=localDayKey(d);if(lastDisplayDay&&day!==lastDisplayDay){lastDisplayDay=day;replaceWidgetOnly('Calendar');replaceWidgetOnly('Birthdays & Holidays');replaceWidgetOnly('MyVoyageBoard');updateClockInfo()}lastDisplayDay=day;if(p.minute!==experienceMinute){experienceMinute=p.minute;applyLivingBackground();maybeShowMorningBriefing();updateClockInfo()}$('greeting').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+(s.name?', '+s.name:'');if($('time')){const time=$('time'),next=displayFormat(d,{hour:'numeric',minute:'2-digit',...(s.seconds?{second:'2-digit'}:{}),hour12:(homeOSPrefs.clockFormat||s.format)==='12'},'en-US');const widthKey=next.replace(/\d/g,'0');if(time.dataset.widthKey!==widthKey){time.dataset.widthKey=widthKey;if(time.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}time.textContent=next;}if($('date'))$('date').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'});if($('remoteClockTime'))$('remoteClockTime').textContent=displayFormat(d,{hour:'numeric',minute:'2-digit',hour12:(homeOSPrefs.clockFormat||s.format)==='12'});if($('remoteClockDate'))$('remoteClockDate').textContent=displayFormat(d,{weekday:'long',month:'long',day:'numeric'});const next=$('grid')?.querySelector('.next-event-timer');
  if(next){const remaining=new Date(next.dataset.nextEvent).getTime()-dashboardEpoch();next.textContent=remaining<=0?'Starting now':remaining<3600000?Math.ceil(remaining/60000)+' min':remaining<86400000?Math.floor(remaining/3600000)+'h '+Math.ceil((remaining%3600000)/60000)+'m':Math.ceil(remaining/86400000)+'d away'}
  const kickoff=$('grid')?.querySelector('.nfl-kickoff');
  if(kickoff){
@@ -3095,7 +3154,7 @@ top+='<p class="status" id="calendarMessage">'+esc(calendarError)+'</p>'+calenda
 p.innerHTML=top;
 }
 if(tab==='Music & TV')p.innerHTML='<p>Apple Music and Apple TV now-playing data require Digitaloxide Connect or a compatible Home Assistant / Mac source. Configure a feed in Connections.</p>';
-if(tab==='MyVoyageBoard')p.innerHTML='<p>Enter your voyage and ship. The photo is automatically selected from MyVoyageBoard ship images; no upload needed.</p>'+field('voyageName','Voyage name')+field('voyageDate','Departure date','date')+field('voyageShip','Ship')+'<div id="shipPreview">'+shipPhotoHTML(s.voyageShip,true)+'</div>'+field('voyagePort','Departure port')+'<p class="status">Photo is matched by ship name. If no matching image exists, a placeholder appears.</p>';
+if(tab==='MyVoyageBoard')p.innerHTML='<p>Connect once in <a href="/admin#services/voyage">Admin Portal → Connected Services → MyVoyageBoard</a>. All authorized displays receive the saved voyage feed.</p><p>Manual fallback when disconnected:</p>'+field('voyageName','Voyage name')+field('voyageDate','Departure date','date')+field('voyageShip','Ship')+'<div id="shipPreview">'+shipPhotoHTML(s.voyageShip,true)+'</div>'+field('voyagePort','Departure port')+'<p class="status">Photo is matched by ship name. If no matching image exists, a placeholder appears.</p>';
 if(tab==='Home Energy'){
  let h='<h3>EcoFlow · Automatic monitoring</h3><p class="status">Connect the official EcoFlow Developer API to read a power station. Keys remain encrypted on your private Digitaloxide server; readings refresh every 5 minutes.</p>';
  if(!calendarStatus.authenticated)h+='<p class="status">Unlock Calendar Connect under Settings → Calendars first. Home Energy uses the same private login to protect your device information.</p>';
@@ -3129,7 +3188,7 @@ if(tab==='Sports')p.innerHTML='<h3>Sports tracker — NFL & MLB</h3><p class="st
  '<p><button id="refreshSports">Refresh sports status</button></p><p class="status">'+esc(nflError||'NFL data: ESPN public feed')+' · '+esc(mlbError||'MLB data: ESPN public feed')+'</p>'+
  '<p class="status">Live scores check about once per minute. Data may be delayed. When enabled, the Sports card skips off-season leagues. If neither selected team is active, the card hides until games approach.</p>';
 if(tab==='Widgets')p.innerHTML='<p>All dashboards use four rotating boxes plus a full-width market and facts strip.</p><p><a href="/admin#settings/widgets">Configure dashboard boxes in Admin</a></p><p><a href="/admin#profiles">Create or edit dashboard profiles</a></p>';
-if(tab==='Connections'){p.innerHTML=field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
+if(tab==='Connections'){p.innerHTML='<p>For MyVoyageBoard, use <a href="/admin#services/voyage">the permanent Admin Portal connection</a>. This legacy connector remains available for other read-only feeds.</p>'+field('connect','HTTPS connector endpoint')+'<label>Read-only token (memory only; not saved)</label><input id="token" type="password" autocomplete="off"><p><button id="test">Connect / refresh</button> <button id="disconnect">Disconnect</button></p><p class="status">Never enter a personal password or administrator token.</p>';$('token').value=token}
 if(tab==='Backup')p.innerHTML='<button id="export">Export settings</button><label>Restore settings</label><input id="restore" type="file" accept=".json">';
 if(syncRole==='display'&&tab!=='Dashboard Sync')p.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.key==='fitScreen'||el.dataset.key==='displayMode')return;el.disabled=true;});
 }
@@ -3352,7 +3411,7 @@ if(homeOSSettingsButton){
   }finally{homeOSSettingsButton.disabled=false;}
  });
 }
-render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
+render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);setInterval(()=>refreshVoyages(),30000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
 if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,5*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&recoveryNativeAwake!==false&&$('photoSlide')&&!$('photoSlide').dataset.pendingSrc&&!photoFailures&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
@@ -3677,7 +3736,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now(
 function recoverWidgets(reason){
  if(isProfilePreview||document.hidden||recoveryNativeAwake===false||navigator.onLine===false||Date.now()-recoveryLastWake<30000)return;
  recoveryLastWake=Date.now();logRecovery(reason);
- for(const refresh of [refreshWeather,refreshStocks,refreshCalendars,refreshNFL,refreshMLB,refreshPlex,refreshHouseholdFeed,refreshNews,refreshSharedSync]){
+ for(const refresh of [refreshWeather,refreshStocks,refreshCalendars,refreshNFL,refreshMLB,refreshPlex,refreshHouseholdFeed,refreshNews,refreshSharedSync,()=>refreshVoyages(true)]){
   Promise.resolve().then(()=>refresh()).catch(()=>{});
  }
  if(parsePhotoAlbum(s.photoAlbum))refreshPhotos(true);

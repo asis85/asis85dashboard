@@ -15,6 +15,9 @@ const events=[{title:'Calendar test event',date:new Date(testTime.getTime()+30*6
 const config={zip:'10001',place:{name:'New York, New York',lat:40.75,lon:-73.99},dashboardTitle:'Example Home',dashboardSubtitle:'Living room',dashboardSubtitleVisible:true,name:'Example User',theme:'dark',widgets:layout.names,hidden:[],tvSlots:layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0})),tvBrowserStyle:false,bottomStripEnabled:true,bottomStripMode:'both',bottomStripSeconds:10,bottomStripHeight:14,stockTickerMovement:'rotate',stockTickerStyle:'compact',eventReminderEnabled:true,eventReminderLead:'30',eventReminderSeconds:'15',clockInfoLeft:'event',stockSymbols:'AAPL,MSFT,NVDA,AMZN,GOOG,TSLA',sportsNFL:false,sportsMLB:false};
 const quotes=config.stockSymbols.split(',').map((symbol,i)=>({symbol,currency:'USD',price:100+i,previous:98+i,openPrice:99+i,state:'REGULAR',name:'Example '+symbol,logoAvailable:true,chart:[98,99,100+i]}));
 let savedSettings,previewSettings,pairedRequest,plexPlayback=null,pairedNight=false;
+const voyageToken='mvbcc_fixture.'+'a'.repeat(64),voyageEndpoint='https://myvoyageboard.com/api/dashboard-feed.php?timezone=America%2FLos_Angeles';
+const fixtureVoyages=[{name:'Alaska Adventure',ship:'Norwegian Aqua',startDate:'2031-08-01',port:'Seattle'},{name:'Caribbean Voyage',ship:'Norwegian Bliss',startDate:'2031-09-01',port:'Miami'}];
+let voyageFixture={connected:false,status:'not_connected',stale:false,lastSuccessfulSync:null,voyages:[],voyage:null,endpoint:''};
 let choresFixture={day:'2026-12-16',members:[],tasks:[],schedule:null};
 let householdFixture={occasions:[],messages:[]};
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
@@ -39,6 +42,13 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{})};
    }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',logoIndex:0,url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000},{title:'Western Washington forecast',source:'KING 5',category:'rss',categoryLabel:'Local News',logoIndex:0,url:'https://www.king5.com/article',publishedAt:testTime.getTime()-180000}],publisherLogos:[publisherLogo],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
+   else if(p==='/integrations/myvoyageboard'||p==='/integrations/myvoyageboard/refresh'){
+    if(method==='PUT'){
+     assert.deepEqual(route.request().postDataJSON(),{endpoint:voyageEndpoint,token:voyageToken});
+     voyageFixture={connected:true,status:'connected',stale:false,lastSuccessfulSync:Date.now(),lastAttempt:Date.now(),voyages:fixtureVoyages,voyage:fixtureVoyages[0],endpoint:voyageEndpoint,error:''};
+    }else if(method==='DELETE')voyageFixture={connected:false,status:'not_connected',stale:false,lastSuccessfulSync:null,voyages:[],voyage:null,endpoint:''};
+    body=voyageFixture;
+   }else if(p.endsWith('/myvoyageboard')){const {endpoint,...safe}=voyageFixture;body={...safe,accountId:'admin'}}
    else if(p==='/integrations/plex')body={configured:true,source:{plexConfigured:true},sessions:[],history:[]};
    else if(p==='/dashboard-sync/plex'||p.endsWith('/plex'))body={playback:plexPlayback};
    else if(p.endsWith('/family-calendar'))body=familyFixture;
@@ -570,11 +580,34 @@ function landscape(bounds){
   assert.ok(await admin.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await admin.setViewportSize({width:1440,height:900});
   await admin.locator('[data-service="voyage"]').click();
+  await admin.locator('#voyageConnectionStatus').getByText('Not connected',{exact:true}).waitFor();
+  await admin.locator('#voyageEndpoint').fill(voyageEndpoint);
+  await admin.locator('#voyageAccessToken').fill(voyageToken);
+  await admin.locator('#voyageConnect').click();
+  await admin.locator('#voyageConnectionStatus').getByText('Connected',{exact:true}).waitFor();
+  assert.equal(await admin.locator('#voyageAccessToken').inputValue(),'');
+  assert.match(await admin.locator('#voyageUpcoming').innerText(),/Alaska Adventure/);
+  assert(!JSON.stringify(await admin.evaluate(()=>({...localStorage,...sessionStorage}))).includes(voyageToken));
+  await admin.locator('#voyageRefresh').click();
+  await admin.locator('#voyageActionMessage').getByText('Voyages synchronized.').waitFor();
+  const voyagePage=await browser.newPage({viewport:{width:1920,height:1080}});
+  const voyageErrors=await fixtures(voyagePage,'display',false,{zone:'America/Los_Angeles',epoch:Date.parse('2031-01-01T12:00:00Z')});
+  await voyagePage.goto(base);
+  await voyagePage.waitForFunction(()=>syncIdentityKnown&&syncRole==='display'&&managedVoyageFeed?.connected);
+  await voyagePage.evaluate(()=>{s.tvBrowserSlots=[{id:0,widgets:['MyVoyageBoard'],seconds:0},{id:1,widgets:['Clock'],seconds:0},{id:2,widgets:['Calendar'],seconds:0},{id:3,widgets:['Photos'],seconds:0}];render()});
+  const voyageCard=voyagePage.locator('#grid [data-widget="MyVoyageBoard"]');
+  await voyageCard.getByText('Alaska Adventure',{exact:true}).waitFor();
+  await voyagePage.evaluate(()=>{voyageLast=Date.now()-31000;rotateCompactCards()});
+  await voyageCard.getByText('Caribbean Voyage',{exact:true}).waitFor();
+  assert(!JSON.stringify(await voyagePage.evaluate(()=>({...localStorage,...sessionStorage}))).includes(voyageToken));
+  await voyagePage.close();
+  assert.deepEqual(voyageErrors,[]);
   await admin.locator('#serviceVoyageProfile').click();
   assert.equal(await admin.locator('#profileSelect').inputValue(),profileId);
   assert.equal(await admin.locator('#profilePhotoInterval').inputValue(),'60');
   assert.equal(await admin.locator('[data-widget-choice="voyage"]').getAttribute('aria-pressed'),'true');
   assert.equal(await admin.locator('#profileAssignmentSection').isVisible(),false);
+  voyageFixture={connected:false,status:'not_connected',stale:false,lastSuccessfulSync:null,voyages:[],voyage:null,endpoint:''};
   // Reopen a clean saved profile: compact assignment button, optional dialog.
   admin.on('dialog',dialog=>dialog.accept());
   await admin.locator('#profileSelect').selectOption('__default__');

@@ -2032,18 +2032,76 @@ $('plexClearSource').onclick=e=>savePlexSource({clearPlex:true},e.currentTarget)
 $('plexSaveTMDB').onclick=e=>{if(!$('plexTMDBToken').value.trim())return message('Enter your TMDB read access token');savePlexSource({tmdbToken:$('plexTMDBToken').value.trim()},e.currentTarget)};
 $('plexClearTMDB').onclick=e=>savePlexSource({clearTMDB:true},e.currentTarget);
 $('plexRefresh').onclick=loadPlexAdmin;$('plexOpenProfiles').onclick=()=>navigate('profiles','smart/plex');
+let voyageAdminReady=false,voyageAdminBusy=false,voyageEndpointDirty=false,voyageAdminSequence=0,voyageAdminConnected=false;
+const voyageDefaultEndpoint=()=>{
+ const u=new URL('https://myvoyageboard.com/api/dashboard-feed.php');
+ try{const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;if(zone)u.searchParams.set('timezone',zone)}catch{}
+ return u.href;
+};
+function voyageStatusLabel(data){
+ return !data.connected?'Not connected':data.status==='reauth_required'?'Reconnect required':data.stale?'Last known data':'Connected';
+}
+function voyageAdminButtons(){
+ $('voyageConnect').disabled=!voyageAdminReady||voyageAdminBusy;
+ $('voyageRefresh').disabled=!voyageAdminReady||voyageAdminBusy||!voyageAdminConnected;
+ $('voyageDisconnect').disabled=!voyageAdminReady||voyageAdminBusy||!voyageAdminConnected;
+}
+function renderVoyageAdmin(data){
+ if(typeof data.connected!=='boolean'||!Array.isArray(data.voyages))throw Error('MyVoyageBoard service is not available yet.');
+ voyageAdminReady=true;voyageAdminConnected=data.connected===true;
+ const status=$('voyageConnectionStatus');
+ status.textContent=voyageStatusLabel(data);status.classList.toggle('online',voyageAdminConnected&&data.status==='connected');
+ if(!voyageEndpointDirty)$('voyageEndpoint').value=data.endpoint||voyageDefaultEndpoint();
+ $('voyageSyncDetails').textContent=(data.lastSuccessfulSync?'Last successful sync: '+new Date(data.lastSuccessfulSync).toLocaleString():'No successful sync yet')+(data.lastAttempt?' · Last attempt: '+new Date(data.lastAttempt).toLocaleString():'')+(data.error?' · '+data.error:'');
+ const rows=Array.isArray(data.voyages)?data.voyages:[];
+ $('voyageUpcoming').innerHTML=rows.length?rows.map(v=>'<p><strong>'+esc(v.name)+'</strong><br><span class="subtle">'+esc([v.ship,v.startDate,v.port].filter(Boolean).join(' · '))+'</span></p>').join(''):'<p class="subtle">'+(voyageAdminConnected?'No upcoming voyages available.':'Connect your account to load upcoming voyages.')+'</p>';
+ voyageAdminButtons();
+}
+async function loadVoyageAdmin(){
+ if(voyageAdminBusy)return;
+ const sequence=++voyageAdminSequence,owner=account?.id;
+ try{const data=await api('/integrations/myvoyageboard');if(sequence===voyageAdminSequence&&owner===account?.id&&activeService==='voyage')renderVoyageAdmin(data)}
+ catch(e){if(sequence===voyageAdminSequence&&owner===account?.id&&activeService==='voyage'){
+  voyageAdminReady=false;voyageAdminButtons();$('voyageConnectionStatus').textContent='Status unavailable';$('voyageSyncDetails').textContent=e.message;
+ }}
+}
+async function voyageAction(action){
+ if(voyageAdminBusy||!voyageAdminReady)return;
+ const endpoint=$('voyageEndpoint').value.trim(),token=$('voyageAccessToken').value.trim();
+ if(action==='connect'&&(!endpoint||!token)){$('voyageActionMessage').textContent='Enter the endpoint and read-only token.';return}
+ if(action==='disconnect'&&!confirm('Disconnect MyVoyageBoard and clear its cached voyages on every authorized display?'))return;
+ $('voyageAccessToken').value='';voyageAdminBusy=true;voyageAdminButtons();
+ const sequence=++voyageAdminSequence,owner=account?.id;
+ $('voyageActionMessage').textContent=action==='connect'?'Testing the connection…':action==='refresh'?'Syncing voyages…':'Disconnecting…';
+ try{
+  const result=action==='connect'?await api('/integrations/myvoyageboard',{method:'PUT',body:{endpoint,token}}):action==='refresh'?await api('/integrations/myvoyageboard/refresh',{method:'POST'}):await api('/integrations/myvoyageboard',{method:'DELETE'});
+  if(sequence!==voyageAdminSequence||owner!==account?.id||activeService!=='voyage')return;
+  voyageEndpointDirty=false;renderVoyageAdmin(result);
+  $('voyageActionMessage').textContent=action==='disconnect'?'Disconnected. Saved manual countdowns are unchanged.':result.status==='connected'?(action==='connect'?'Connection saved. Authorized displays will update automatically.':'Voyages synchronized.'):(result.error||'Using the last available voyage data.');
+ }catch(e){
+  if(sequence===voyageAdminSequence&&owner===account?.id&&activeService==='voyage')$('voyageActionMessage').textContent=e.message;
+ }finally{voyageAdminBusy=false;voyageAdminButtons();if(sequence!==voyageAdminSequence&&activeService==='voyage'&&activePage==='services')loadVoyageAdmin()}
+}
+$('voyageEndpoint').addEventListener('input',()=>{voyageEndpointDirty=true});
+$('voyageConnect').onclick=()=>voyageAction('connect');
+$('voyageRefresh').onclick=()=>voyageAction('refresh');
+$('voyageDisconnect').onclick=()=>voyageAction('disconnect');
+window.addEventListener('pagehide',()=>{$('voyageAccessToken').value=''});
+setInterval(()=>{if(activePage==='services'&&activeService==='voyage'&&!document.hidden&&!$('appView').hidden)loadVoyageAdmin()},30000);
 let activeService='',serviceStatusSequence=0;
 const serviceNames=['plex','calendars','voyage'];
 async function loadServiceStatuses(){
  const sequence=++serviceStatusSequence;
  const update=(id,label,online=false)=>{if(sequence!==serviceStatusSequence)return;$(id).textContent=label;$(id).classList.toggle('online',online)};
- update('servicePlexStatus','Checking…');update('serviceCalendarStatus','Checking…');
+ update('servicePlexStatus','Checking…');update('serviceCalendarStatus','Checking…');update('serviceVoyageStatus','Checking…');
  await Promise.all([
   api('/integrations/plex').then(data=>update('servicePlexStatus',data.configured?'Webhook enabled':'Not connected',Boolean(data.configured))).catch(()=>update('servicePlexStatus','Status unavailable')),
+  api('/integrations/myvoyageboard').then(data=>update('serviceVoyageStatus',voyageStatusLabel(data),data.status==='connected')).catch(()=>update('serviceVoyageStatus','Status unavailable')),
   api('/status').then(data=>{const count=Array.isArray(data.connected)?data.connected.length:0;update('serviceCalendarStatus',!data.authenticated?'Status unavailable':count?count+' provider'+(count===1?'':'s')+' connected':'Not connected',Boolean(data.authenticated&&count))}).catch(()=>update('serviceCalendarStatus','Status unavailable'))
  ]);
 }
 function showService(setting){
+ if(setting!=='voyage'){$('voyageAccessToken').value='';voyageEndpointDirty=false;voyageAdminSequence++}
  activeService=serviceNames.includes(setting)?setting:'';
  $('serviceTabs').querySelectorAll('[data-service-section]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.serviceSection===activeService)));
  $('serviceGrid').hidden=Boolean(activeService);
@@ -2051,6 +2109,7 @@ function showService(setting){
  document.querySelectorAll('[data-service-panel]').forEach(panel=>panel.hidden=panel.dataset.servicePanel!==activeService);
  if(activeService==='plex')loadPlexAdmin();
  else if(activeService==='calendars'){renderEditor();loadCalendarAdmin()}
+ else if(activeService==='voyage')loadVoyageAdmin();
  else if(!activeService)loadServiceStatuses();
 }
 $('serviceGrid').onclick=e=>{const button=e.target.closest('[data-service]');if(button)navigate('services',button.dataset.service)};
@@ -2079,6 +2138,7 @@ function showSharedSection(page,setting){
 for(const page of Object.keys(sharedSections))$('page-'+page).addEventListener('click',e=>{const b=e.target.closest('[data-workspace-tab]');if(b)navigate(page,b.dataset.workspaceTab)});
 window.addEventListener('beforeunload',e=>{if(profileChanged||deviceDirty.size||deviceBusy){e.preventDefault();e.returnValue=''}});
 function navigate(page,setting=null,writeHash=true){
+ if(page!=='services'&&activeService==='voyage'){$('voyageAccessToken').value='';voyageEndpointDirty=false;voyageAdminSequence++;activeService=''}
  let legacyDestination=false;
  if(page==='plex'){page='services';setting='plex'}
  if(page==='settings'){
