@@ -605,6 +605,7 @@ function landscape(bounds){
   assert.equal(await shipFrame.locator('img').evaluate(el=>getComputedStyle(el).objectFit),'contain','Ship photos remain uncropped');
   const checkVoyageLayout=async (expected)=>{
    await voyageCard.locator(expected==='stacked'?'.tv-voyage.stacked':'.tv-voyage:not(.stacked)').waitFor();
+   await voyagePage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const bounds=await voyageCard.evaluate(card=>{
     const box=card.querySelector('.widget-content'),photo=card.querySelector('.ship-photo-wrap'),details=card.querySelector('.tv-voyage-details');
     const r=el=>{const {top,bottom,left,right,width,height}=el.getBoundingClientRect();return {top,bottom,left,right,width,height}};
@@ -614,8 +615,8 @@ function landscape(bounds){
     assert.ok(bounds.photo.bottom<=bounds.details.top+2,'Photo is above details');
     assert.ok(bounds.details.width>=bounds.content.width-3,'Stacked details use the entire card width');
    }else assert.ok(bounds.photo.right<=bounds.details.left+2,'Side-by-side photo and details');
-   assert.ok(bounds.photo.height>15&&bounds.details.bottom<=bounds.content.bottom+3,'Voyage card fits without clipping its photo or countdown');
-   assert.ok(bounds.overflow<=3,'Voyage card does not scroll');
+   assert.ok(bounds.photo.height>15&&bounds.details.bottom<=bounds.content.bottom+3,'Voyage card fits without clipping its photo or countdown: '+JSON.stringify(bounds));
+   assert.ok(bounds.overflow<=3,'Voyage card does not scroll: '+JSON.stringify(bounds));
   };
   await checkVoyageLayout('stacked');
   await voyagePage.evaluate(()=>{s.voyagePhotoLayout='side';render()});
