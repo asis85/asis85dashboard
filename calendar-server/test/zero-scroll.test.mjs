@@ -15,6 +15,8 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
   const homeOSPrefs={enabled:false};
   let calendarPage=0,calendarPageSize=3,calendarPages=1,calendarPageLast=0,calendarListSignature='',calendarStale=false,calendarEvents=[],calendarStatus={authenticated:true},syncRole='display',calendarError='';
   let voyageSlide=0,voyageLast=0,remote={voyages:[{name:'Caribbean',ship:'Viva',startDate:'2027-01-01'},{name:'Alaska',ship:'Bliss',startDate:'2027-06-01'}]};
+  const isProfilePreview=false,draftPreviewId='',profilePreviewId='',syncAccountId='fixture',pairedDeviceToken='fixture-token',syncKey='';
+  let managedVoyageFeed=null,managedVoyageScope='',managedVoyageGeneration=0,managedVoyageBusy=false,managedVoyageLastFetch=0;
   const displayClock=DashboardTime.create(),dashboardNow=()=>new Date(displayClock.now()),dashboardEpoch=()=>displayClock.now(),displayFormat=(date,opts,locale)=>displayClock.format(date,opts,locale);
   const today=dashboardNow(), localDayKey=d=>displayClock.dayKey(d);
   const eventDayKey=e=>e.date,shortDayLabel=d=>d,isDisplayAllDay=()=>true;
@@ -24,7 +26,7 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
   const ico=()=> '☀️',weatherDescription=()=> 'Clear',shipPhotoHTML=()=>'<div class="ship-photo-wrap">Ship photo</div>';
   const browserFourCardActive=()=>true,widget=()=>'',tick=()=>{};
   function replaceWidgetOnly(name){if(name==='Calendar')document.querySelector('.widget-content').innerHTML=pagedCalendarHTML()}
-  `+compact+`window.todayHTML=()=>compactWeatherHTML("Today's Weather");window.weekHTML=()=>compactWeatherHTML('7-Day Forecast');
+  `+compact+`resetManagedVoyageScope();window.todayHTML=()=>compactWeatherHTML("Today's Weather");window.weekHTML=()=>compactWeatherHTML('7-Day Forecast');
   window.advance=()=>{calendarPageLast=0;voyageLast=0;rotateCompactCards()};
   window.voyage=()=>compactVoyageHTML(displayVoyages()[voyageSlide%displayVoyages().length]);
   window.calendar=()=>pagedCalendarHTML();window.homeOS=enabled=>{homeOSPrefs.enabled=enabled};window.setWeatherSlide=()=>{weatherSlide=1};
