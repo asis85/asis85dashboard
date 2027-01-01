@@ -170,7 +170,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.15';
+const DASHBOARD_VERSION='4.15.16';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1895,8 +1895,8 @@ function saveScreenSchedule(device,req,res){
  }
  res.json({screenSchedule:screenScheduleFor(device)});
 }
-// Schedule layout modes per device, never per shared profile. Native clients
-// ignore this additive control; browser dashboards evaluate in their own zone.
+// Schedule layout modes per device, never per shared profile. Browser clients
+// and native clients advertising layout support evaluate in their display zone.
 app.put('/display/devices/:id/layout-schedule',guard,(req,res)=>{
  const device=state.displayDevices?.[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Display not found'});
@@ -1950,6 +1950,7 @@ function safeDevice(device){
   lastSeen:heartbeat?.lastSeen||null,online:!!heartbeat&&Date.now()-heartbeat.lastSeen<75000,
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
+  supportsNativeLayouts:device.supportsNativeLayouts===true&&['apple-tvos-native','apple-ipados-native'].includes(heartbeat?.client||device.client),
   dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   displayTimeZone:displayZoneOverride(device)||'inherit',assignedTimeZone:assignedDisplayZone(device),effectiveTimeZone:deviceTimeZone(device),
   displayColorOverride:!!(device.controls.backgroundColor||device.controls.textColor),
@@ -2123,6 +2124,11 @@ app.post('/display/heartbeat',(req,res)=>{
  const client=String(b.client||device.client||'dashboard').slice(0,30);
  if(device.client!==client){device.client=client;persist()}
  if(b.supportsScreenSchedule===true&&client==='home-os'&&device.supportsScreenSchedule!==true){device.supportsScreenSchedule=true;persist()}
+ // Capability is reported on each native heartbeat; a downgrade clears it.
+ if(['apple-tvos-native','apple-ipados-native'].includes(client)){
+  const supportsNativeLayouts=b.supportsNativeLayouts===true;
+  if(device.supportsNativeLayouts!==supportsNativeLayouts){device.supportsNativeLayouts=supportsNativeLayouts;persist()}
+ }else if(device.supportsNativeLayouts===true){device.supportsNativeLayouts=false;persist()}
  // The independent startup heartbeat does not carry release state. Preserve the latest app report.
  const previous=displayHeartbeats.get(device.id);
  const validVersion=value=>typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value);

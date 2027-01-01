@@ -125,3 +125,7 @@ News now loads when selected in any saved browser layout, even if the classic la
 ### v4.15.15: Clearer layout scheduling
 
 Connected Displays now separates Layout schedule from Screen schedule. A labeled on/off switch explains the default and scheduled behavior, and an empty state explains how to add a layout change. The existing per-display saved schedules and API remain unchanged.
+
+### v4.15.16: Native layout scheduling capability
+
+Apple TV and iPad Dashboard 1.2 Build 34 and newer report support for the layout library on their device-token-authenticated heartbeat. Their Layout schedule tab becomes editable after the updated client connects; older native builds retain the Classic Grid and display upgrade instructions. The setting remains isolated to each paired display.
