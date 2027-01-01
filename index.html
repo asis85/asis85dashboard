@@ -745,7 +745,7 @@ body.browser-apple-tv.remote-night-clock main{display:grid!important;place-items
 .tv-calendar-row small{font-size:.75em;color:var(--muted);white-space:nowrap}
 .tv-calendar-row>span{font-weight:600;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tv-calendar-footer{font-size:.72em;color:var(--muted);line-height:1.35;min-height:1.35em;margin-top:3px;text-align:right}
-.tv-voyage{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:clamp(8px,1.2vw,20px);align-items:center;min-height:0;height:100%}
+.tv-voyage{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:clamp(8px,1.2vw,20px);align-items:center;min-height:0;height:100%}
 .tv-voyage.no-photo{grid-template-columns:minmax(0,1fr)}
 .tv-voyage .ship-photo-wrap{margin:0;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;background:transparent}
 .tv-voyage .ship-photo{height:auto!important;max-height:100%;width:100%;object-fit:contain;border-radius:12px}
@@ -962,7 +962,13 @@ body.browser-apple-tv #grid.browser-four-grid>.browser-four-card[data-widget="Cl
 .tv-voyage.stacked .ship-photo{width:auto;max-width:100%;height:auto!important;max-height:100%;object-fit:contain}
 .tv-voyage.stacked.flowing{height:auto;grid-template-rows:minmax(90px,170px) auto}
 .tv-voyage.stacked.flowing .ship-photo-wrap{height:100%}
-.tv-voyage.stacked .tv-voyage-details,.tv-voyage.no-photo .tv-voyage-details{transform:none;align-items:center;text-align:center;gap:.17em;font-size:calc(clamp(12px,1.1vw,20px)*var(--readability-scale,1)*var(--voyage-fit,1));min-width:0;line-height:1.12}
+.tv-voyage.flowing:not(.stacked){height:auto;grid-template-rows:auto}
+.tv-voyage .tv-voyage-details{transform:none;min-width:0;min-height:0;gap:.23em;font-size:calc(clamp(12px,1.1vw,20px)*var(--readability-scale,1)*var(--voyage-fit,1));line-height:1.12}
+.tv-voyage .tv-voyage-ship{font-size:1.25em}
+.tv-voyage .tv-voyage-details h3{font-size:1.12em}
+.tv-voyage .tv-voyage-details small{font-size:.86em}
+.tv-voyage #countdown{font-size:1.95em}
+.tv-voyage.stacked .tv-voyage-details,.tv-voyage.no-photo .tv-voyage-details{align-items:center;text-align:center;gap:.17em}
 .tv-voyage.stacked .tv-voyage-ship,.tv-voyage.no-photo .tv-voyage-ship{font-size:1.25em}
 body.browser-apple-tv .tv-voyage.stacked .tv-voyage-details h3,body.browser-apple-tv .tv-voyage.no-photo .tv-voyage-details h3{font-size:1.12em;-webkit-line-clamp:3}
 .tv-voyage.stacked .tv-voyage-details small,.tv-voyage.no-photo .tv-voyage-details small{font-size:.86em}
