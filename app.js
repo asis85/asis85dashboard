@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.12';
+const DASHBOARD_VERSION='4.15.13';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -130,7 +130,7 @@ const sharedFields=[
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','dashboardTitleColor','dashboardSubtitleColor','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
- 'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
+ 'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','browserLayoutMode','browserLayoutSlots','browserLayoutSplit','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
  'photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','events',
  'voyageName','voyageDate','voyageShip','voyagePort','voyageShowPhoto','voyageShowCountdown','voyageRotateSeconds','voyagePhotoLayout',
@@ -149,8 +149,26 @@ let browserTVColors={backgroundColor:null,textColor:null};
 let displayAppearance=null,inheritedAppearance=null,activeAppearance=null;
 if(dedicatedDisplay&&s.cachedDisplayAppearance){try{displayAppearance=Appearance.validate(s.cachedDisplayAppearance);inheritedAppearance=s.cachedInheritedAppearance||null}catch{}}
 
-let browserTVSlide=[0,0,0,0],browserTVLast=[0,0,0,0];
+let browserTVSlide=[0,0,0,0,0,0],browserTVLast=[0,0,0,0,0,0];
 let browserTVLayoutSignature='';
+let activeBrowserMode=null,displayLayoutSchedule=dedicatedDisplay?s.cachedLayoutSchedule||null:null;
+function desiredBrowserMode(){
+ const t=displayClock.parts(dashboardNow());
+ return DashboardLayout.scheduledLayout(s,pairedDeviceToken&&!isProfilePreview?displayLayoutSchedule:null,t.hour*60+t.minute);
+}
+function layoutTransitionBlocked(){
+ return ['gameTakeover','plexOverlay','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay','photoFrame','calendarOverlay','tvPairOverlay'].some(id=>$(id)?.hidden===false)||$('dlg')?.open||$('displayProfileDialog')?.open;
+}
+function syncBrowserLayoutMode(){
+ const mode=desiredBrowserMode();
+ if(activeBrowserMode===mode)return false;
+ if(activeBrowserMode&&displayLayoutSchedule?.enabled===true&&layoutTransitionBlocked())return false;
+ activeBrowserMode=mode;browserTVSlide=[0,0,0,0,0,0];browserTVLast=[0,0,0,0,0,0];browserTVLayoutSignature='';return true;
+}
+function refreshLayoutSchedule(){
+ if(!pairedDeviceToken||isProfilePreview||document.hidden)return;
+ if(syncBrowserLayoutMode()){render();refreshNews();refreshFamily()}
+}
 let bottomFacts=[],bottomFactCurrentKey='',bottomStripLast=Date.now(),bottomStripFace=0;
 const bottomFactPoolMax=320,bottomFactHistoryMax=512,bottomFactStorageKey='dx-public-facts-v2';
 // Only public trivia and its display order are stored, never account information.
@@ -670,7 +688,7 @@ async function loadProfileBrowserPreview(){
    backgroundColor:profile.appearance?.backgroundColor||'#07111F',
    textColor:profile.appearance?.textColor||'#EDF6FF'
   };
-  browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];
+  browserTVSlide=[0,0,0,0,0,0];browserTVLast=[0,0,0,0,0,0];
   browserTVLayoutSignature='';
   profilePreviewReady=true;profilePreviewError='';calendarStatus.authenticated=true;
   document.title=profile.name+' · Digitaloxide Browser Preview';
@@ -685,7 +703,7 @@ async function loadProfileBrowserPreview(){
 }
 
 function browserFourCardActive(){return true}
-function browserTVSlots(){return DashboardLayout.browserSlots(s)}
+function browserTVSlots(){return DashboardLayout.browserSlots(s,activeBrowserMode||DashboardLayout.layoutMode(s))}
 function effectiveAppearance(){
  const light=s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches;
  const p=Appearance.profile(s,displayAppearance?inheritedAppearance:browserTVColors,light);
@@ -712,16 +730,16 @@ function refreshScheduledAppearance(){
 
 function browserTVExclusions(){return (sportsOffseasonHidden()?['Sports']:[]).concat(familyExclusions())}
 function browserTVChooseCards(){
- const selected=DashboardLayout.choose(s,browserTVSlide,browserTVExclusions());
- if(s.plexMode==='takeover'&&plexActive())selected[Number.isInteger(s.plexSlot)?s.plexSlot:3]='Plex Now Playing';
+ const selected=DashboardLayout.choose(s,browserTVSlide,browserTVExclusions(),activeBrowserMode||DashboardLayout.layoutMode(s));
+ if(s.plexMode==='takeover'&&plexActive())selected[Math.min(selected.length-1,Math.max(0,Number.isInteger(s.plexSlot)?s.plexSlot:3))]='Plex Now Playing';
  return selected;
 }
 function rotateBrowserTV(){
  if(document.hidden)return;
  const now=Date.now(),slots=browserTVSlots(),excluded=browserTVExclusions();
- const selected=DashboardLayout.choose(s,browserTVSlide,excluded);
+ const selected=DashboardLayout.choose(s,browserTVSlide,excluded,activeBrowserMode||DashboardLayout.layoutMode(s));
  let updated=false;
- for(let i=0;i<4;i++){
+ for(let i=0;i<slots.length;i++){
   if(!slots[i].seconds||slots[i].widgets.length<2)continue;
   if(!browserTVLast[i]){browserTVLast[i]=now;continue}
   if(now-browserTVLast[i]>=slots[i].seconds*1000){
@@ -776,7 +794,7 @@ function applySharedSettings(config,version,updatedAt){
  if(!config||typeof config!=='object'||Array.isArray(config))return;
  const previous={photoAlbum:s.photoAlbum,weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,mlbTeam:s.mlbTeam,nflTeams:JSON.stringify(s.nflTeams),mlbTeams:JSON.stringify(s.mlbTeams),sportsDisplayMode:s.sportsDisplayMode,sportsNFL:s.sportsNFL,sportsMLB:s.sportsMLB,sportsAutoSeason:s.sportsAutoSeason,sportsRotateInterval:s.sportsRotateInterval,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
  const before=JSON.stringify(sharedSnapshot());
- const previousTV=JSON.stringify(browserTVSlots());
+ const previousTV=JSON.stringify([browserTVSlots(),s.browserLayoutMode,s.browserLayoutSlots]);
  const previousBottom=JSON.stringify([DashboardLayout.bottomWidgets(s),DashboardLayout.bottomSeconds(s),s.stockSymbols]);
  syncApplying=true;
  try{
@@ -787,8 +805,8 @@ function applySharedSettings(config,version,updatedAt){
   }
   if(remoteReadability)Object.assign(s,remoteReadability);
   migrateSportsLayout(s);
-  if(previousTV!==JSON.stringify(browserTVSlots())){
-   browserTVSlide=[0,0,0,0];browserTVLast=[0,0,0,0];browserTVLayoutSignature='';
+  if(previousTV!==JSON.stringify([browserTVSlots(),s.browserLayoutMode,s.browserLayoutSlots])){
+   browserTVSlide=[0,0,0,0,0,0];browserTVLast=[0,0,0,0,0,0];browserTVLayoutSignature='';
   }
   if(previousBottom!==JSON.stringify([DashboardLayout.bottomWidgets(s),DashboardLayout.bottomSeconds(s),s.stockSymbols])){bottomStripFace=0;tickerPageStart=0;bottomFactCurrentKey='';bottomStripLast=Date.now()}
   // Device-only preferences retain their own setting across updates.
@@ -943,6 +961,8 @@ function applyRemoteControls(controls){
  if(revision===lastDeviceRevision)return;
  setCalendarControls(controls);
  lastDeviceRevision=revision;
+ displayLayoutSchedule=controls.layoutSchedule||null;
+ if(displayLayoutSchedule)s.cachedLayoutSchedule=displayLayoutSchedule;else delete s.cachedLayoutSchedule;
  if(typeof controls.viewingDistance==='string'){remoteReadability={viewingDistance:controls.viewingDistance,viewingDistanceFeet:controls.viewingDistanceFeet,viewingScreenInches:controls.viewingScreenInches,displayTextScale:controls.displayTextScale||100};Object.assign(s,remoteReadability)}
  tvLayoutMode=['standard','tv','minimal'].includes(controls.layoutMode)?controls.layoutMode:(/living\s*room\s*tv/i.test(deviceName)?'tv':'standard');
  tvCompact=typeof controls.compactSpacing==='boolean'?controls.compactSpacing:tvLayoutMode==='tv';
@@ -1530,6 +1550,7 @@ async function refreshPlex(){
 }
 function render(){
  if(isProfilePreview&&!profilePreviewReady)return;
+ syncBrowserLayoutMode();
  resetNewsScope();resetFamilyScope();resetManagedVoyageScope();
  renderDashboardBrand();
  applyTVButtonVisibility();
@@ -1564,15 +1585,20 @@ function applyBrowserCardHeader(card,name){
 }
 function renderBrowserFourCards(grid){
  grid.classList.add('browser-four-grid');
+ const mode=activeBrowserMode||DashboardLayout.layoutMode(s),geometry=DashboardLayout.layoutGeometry(mode,s.browserLayoutSplit);
+ grid.dataset.layout=mode;
+ grid.style.setProperty('--layout-columns',geometry.columns);
+ grid.style.setProperty('--layout-rows','repeat('+geometry.rows+',minmax(0,1fr))');
+ grid.style.setProperty('--layout-areas',geometry.areas);
  const selected=browserTVChooseCards();
  const slots=browserTVSlots(),skipped=familyExclusions();
  const skippedOnly=slots.map(slot=>slot.widgets.length>0&&slot.widgets.every(w=>skipped.includes(w)));
- const signature=selected.join('|')+'|'+skippedOnly.join(',');
- if(signature===browserTVLayoutSignature&&grid.children.length===4){
+ const signature=mode+'|'+selected.join('|')+'|'+skippedOnly.join(',');
+ if(signature===browserTVLayoutSignature&&grid.children.length===selected.length){
   // Update content in-place; leave photos loaded when another widget refreshes.
-  for(let i=0;i<4;i++){
+  for(let i=0;i<selected.length;i++){
    const card=grid.children[i],name=selected[i];
-   applySlotAppearance(card,i);applyBrowserCardHeader(card,name);
+   applySlotAppearance(card,DashboardLayout.slotId(i));applyBrowserCardHeader(card,name);
    if(!name||card.dataset.widget!==name)continue;
    const contentNode=card.querySelector('.widget-content');
    if(contentNode&&(name!=='Photos'||!photoData?.photos?.length||!contentNode.querySelector('#photoSlide'))){
@@ -1604,8 +1630,9 @@ function renderBrowserFourCards(grid){
   card.className='card browser-four-card';
   if(name&&name!=='Photos'){const contentNode=card.querySelector('.widget-content'),next=browserCardHTML(name);if(contentNode&&contentNode.innerHTML!==next)contentNode.innerHTML=next}
   card.dataset.widget=name||'';
-  card.dataset.tvSlot=String(idx);
-  applySlotAppearance(card,idx);applyBrowserCardHeader(card,name);
+  card.dataset.tvSlot=String(DashboardLayout.slotId(idx));
+  card.style.setProperty('--slot-area','abcdef'[idx]);
+  applySlotAppearance(card,DashboardLayout.slotId(idx));applyBrowserCardHeader(card,name);
   card.style.gridColumn='';card.style.gridRowEnd='';
   card.removeAttribute('data-tile-size');
   return card;
@@ -3457,7 +3484,7 @@ if(homeOSSettingsButton){
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);setInterval(()=>refreshVoyages(),30000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
-if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,5*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&recoveryNativeAwake!==false&&$('photoSlide')&&!$('photoSlide').dataset.pendingSrc&&!photoFailures&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
+if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(refreshLayoutSchedule,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,5*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&recoveryNativeAwake!==false&&$('photoSlide')&&!$('photoSlide').dataset.pendingSrc&&!photoFailures&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);
 setInterval(()=>{
  const ms=Number(s.weatherRotateInterval??'20')*1000;
  if(ms>0&&(browserFourCardActive()?weather?.current:weather?.hourly?.time?.length)&&!document.hidden&&Date.now()-weatherSlideChangedAt>=ms)changeWeatherSlide((weatherSlide+1)%2);

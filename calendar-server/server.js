@@ -170,7 +170,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.12';
+const DASHBOARD_VERSION='4.15.13';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1558,7 +1558,7 @@ const dashboardConfigKeys=new Set([
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','browserLayoutMode','browserLayoutSlots','browserLayoutSplit','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion',
  'events','voyageName','voyageDate','voyageShip','voyagePort','voyageShowPhoto','voyageShowCountdown','voyageRotateSeconds','voyagePhotoLayout',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1609,6 +1609,21 @@ function dashboardDocument(){
  return {initialized:!!data.config,revision:Number(data.revision)||0,
   updatedAt:Number(data.updatedAt)||0,
   settings:data.config?upgradeSportsSettings(data.config):null};
+}
+const browserLayoutCounts={classic:4,'featured-left':3,'featured-right':3,'featured-top':4,dual:2,information:6,pro:5,fullscreen:1};
+const browserLayoutWidgets=new Set(['Clock','Weather',"Today's Weather",'7-Day Forecast','Calendar','Mini Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports','News','Household Messages','Package Tracking','Chores']);
+function validBrowserSlotList(value,count){
+ return Array.isArray(value)&&value.length===count&&value.every((slot,i)=>slot&&typeof slot==='object'&&!Array.isArray(slot)&&slot.id===i&&Array.isArray(slot.widgets)&&slot.widgets.length<=browserLayoutWidgets.size&&slot.widgets.every(w=>browserLayoutWidgets.has(w))&&new Set(slot.widgets).size===slot.widgets.length&&Number.isInteger(slot.seconds)&&slot.seconds>=0&&slot.seconds<=3600);
+}
+function validateLayoutSchedule(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.enabled!=='boolean'||!Array.isArray(input.entries)||input.entries.length>12)throw Error('Invalid layout schedule');
+ if(input.enabled&&!input.entries.length)throw Error('Add at least one scheduled layout');
+ const times=new Set();
+ const entries=input.entries.map(e=>{
+  if(!e||typeof e.time!=='string'||!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(e.time)||!Object.hasOwn(browserLayoutCounts,e.layout)||times.has(e.time))throw Error('Choose unique times and valid layouts');
+  times.add(e.time);return {time:e.time,layout:e.layout};
+ }).sort((a,b)=>a.time.localeCompare(b.time));
+ return {enabled:input.enabled,entries};
 }
 function sanitizeDashboardConfig(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected a dashboard settings object');
@@ -1662,12 +1677,15 @@ function sanitizeDashboardConfig(input){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([widget,mode])=>!widgets.includes(widget)||!['full','title','icon','hidden'].includes(mode)))throw Error('Invalid widget header settings');
   }
   if(key==='cardAppearance'){
-   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['0','1','2','3','4'].includes(k)))throw Error('Invalid card appearance');
+   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['0','1','2','3','4','5','6'].includes(k)))throw Error('Invalid card appearance');
    for(const entry of Object.values(value)){
     if(!entry||typeof entry!=='object'||Array.isArray(entry))throw Error('Invalid card appearance');
     for(const [field,v] of Object.entries(entry))if(field==='fontScale'?(!Number.isInteger(v)||v<80||v>160):field==='opacity'?(!Number.isInteger(v)||v<0||v>100):(!['backgroundColor','textColor','titleColor','accentColor','borderColor'].includes(field)||typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v)))throw Error('Invalid card appearance value');
    }
   }
+  if(key==='browserLayoutMode'&&!Object.hasOwn(browserLayoutCounts,value))throw Error('Invalid browser layout');
+  if(key==='browserLayoutSplit'&&![50,60,70].includes(value))throw Error('Invalid featured card width');
+  if(key==='browserLayoutSlots'&&(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([mode,slots])=>mode==='classic'||!Object.hasOwn(browserLayoutCounts,mode)||!validBrowserSlotList(slots,browserLayoutCounts[mode]))))throw Error('Invalid browser layout cards');
   if(key==='tvBrowserStyle'&&typeof value!=='boolean')throw Error('Invalid TV browser layout option');
   if(key==='bottomStripEnabled'&&typeof value!=='boolean')throw Error('Invalid bottom strip toggle');
   if(key==='bottomStripMode'&&!['stocks','facts','both'].includes(value))throw Error('Invalid bottom strip content type');
@@ -1877,6 +1895,18 @@ function saveScreenSchedule(device,req,res){
  }
  res.json({screenSchedule:screenScheduleFor(device)});
 }
+// Schedule layout modes per device, never per shared profile. Native clients
+// ignore this additive control; browser dashboards evaluate in their own zone.
+app.put('/display/devices/:id/layout-schedule',guard,(req,res)=>{
+ const device=state.displayDevices?.[String(req.params.id||'')];
+ if(!device)return res.status(404).json({error:'Display not found'});
+ const revision=Number(device.controls.layoutScheduleRevision)||0;
+ if(req.body?.revision!==revision)return res.status(409).json({error:'Layout schedule changed elsewhere. Refresh and try again.'});
+ let schedule;try{schedule=validateLayoutSchedule(req.body?.schedule)}catch(e){return res.status(400).json({error:e.message})}
+ device.controls.layoutSchedule=schedule;device.controls.layoutScheduleRevision=revision+1;
+ device.controls.revision=(device.controls.revision||0)+1;persist();
+ res.json({schedule,revision:revision+1});
+});
 app.put('/display/devices/:id/screen-schedule',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Display not found'});

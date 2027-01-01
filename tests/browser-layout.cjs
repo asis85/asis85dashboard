@@ -38,7 +38,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    let body={};
    if(p==='/status')body={authenticated:role==='admin',configured:true,user,connected:[]};
    else if(p==='/account/time-zone')body={timeZone:'local',timeZones:['America/Los_Angeles','America/New_York'],serverTime:+testTime};
-   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:timeFixture?.showNightButton===true}}:{})};
+   else if(p==='/dashboard-sync/status')body={role,initialized:true,revision:1,accountId:'admin',...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{}),...(role==='display'?{deviceControls:{revision:1,layoutMode:'minimal',compactSpacing:true,nightClock:pairedNight,showSettingsButton:timeFixture?.showSettingsButton===true,showFullscreenButton:false,showNightButton:timeFixture?.showNightButton===true,...(timeFixture?.layoutSchedule?{layoutSchedule:timeFixture.layoutSchedule}: {})}}:{})};
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{})};
@@ -60,7 +60,8 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
-   else if(p==='/display/devices')body={devices:[]};
+   else if(p==='/display/devices')body={devices:timeFixture?.devices||[]};
+   else if(p.endsWith('/layout-schedule')&&method==='PUT'){const data=route.request().postDataJSON();timeFixture.savedSchedule=data;body={schedule:data.schedule,revision:data.revision+1}}
    else if(p==='/display/pair/approve'){pairedRequest=route.request().postDataJSON();body={device:{name:pairedRequest.name,profileId:pairedRequest.profileId,profileName:profile.name}};}
    else if(p==='/public/stock-logo')return route.fulfill({contentType:'image/png',body:Buffer.from(publisherLogo.split(',')[1],'base64')});
    else if(p==='/public/stocks')body={quotes};
@@ -96,6 +97,43 @@ function landscape(bounds){
   await page.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Example User'));
   await page.locator('.ticker-card').first().waitFor();await page.waitForFunction(()=>bottomFacts.length>0);
   landscape(await layoutBounds(page));
+  const libraryPage=await browser.newPage({viewport:{width:1920,height:1080}});
+  const libraryErrors=await fixtures(libraryPage,'admin',true);await libraryPage.goto(base);
+  await libraryPage.waitForFunction(()=>syncIdentityKnown&&syncInitialized);
+  const counts={classic:4,'featured-left':3,'featured-right':3,'featured-top':4,dual:2,information:6,pro:5,fullscreen:1};
+  for(const [mode,count] of Object.entries(counts)){
+   await libraryPage.evaluate(mode=>{s.browserLayoutMode=mode;s.browserLayoutSplit=60;s.bottomStripEnabled=true;render()},mode);
+   await libraryPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const b=await layoutBounds(libraryPage);
+   assert.equal(b.cards.length,count,mode);
+   assert.ok(b.cards.every(c=>c.width>0&&c.height>0&&c.bottom<=b.strip.y+2),mode+' cards fit above strip');
+   assert.ok(b.cards.every((a,i)=>b.cards.every((c,j)=>i===j||a.x+a.width<=c.x+2||c.x+c.width<=a.x+2||a.y+a.height<=c.y+2||c.y+c.height<=a.y+2)),mode+' no card overlap');
+   assert.ok(b.page[0]<=1921&&b.page[1]<=1081,mode+' fixed dashboard has no page scroll');
+   if(mode==='featured-left'||mode==='featured-right'||mode==='pro')assert.ok(b.cards[0].height>b.cards[1].height*1.7,mode+' featured card spans both rows');
+   if(mode==='featured-top')assert.ok(b.cards[0].width>b.cards[1].width*2.7,'featured top spans width');
+  }
+  await libraryPage.evaluate(()=>{s.browserLayoutMode='information';s.bottomStripEnabled=false;render()});
+  assert.equal(await libraryPage.locator('#browserBottomStrip').count(),0);
+  await libraryPage.setViewportSize({width:1280,height:720});
+  await libraryPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  assert.ok(await libraryPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.documentElement.scrollHeight<=innerHeight+1));
+  await libraryPage.setViewportSize({width:390,height:844});
+  assert.ok(await libraryPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(libraryErrors,[]);await libraryPage.close();
+  console.log('Layout library: all eight geometries, optional strip, narrow TV, mobile, no card overlap passed.');
+  const schedulePage=await browser.newPage({viewport:{width:1280,height:720}});
+  await schedulePage.addInitScript(()=>localStorage.setItem('dx-device-token','schedule-test-device'));
+  const scheduleErrors=await fixtures(schedulePage,'display',false,{zone:'America/Los_Angeles',epoch:Date.parse('2031-01-01T15:00:00Z'),layoutSchedule:{enabled:true,entries:[{time:'06:00',layout:'featured-left'},{time:'18:00',layout:'fullscreen'}]}});
+  await schedulePage.goto(base);
+  await schedulePage.waitForFunction(()=>syncIdentityKnown&&document.querySelector('#grid').dataset.layout==='featured-left');
+  await schedulePage.evaluate(()=>{document.getElementById('calendarOverlay').hidden=false;displayClock.sync(Date.parse('2031-01-02T03:00:00Z'),displayClock.mono());refreshLayoutSchedule()});
+  assert.equal(await schedulePage.locator('#grid').getAttribute('data-layout'),'featured-left','schedule waits while an overlay is open');
+  await schedulePage.evaluate(()=>{document.getElementById('calendarOverlay').hidden=true;refreshLayoutSchedule()});
+  assert.equal(await schedulePage.locator('#grid').getAttribute('data-layout'),'fullscreen');
+  await schedulePage.evaluate(()=>{displayLayoutSchedule={enabled:false,entries:[]};refreshLayoutSchedule()});
+  assert.equal(await schedulePage.locator('#grid').getAttribute('data-layout'),'classic');
+  assert.deepEqual(scheduleErrors,[]);await schedulePage.close();
+
   choresFixture={day:'2026-12-16',members:[{id:'member',name:'Alex',color:'#56d6ed'}],tasks:[{id:'task',memberId:'member',title:'Feed the dogs',time:'17:00',points:5,status:'open'}],schedule:null};
   await page.evaluate(()=>refreshChoreBoard());
   await page.locator('#choresButton').click();
@@ -426,6 +464,23 @@ function landscape(bounds){
   await admin.locator('#profileBottomStripHeight').selectOption('18');
   await admin.locator('#profileSave').click();await admin.waitForFunction(()=>document.getElementById('profileDirty').textContent==='Saved profile');
   assert.equal(savedSettings.bottomStripHeight,18);assert.equal(savedSettings.tvSlots.length,4);assert.equal(savedSettings.bottomStripEnabled,true);
+  for(const [mode,count] of Object.entries(counts)){
+   await admin.locator('#profileLayoutLibrary [data-layout-choice="'+mode+'"]').click();
+   assert.equal(await admin.locator('#profileScreenGrid .profile-tv-slot').count(),count);
+   assert.equal(await admin.locator('#profileTVSlots [data-select-slot]').count(),count+1);
+  }
+  await admin.locator('#profileLayoutLibrary [data-layout-choice="information"]').click();
+  await admin.locator('#profileScreenGrid [data-preview-slot="6"]').click();
+  await admin.locator('#profileTVSlots [data-tv-widget="Sports"]').check();
+  await admin.locator('#profileLayoutLibrary [data-layout-choice="classic"]').click();
+  assert.equal(await admin.locator('#profileScreenGrid .profile-tv-slot').count(),4);
+  await admin.locator('#profileLayoutLibrary [data-layout-choice="information"]').click();
+  await admin.locator('#profileScreenGrid [data-preview-slot="6"]').click();
+  assert.equal(await admin.locator('#profileTVSlots [data-tv-widget="Sports"]').isChecked(),true);
+  await admin.locator('#profileLayoutLibrary [data-layout-choice="classic"]').click();
+  await admin.locator('#profileSave').click();await admin.waitForFunction(()=>document.getElementById('profileDirty').textContent==='Saved profile');
+  assert.equal(savedSettings.tvSlots.length,4);assert.equal(savedSettings.browserLayoutSlots.information.length,6);
+
   await admin.locator('[data-page="profiles"]').first().click();await admin.locator('#profileSelect').selectOption(profileId);
   assert.equal(await admin.locator('#profileScreenGrid .profile-tv-slot').count(),4);
   assert.equal(await admin.locator('#profileScreenGrid .profile-sample-bottom').count(),1);

@@ -400,8 +400,18 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 @container (max-width:940px){.display-row>.display-connections{grid-column:4;grid-row:1}}
 @media(max-width:780px){.display-row>.display-connections{grid-column:4;grid-row:1}.management-card{padding:12px}}
 @media(max-width:520px){.display-connections .pill{font-size:10px;padding:4px 6px;max-width:110px}.display-row .device-profile{grid-column:1/4}}
+
+.layout-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.layout-choice{display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:8px;text-align:left;min-width:0}
+.layout-choice[aria-pressed=true]{border-color:#38bdf8;background:#075d98;box-shadow:inset 0 0 0 1px #38bdf8}
+.layout-mini{display:grid;gap:3px;aspect-ratio:16/7;background:#07111f;border-radius:6px;padding:4px;overflow:hidden}
+.layout-mini i{border-radius:3px;background:#30445b;min-width:0;min-height:0}.layout-mini i:first-child{background:#38bdf8}
+.layout-schedule-rows{display:grid;gap:8px;margin:8px 0}.layout-schedule-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:6px;align-items:end}
+.layout-schedule-row label{min-width:0}.layout-schedule-row select,.layout-schedule-row input{width:100%;min-width:0}
+.profile-slot-choice[draggable=true]{cursor:grab}
+@media(max-width:420px){.layout-schedule-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.layout-schedule-row button{grid-column:1/-1}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.12</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.13</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -532,7 +542,10 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <section class="card profile-controls">
 
 <div data-profile-panel="layout"><h2>Layout &amp; cards</h2>
-<label for="profileLayoutMode">Dashboard layout</label><select id="profileLayoutMode"><option value="five">Five cards · Full-width bottom card</option><option value="four">Four cards</option></select>
+<label>Dashboard layout</label><div id="profileLayoutLibrary" class="layout-library" role="group" aria-label="Dashboard layout library"></div>
+<p class="subtle">Each layout remembers its widget assignments. Select one to edit it and set the profile's default. Older native apps keep the Classic Grid.</p>
+<div id="profileLayoutSplitControl" hidden><label for="profileLayoutSplit">Featured column width</label><select id="profileLayoutSplit"><option value="50">50% / 50%</option><option value="60">60% / 40%</option><option value="70">70% / 30%</option></select></div>
+<label for="profileLayoutMode">Optional bottom strip</label><select id="profileLayoutMode"><option value="five">Show full-width bottom card</option><option value="four">Hide bottom card</option></select>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
 <option value="">Choose a starter…</option>
 <option value="balanced">Balanced · Clock, Weather, Calendar, Photos</option>
@@ -774,4 +787,4 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <h2 id="deleteUserTitle">Delete user</h2><p id="deleteUserWarning"></p><p>This permanently removes the account, saved dashboard profiles, paired displays, calendar connections, and chores from Digitaloxide. Existing external calendars and backups are not deleted. This cannot be undone here.</p>
 <form id="deleteUserForm"><label for="deleteUserConfirm">Type the username to confirm</label><input id="deleteUserConfirm" required autocomplete="off" autocapitalize="none" spellcheck="false"><label for="deleteUserPassword">Your current administrator password</label><input id="deleteUserPassword" required type="password" autocomplete="current-password"><p id="deleteUserStatus" role="alert"></p><div class="actions"><button type="button" id="deleteUserCancel">Cancel</button><button type="submit" id="deleteUserSubmit" class="danger" disabled>Delete permanently</button></div></form>
 </dialog>
-<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=11"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=84"></script></body></html>
+<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=12"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=85"></script></body></html>
