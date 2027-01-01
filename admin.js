@@ -1197,6 +1197,7 @@ function emptyProfileDraft(){
  return {name:'',description:'',settings:base,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:0};
 }
 function profileSample(widget){
+ if(widget==='MyVoyageBoard')return profileVoyageSample(profileDraft?.settings||{});
  const samples={
   'Clock':['◷','8:35 PM','Sunday · Dec 13'],
   'Weather':['☀','68°F','Rotating weather'],
@@ -1376,6 +1377,7 @@ const widgetFields=[
  ['profileStockCount','stockDisplayCount','2'],['profileStockCharts','showStockCharts',true],
  ['profileClockSeconds','seconds',true],['profileMidnightAllDay','midnightAsAllDay',true],['profileMiniCalendarView','miniCalendarView','month'],['profileCalendarWeekStart','calendarWeekStart','sunday'],['profileCalendarEventColors','calendarEventColors',true],
  ['profileHolidays','showUSHolidays',true],['profileBirthdays','showBirthdayEvents',true],
+ ['profileVoyageShowPhoto','voyageShowPhoto',true],['profileVoyageShowCountdown','voyageShowCountdown',true],['profileVoyageRotateSeconds','voyageRotateSeconds','30'],
  ['profileVoyageName','voyageName',''],['profileVoyageDate','voyageDate',''],['profileVoyageShip','voyageShip',''],['profileVoyagePort','voyagePort',''],
  ['profileEnergyCapacity','energyCapacity','5'],['profileEnergyPercent','energyPercent',''],['profileEnergyLoad','energyLoad',''],['profileEnergySolar','energySolar',''],
  ['profileFamilySkip','familyMessagesSkipEmpty',true],['profilePackageSkip','packageTrackingSkipEmpty',true]
@@ -1388,6 +1390,7 @@ function renderWidgetFields(){
   else if(['profileWeatherRotate','profilePhotoInterval'].includes(id))setProfileSelect(id,value);
   else field.value=value;
  }
+ renderProfileVoyageStatus();
  $('profileWeatherZip').value=settings.zip||'';
  $('profileGeoResults').replaceChildren();
  $('profileWeatherPlace').textContent='Current weather location: '+(settings.place?.name||settings.zip||'Not selected');
@@ -1744,7 +1747,7 @@ function renderProfileScreen(screen,grid,interactive=false){
 function renderProfilePreview(){
  if(!profileDraft)return;
  $('profilePreviewStatus').textContent=profileDraft.settings.bottomStripEnabled?'5 cards':'4 cards';
- $('profilePreviewHint').textContent='Select a card to edit it. Open the live TV preview to see actual data.';
+ $('profilePreviewHint').textContent='Select a card to edit it. Open the live TV preview to see the full dashboard.';
  renderProfileScreen($('profileScreen'),$('profileScreenGrid'),true);
 }
 function previewResolution(){
@@ -2046,8 +2049,51 @@ function voyageAdminButtons(){
  $('voyageRefresh').disabled=!voyageAdminReady||voyageAdminBusy||!voyageAdminConnected;
  $('voyageDisconnect').disabled=!voyageAdminReady||voyageAdminBusy||!voyageAdminConnected;
 }
+// Account-owned feed is separate from the profile draft and never saved into settings.
+let profileVoyageOwner=null,profileVoyageFeed=null,profileVoyageFailed=false,profileVoyageSequence=0,profileVoyageBusy=false;
+function currentProfileVoyage(){
+ return account?.id&&profileVoyageOwner===account.id?{feed:profileVoyageFeed,failed:profileVoyageFailed}:{feed:null,failed:false};
+}
+function profileVoyageSample(settings){
+ const {feed,failed}=currentProfileVoyage();
+ if(feed?.connected){
+  const v=feed.voyages[0];
+  return ['⚓',v?.name||(feed.status==='reauth_required'?'Reconnect MyVoyageBoard':feed.stale?'Voyages unavailable':'No upcoming voyages'),v?[v.ship,v.startDate,feed.voyages.length>1?feed.voyages.length+' voyages':'',failed||feed.stale?'Last synced':''].filter(Boolean).join(' · '):'MyVoyageBoard API'];
+ }
+ if(feed?.connected===false)return ['⚓',settings.voyageName||'No upcoming voyage',[settings.voyageShip,settings.voyageDate,'Manual fallback'].filter(Boolean).join(' · ')];
+ return ['⚓',failed?'Status unavailable':'Checking MyVoyageBoard…','Connected service'];
+}
+function renderProfileVoyageStatus(){
+ const {feed,failed}=currentProfileVoyage(),status=$('profileVoyageStatus'),source=$('profileVoyageSource'),upcoming=$('profileVoyageUpcoming');
+ status.textContent=failed?(feed?.connected?'Status unavailable · last synced data':'Status unavailable'):feed?voyageStatusLabel(feed):'Checking connection…';
+ source.textContent=feed?.connected?'Source: Automatic · MyVoyageBoard API':feed?.connected===false?'Source: Manual fallback':'Checking managed voyage source';
+ const rows=feed?.connected?feed.voyages:[];
+ upcoming.innerHTML=rows.length?'<p><strong>'+esc(rows[0].name)+'</strong><br><span class="subtle">'+esc([rows[0].ship,rows[0].startDate,rows[0].port].filter(Boolean).join(' · '))+'</span></p><p class="subtle">'+rows.length+' upcoming '+(rows.length===1?'voyage':'voyages')+(feed.lastSuccessfulSync?' · Last sync: '+esc(new Date(feed.lastSuccessfulSync).toLocaleString()):'')+'</p>':feed?.connected?'<p class="subtle">'+(feed.status==='reauth_required'?'Reconnect in Connected Services.':feed.stale||failed?'Waiting for voyage sync.':'No upcoming voyages.')+'</p>':'';
+}
+function acceptProfileVoyage(data){
+ if(typeof data.connected!=='boolean'||!Array.isArray(data.voyages))throw Error('MyVoyageBoard service is not available yet.');
+ profileVoyageOwner=account?.id;profileVoyageFeed=data;profileVoyageFailed=false;
+ if(activePage==='profiles'){renderProfileVoyageStatus();renderProfilePreview()}
+}
+async function loadProfileVoyage(){
+ const owner=account?.id;if(!owner)return;
+ if(profileVoyageOwner!==owner){profileVoyageOwner=owner;profileVoyageFeed=null;profileVoyageFailed=false;profileVoyageBusy=false;profileVoyageSequence++}
+ if(profileVoyageBusy)return;
+ const sequence=++profileVoyageSequence;profileVoyageBusy=true;
+ try{
+  const data=await api('/integrations/myvoyageboard');
+  if(sequence===profileVoyageSequence&&owner===account?.id)acceptProfileVoyage(data);
+ }catch(e){
+  if(sequence===profileVoyageSequence&&owner===account?.id){
+   if([401,403].includes(e.status))profileVoyageFeed=null;
+   profileVoyageFailed=true;
+   if(activePage==='profiles'){renderProfileVoyageStatus();renderProfilePreview()}
+  }
+ }finally{if(sequence===profileVoyageSequence)profileVoyageBusy=false}
+}
 function renderVoyageAdmin(data){
  if(typeof data.connected!=='boolean'||!Array.isArray(data.voyages))throw Error('MyVoyageBoard service is not available yet.');
+ profileVoyageSequence++;profileVoyageBusy=false;acceptProfileVoyage(data);
  voyageAdminReady=true;voyageAdminConnected=data.connected===true;
  const status=$('voyageConnectionStatus');
  status.textContent=voyageStatusLabel(data);status.classList.toggle('online',voyageAdminConnected&&data.status==='connected');
@@ -2087,7 +2133,7 @@ $('voyageConnect').onclick=()=>voyageAction('connect');
 $('voyageRefresh').onclick=()=>voyageAction('refresh');
 $('voyageDisconnect').onclick=()=>voyageAction('disconnect');
 window.addEventListener('pagehide',()=>{$('voyageAccessToken').value=''});
-setInterval(()=>{if(activePage==='services'&&activeService==='voyage'&&!document.hidden&&!$('appView').hidden)loadVoyageAdmin()},30000);
+setInterval(()=>{if(document.hidden||$('appView').hidden)return;if(activePage==='services'&&activeService==='voyage')loadVoyageAdmin();else if(activePage==='profiles')loadProfileVoyage()},30000);
 let activeService='',serviceStatusSequence=0;
 const serviceNames=['plex','calendars','voyage'];
 async function loadServiceStatuses(){
@@ -2171,6 +2217,7 @@ function navigate(page,setting=null,writeHash=true){
  if(page==='displays'&&osSections.includes(activeDeviceSection)){refreshManagement();if(activeDeviceSection==='health')refreshHealthHistory(true);}
  if(['dates','messages'].includes(page)&&previousPage!==page)loadHouseholdDates(page);
  if(page==='profiles'){
+  loadProfileVoyage();
   if(!profilesLoaded)loadProfiles();else renderProfileStudio();
   $('profileDirectory').hidden=setting!=='list';$('profileEditorView').hidden=setting==='list';
   renderProfileDirectory();
