@@ -30,7 +30,7 @@
   result.forEach(function(s){if(s.widgets.length>1)s.seconds=60});
   return result;
  }
- function browserSlots(config){
+ function classicSlots(config){
   var saved=config&&config.tvBrowserSlots;
   if(!Array.isArray(saved)||saved.length!==4||!saved.every(function(s){return s&&Array.isArray(s.widgets)}))return slots(config);
   var browserNames=names.concat(["Today's Weather","7-Day Forecast","News","Chores","Mini Calendar"],familyWidgets);
@@ -40,9 +40,64 @@
     seconds:isFinite(seconds)&&seconds>=0&&seconds<=3600?Math.floor(seconds):30};
   });
  }
- function choose(config,slide,excluded){
+ // Layout geometry and assignments are shared with Admin, while the original
+ // four-slot wire format remains untouched for older native clients.
+ var layouts={
+  classic:{label:'Classic Grid',positions:positions,areas:['a b','c d'],columns:2},
+  'featured-left':{label:'Featured Left',positions:['Featured left','Top right','Bottom right'],areas:['a b','a c'],columns:2,split:true},
+  'featured-right':{label:'Featured Right',positions:['Featured right','Top left','Bottom left'],areas:['b a','c a'],columns:2,split:true},
+  'featured-top':{label:'Featured Top',positions:['Featured top','Bottom left','Bottom center','Bottom right'],areas:['a a a','b c d'],columns:3},
+  dual:{label:'Dual View',positions:['Left','Right'],areas:['a b'],columns:2,split:true},
+  information:{label:'Information Grid',positions:['Top left','Top center','Top right','Bottom left','Bottom center','Bottom right'],areas:['a b c','d e f'],columns:3},
+  pro:{label:'Command Center Pro',positions:['Featured center','Top left','Bottom left','Top right','Bottom right'],areas:['b a d','c a e'],columns:3,split:true},
+  fullscreen:{label:'Fullscreen Rotation',positions:['Full display'],areas:['a'],columns:1}
+ };
+ var layoutNames=Object.keys(layouts),browserNames=names.concat(["Today's Weather","7-Day Forecast","News","Chores","Mini Calendar"],familyWidgets);
+ function layoutMode(config){var mode=config&&config.browserLayoutMode;return layoutNames.indexOf(mode)!==-1?mode:'classic'}
+ function slotId(i){return i>=4?i+1:i} // ID 4 is reserved for the bottom strip.
+ function slotIndex(id){return id===4?-1:id>4?id-1:id}
+ function layoutGeometry(mode,split){
+  var l=layouts[mode]||layouts.classic;
+  split=[50,60,70].indexOf(Number(split))!==-1?Number(split):60;
+  var widths=[];
+  for(var i=0;i<l.columns;i++)widths.push(1);
+  if(mode==='featured-left'||mode==='dual')widths=[split,100-split];
+  if(mode==='featured-right')widths=[100-split,split];
+  if(mode==='pro')widths=[(100-split)/2,split,(100-split)/2];
+  return {columns:widths.map(function(w){return 'minmax(0,'+w+'fr)'}).join(' '),rows:l.areas.length,areas:l.areas.map(function(a){return '"'+a+'"'}).join(' '),positions:l.positions,split:!!l.split};
+ }
+ function browserSlots(config,mode){
+  config=config||{};mode=layoutNames.indexOf(mode)!==-1?mode:layoutMode(config);
+  var base=classicSlots(config);
+  if(mode==='classic')return base;
+  var count=layouts[mode].positions.length,saved=config.browserLayoutSlots&&config.browserLayoutSlots[mode];
+  if(Array.isArray(saved)&&saved.length===count&&saved.every(function(s){return s&&Array.isArray(s.widgets)}))return saved.map(function(s,i){
+   var seconds=Number(s.seconds);
+   return {id:i,widgets:s.widgets.filter(function(n,j){return browserNames.indexOf(n)!==-1&&s.widgets.indexOf(n)===j}),seconds:isFinite(seconds)&&seconds>=0&&seconds<=3600?Math.floor(seconds):30};
+  });
+  var result=layouts[mode].positions.map(function(_,i){return {id:i,widgets:[],seconds:0}});
+  base.forEach(function(s,i){
+   var slot=result[i%count];s.widgets.forEach(function(w){if(slot.widgets.indexOf(w)===-1)slot.widgets.push(w)});
+   slot.seconds=slot.widgets.length>1?(s.seconds||30):s.seconds;
+  });
+  // Seed extra cards with useful, unassigned widgets; users may edit each.
+  var used=[];result.forEach(function(slot){used=used.concat(slot.widgets)});
+  var extras=['Mini Calendar','MyVoyageBoard','Birthdays & Holidays','Photos','News'];
+  result.forEach(function(slot,i){if(i>=base.length&&!slot.widgets.length){var next=extras.filter(function(w){return used.indexOf(w)===-1})[0];if(next){slot.widgets=[next];used.push(next)}}});
+  return result;
+ }
+ function scheduledLayout(config,schedule,minute){
+  var base=layoutMode(config);
+  if(!schedule||schedule.enabled!==true||!Array.isArray(schedule.entries)||!isFinite(minute))return base;
+  var entries=schedule.entries.filter(function(e){return e&&/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(e.time)&&layoutNames.indexOf(e.layout)!==-1}).slice().sort(function(a,b){return a.time.localeCompare(b.time)});
+  if(!entries.length)return base;
+  var selected=entries[entries.length-1].layout;
+  entries.forEach(function(e){var t=e.time.split(':');if(Number(t[0])*60+Number(t[1])<=minute)selected=e.layout});
+  return selected;
+ }
+ function choose(config,slide,excluded,mode){
   var used=[];
-  return browserSlots(config).map(function(slot,i){
+  return browserSlots(config,mode).map(function(slot,i){
    var items=slot.widgets;
    if(!items.length)return null;
    var start=((slide&&slide[i])||0)%items.length;
@@ -173,7 +228,7 @@
   return Math.max(.9,Math.min(1.6,Math.round(scale*deviceScale*100)/100));
  }
  function stockLogoScale(config){return [80,100,125].indexOf(Number(config&&config.stockLogoSize))>=0?Number(config.stockLogoSize)/100:1}
- var api={readabilityScale:readabilityScale,stockLogoScale:stockLogoScale,seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
+ var api={layouts:layouts,layoutNames:layoutNames,layoutMode:layoutMode,layoutGeometry:layoutGeometry,slotId:slotId,slotIndex:slotIndex,scheduledLayout:scheduledLayout,classicSlots:classicSlots,readabilityScale:readabilityScale,stockLogoScale:stockLogoScale,seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);
