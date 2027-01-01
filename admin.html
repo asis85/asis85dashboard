@@ -401,7 +401,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 @media(max-width:780px){.display-row>.display-connections{grid-column:4;grid-row:1}.management-card{padding:12px}}
 @media(max-width:520px){.display-connections .pill{font-size:10px;padding:4px 6px;max-width:110px}.display-row .device-profile{grid-column:1/4}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.11</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.12</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -607,6 +607,8 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <h4>Display options</h4>
 <label class="check"><input id="profileVoyageShowCountdown" type="checkbox"> Display countdown</label>
 <label class="check"><input id="profileVoyageShowPhoto" type="checkbox"> Display ship photo</label>
+<label for="profileVoyagePhotoLayout">Ship photo layout</label>
+<select id="profileVoyagePhotoLayout"><option value="stacked">Photo above details</option><option value="side">Side by side</option><option value="auto">Automatic · based on card size</option></select>
 <label for="profileVoyageRotateSeconds">Rotate upcoming voyages</label>
 <select id="profileVoyageRotateSeconds"><option value="0">Off · next voyage only</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
 <details id="profileVoyageManual"><summary>Manual voyage fallback</summary><p class="subtle">Used only when the managed connection is disconnected. Saved details are retained while connected.</p>
@@ -772,4 +774,4 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <h2 id="deleteUserTitle">Delete user</h2><p id="deleteUserWarning"></p><p>This permanently removes the account, saved dashboard profiles, paired displays, calendar connections, and chores from Digitaloxide. Existing external calendars and backups are not deleted. This cannot be undone here.</p>
 <form id="deleteUserForm"><label for="deleteUserConfirm">Type the username to confirm</label><input id="deleteUserConfirm" required autocomplete="off" autocapitalize="none" spellcheck="false"><label for="deleteUserPassword">Your current administrator password</label><input id="deleteUserPassword" required type="password" autocomplete="current-password"><p id="deleteUserStatus" role="alert"></p><div class="actions"><button type="button" id="deleteUserCancel">Cancel</button><button type="submit" id="deleteUserSubmit" class="danger" disabled>Delete permanently</button></div></form>
 </dialog>
-<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=11"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=83"></script></body></html>
+<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=11"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=84"></script></body></html>
