@@ -603,6 +603,36 @@ function landscape(bounds){
   const shipFrame=voyageCard.locator('.ship-photo-wrap');
   assert.equal(await shipFrame.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Ship photo has no dark frame');
   assert.equal(await shipFrame.locator('img').evaluate(el=>getComputedStyle(el).objectFit),'contain','Ship photos remain uncropped');
+  const checkVoyageLayout=async (expected)=>{
+   await voyageCard.locator(expected==='stacked'?'.tv-voyage.stacked':'.tv-voyage:not(.stacked)').waitFor();
+   await voyagePage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const bounds=await voyageCard.evaluate(card=>{
+    const box=card.querySelector('.widget-content'),photo=card.querySelector('.ship-photo-wrap'),details=card.querySelector('.tv-voyage-details');
+    const r=el=>{const {top,bottom,left,right,width,height}=el.getBoundingClientRect();return {top,bottom,left,right,width,height}};
+    return {content:r(box),photo:r(photo),details:r(details),overflow:box.scrollHeight-box.clientHeight};
+   });
+   if(expected==='stacked'){
+    assert.ok(bounds.photo.bottom<=bounds.details.top+2,'Photo is above details');
+    assert.ok(bounds.details.width>=bounds.content.width-3,'Stacked details use the entire card width');
+   }else assert.ok(bounds.photo.right<=bounds.details.left+2,'Side-by-side photo and details');
+   assert.ok(bounds.photo.height>15&&bounds.details.bottom<=bounds.content.bottom+3,'Voyage card fits without clipping its photo or countdown: '+JSON.stringify(bounds));
+   assert.ok(bounds.overflow<=3,'Voyage card does not scroll: '+JSON.stringify(bounds));
+  };
+  await checkVoyageLayout('stacked');
+  await voyagePage.evaluate(()=>{s.voyagePhotoLayout='side';render()});
+  await checkVoyageLayout('side');
+  // Even with a long title and a short TV card, the stacked photo and countdown fit.
+  await voyagePage.evaluate(()=>{s.voyagePhotoLayout='stacked';managedVoyageFeed.voyages[0].name='7-DAY CARIBBEAN ROUND-TRIP GALVESTON: HARVEST CAYE, COSTA MAYA, ROATAN & COZUMEL';render()});
+  await voyagePage.setViewportSize({width:1600,height:680});
+  await checkVoyageLayout('stacked');
+  await voyagePage.evaluate(()=>{s.voyagePhotoLayout='auto';render()});
+  await checkVoyageLayout('side');
+  await voyagePage.setViewportSize({width:1100,height:1250});
+  await voyagePage.waitForFunction(()=>{const box=document.querySelector('[data-widget="MyVoyageBoard"] .widget-content');return box&&box.clientHeight>=230&&box.clientHeight>=box.clientWidth*.42});
+  await checkVoyageLayout('stacked');
+  await voyagePage.setViewportSize({width:1920,height:1080});
+  await voyagePage.evaluate(()=>{s.voyagePhotoLayout='stacked';managedVoyageFeed.voyages[0].name='Alaska Adventure';render()});
+
   await voyagePage.evaluate(()=>{voyageLast=Date.now()-31000;rotateCompactCards()});
   await voyageCard.getByText('Caribbean Voyage',{exact:true}).waitFor();
   await voyagePage.evaluate(()=>{s.voyageShowPhoto=false;s.voyageShowCountdown=false;s.voyageRotateSeconds='0';render()});
@@ -622,12 +652,14 @@ function landscape(bounds){
   assert.match(await admin.locator('#profileVoyageUpcoming').innerText(),/Alaska Adventure/);
   assert.equal(await admin.locator('#profileVoyageManual').getAttribute('open'),null);
   assert.equal(await admin.locator('#profileVoyageShowPhoto').isChecked(),true);
+  assert.equal(await admin.locator('#profileVoyagePhotoLayout').inputValue(),'stacked');
+  await admin.locator('#profileVoyagePhotoLayout').selectOption('auto');
   assert.equal(await admin.locator('#profileVoyageShowCountdown').isChecked(),true);
   assert.equal(await admin.locator('#profileVoyageRotateSeconds').inputValue(),'30');
   await admin.locator('#profileVoyageShowPhoto').uncheck();
   await admin.locator('#profileVoyageShowCountdown').uncheck();
   await admin.locator('#profileVoyageRotateSeconds').selectOption('60');
-  assert.deepEqual(await admin.evaluate(()=>[profileDraft.settings.voyageShowPhoto,profileDraft.settings.voyageShowCountdown,profileDraft.settings.voyageRotateSeconds]),[false,false,'60']);
+  assert.deepEqual(await admin.evaluate(()=>[profileDraft.settings.voyageShowPhoto,profileDraft.settings.voyageShowCountdown,profileDraft.settings.voyageRotateSeconds,profileDraft.settings.voyagePhotoLayout]),[false,false,'60','auto']);
   assert.equal(await admin.evaluate(()=>profileVoyageSample(profileDraft.settings)[1]),'Alaska Adventure');
   // Leave the existing saved profile intact for later pairing tests.
   voyageFixture={connected:false,status:'not_connected',stale:false,lastSuccessfulSync:null,voyages:[],voyage:null,endpoint:''};

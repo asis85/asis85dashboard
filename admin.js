@@ -1377,7 +1377,7 @@ const widgetFields=[
  ['profileStockCount','stockDisplayCount','2'],['profileStockCharts','showStockCharts',true],
  ['profileClockSeconds','seconds',true],['profileMidnightAllDay','midnightAsAllDay',true],['profileMiniCalendarView','miniCalendarView','month'],['profileCalendarWeekStart','calendarWeekStart','sunday'],['profileCalendarEventColors','calendarEventColors',true],
  ['profileHolidays','showUSHolidays',true],['profileBirthdays','showBirthdayEvents',true],
- ['profileVoyageShowPhoto','voyageShowPhoto',true],['profileVoyageShowCountdown','voyageShowCountdown',true],['profileVoyageRotateSeconds','voyageRotateSeconds','30'],
+ ['profileVoyageShowPhoto','voyageShowPhoto',true],['profileVoyagePhotoLayout','voyagePhotoLayout','stacked'],['profileVoyageShowCountdown','voyageShowCountdown',true],['profileVoyageRotateSeconds','voyageRotateSeconds','30'],
  ['profileVoyageName','voyageName',''],['profileVoyageDate','voyageDate',''],['profileVoyageShip','voyageShip',''],['profileVoyagePort','voyagePort',''],
  ['profileEnergyCapacity','energyCapacity','5'],['profileEnergyPercent','energyPercent',''],['profileEnergyLoad','energyLoad',''],['profileEnergySolar','energySolar',''],
  ['profileFamilySkip','familyMessagesSkipEmpty',true],['profilePackageSkip','packageTrackingSkipEmpty',true]

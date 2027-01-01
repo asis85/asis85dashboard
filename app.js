@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.11';
+const DASHBOARD_VERSION='4.15.12';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -18,7 +18,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={voyageShowPhoto:true,voyageShowCountdown:true,voyageRotateSeconds:'30',viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,miniCalendarView:'month',calendarWeekStart:'sunday',calendarEventColors:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerLayout:'auto',stockTickerSymbol:true,stockTickerPrice:true,stockTickerDollarChange:true,stockTickerPercentChange:true,stockTickerPrevious:false,stockTickerYearRange:false,stockTickerMarket:true,stockTickerUpdated:true,stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'15',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={voyagePhotoLayout:'stacked',voyageShowPhoto:true,voyageShowCountdown:true,voyageRotateSeconds:'30',viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,miniCalendarView:'month',calendarWeekStart:'sunday',calendarEventColors:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerLayout:'auto',stockTickerSymbol:true,stockTickerPrice:true,stockTickerDollarChange:true,stockTickerPercentChange:true,stockTickerPrevious:false,stockTickerYearRange:false,stockTickerMarket:true,stockTickerUpdated:true,stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'15',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -133,7 +133,7 @@ const sharedFields=[
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
  'photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','events',
- 'voyageName','voyageDate','voyageShip','voyagePort','voyageShowPhoto','voyageShowCountdown','voyageRotateSeconds',
+ 'voyageName','voyageDate','voyageShip','voyagePort','voyageShowPhoto','voyageShowCountdown','voyageRotateSeconds','voyagePhotoLayout',
  'energyCapacity','energyPercent','energyLoad','energySolar'
 ];
 let syncAccountId=null,syncIdentityKnown=false;
@@ -1712,10 +1712,19 @@ function voyageDateHTML(v,compact=false){
  return s.voyageShowCountdown===false?'<small class="tv-voyage-label">Sails '+esc(v.startDate||'')+'</small>':
  (compact?'<small class="tv-voyage-label">UNTIL DEPARTURE</small>':'')+'<div'+(compact?'':' class="big"')+' id="countdown" data-date="'+esc(v.startDate||'')+'"></div>';
 }
+function voyagePhotoLayout(){
+ return ['stacked','side','auto'].includes(s.voyagePhotoLayout)?s.voyagePhotoLayout:'stacked';
+}
+// Automatic mode uses the allocated widget box rather than screen size.
+function resolveVoyageLayout(preference,width,height,fixed=true){
+ if(preference==='stacked'||preference==='side')return preference;
+ if(!fixed&&width<=600)return 'stacked';
+ return height>=230&&height>=width*.42?'stacked':'side';
+}
 function compactVoyageHTML(v){
  const list=displayVoyages();
- const showPhoto=s.voyageShowPhoto!==false;
- return '<div class="tv-voyage'+(showPhoto?'':' no-photo')+'">'+(showPhoto?(shipPhotoHTML(v.ship)||'<div class="ship-photo-wrap ship-photo-fallback">🚢</div>'):'')+
+ const showPhoto=s.voyageShowPhoto!==false,layout=voyagePhotoLayout();
+ return '<div class="tv-voyage'+(showPhoto?(layout==='side'?'':' stacked'):' no-photo')+'" data-photo-layout="'+layout+'">'+(showPhoto?(shipPhotoHTML(v.ship)||'<div class="ship-photo-wrap ship-photo-fallback">🚢</div>'):'')+
  '<div class="tv-voyage-details"><strong class="tv-voyage-ship">'+esc(v.ship||'Next adventure')+'</strong>'+
  '<h3 title="'+esc(v.name)+'">'+esc(v.name)+'</h3><small>'+esc(v.port||'')+'</small>'+
  voyageDateHTML(v,true)+
@@ -1810,6 +1819,32 @@ function fitMiniCalendar(content){
  }));
  content.style.setProperty('--mini-date-size',Math.max(3,Math.min(preferred,available))+'px');
 }
+function fitVoyageCard(content,fixed){
+ const voyage=content.querySelector('.tv-voyage'),details=content.querySelector('.tv-voyage-details');
+ if(!voyage||!details)return;
+ const noPhoto=voyage.classList.contains('no-photo');
+ const width=content.clientWidth,height=content.clientHeight;
+ const stacked=!noPhoto&&resolveVoyageLayout(voyage.dataset.photoLayout,width,height,fixed)==='stacked';
+ voyage.classList.toggle('stacked',stacked);
+ voyage.classList.toggle('flowing',!fixed);
+ content.style.removeProperty('--voyage-fit');
+ content.style.setProperty('--tv-voyage-scale','1');
+ if(!fixed||!width||!height)return;
+ // Fit the natural text in either arrangement; scaling a transform alone
+ // can leave an oversized grid row even when the visible text looks smaller.
+ const gap=parseFloat(getComputedStyle(voyage).rowGap)||0;
+ const reserve=stacked?Math.min(200,Math.max(30,height*.36))+gap:0;
+ const available=Math.max(1,height-reserve-2);
+ const fits=scale=>{
+  content.style.setProperty('--voyage-fit',String(scale));
+  return details.scrollHeight<=available&&details.scrollWidth<=details.clientWidth+1;
+ };
+ if(!fits(1)){
+  let low=.1,high=1;
+  for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
+  content.style.setProperty('--voyage-fit',String(Math.floor(low*1000)/1000));
+ }
+}
 function fitBrowserCards(){
  if(!browserFourCardActive())return;
  const grid=$('grid');
@@ -1851,11 +1886,7 @@ function fitBrowserCards(){
    const scale=fixed&&content.clientHeight?Math.min(1,content.clientHeight/Math.max(1,inner.scrollHeight),content.clientWidth/Math.max(1,inner.scrollWidth)):1;
    content.style.setProperty('--tv-content-scale',String(scale));
   }
-  const voyageDetails=content.querySelector('.tv-voyage-details');
-  if(voyageDetails){
-   const scale=fixed&&content.clientHeight?Math.min(1,content.clientHeight/Math.max(1,voyageDetails.scrollHeight)):1;
-   content.style.setProperty('--tv-voyage-scale',String(scale));
-  }
+  if(content.querySelector('.tv-voyage'))fitVoyageCard(content,adaptiveFixedLayout());
   const page=content.querySelector('.tv-calendar-page');
   if(page){
    const row=page.querySelector('.tv-calendar-row');

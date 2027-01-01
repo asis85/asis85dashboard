@@ -23,6 +23,19 @@ run(section(app,'let voyageSlide=0','let calendarStatus=')+section(app,'function
 (async()=>{
  await run('refreshVoyages(true)');assert.equal(run('displayVoyages()[0].name'),voyage.name);
  assert.match(run('compactVoyageHTML(displayVoyages()[0])'),/Norwegian Aqua/);
+ assert.match(run('compactVoyageHTML(displayVoyages()[0])'),/class="tv-voyage stacked" data-photo-layout="stacked"/);
+ run("s.voyagePhotoLayout='side'");
+ assert.match(run('compactVoyageHTML(displayVoyages()[0])'),/class="tv-voyage" data-photo-layout="side"/);
+ run("s.voyagePhotoLayout='auto'");
+ assert.match(run('compactVoyageHTML(displayVoyages()[0])'),/data-photo-layout="auto"/);
+ assert.equal(run("resolveVoyageLayout('auto',800,420,true)"),'stacked');
+ assert.equal(run("resolveVoyageLayout('auto',800,220,true)"),'side');
+ assert.equal(run("resolveVoyageLayout('auto',390,200,false)"),'stacked');
+ assert.equal(run("resolveVoyageLayout('side',390,600,true)"),'side');
+ assert.equal(run("resolveVoyageLayout('stacked',900,200,true)"),'stacked');
+ run("s.voyagePhotoLayout='invalid'");assert.equal(run('voyagePhotoLayout()'),'stacked');
+ run("delete s.voyagePhotoLayout");
+
  assert.match(run('compactVoyageHTML(displayVoyages()[0])'),/1 of 2 voyages/);
  run('voyageLast=Date.now()-31000;rotateCompactCards()');
  assert.equal(run('voyageSlide'),1);assert.match(run('compactVoyageHTML(displayVoyages()[1])'),/2 of 2 voyages/);
