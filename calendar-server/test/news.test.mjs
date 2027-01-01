@@ -15,6 +15,29 @@ test('news layout extends browser slots while preserving native wire format and 
  assert.equal(layout.bottomMode(config),'both');
  assert.equal(newsEnabled(config),true);assert.equal(!!newsEnabled({bottomStripEnabled:false,bottomStripWidgets:['news']}),false);
 });
+
+test('News in new layout cards and scheduled modes actually requests headlines with the classic layout and ticker both disabled',async()=>{
+ const original=layout.positions.map((_,id)=>({id,widgets:[['Clock','Weather','Calendar','Photos'][id]],seconds:0}));
+ const base={tvBrowserSlots:original,bottomStripEnabled:false,bottomStripWidgets:['stocks'],newsCategories:['top']};
+ let calls=0;const service=createNewsService({now:()=>now,logoFetcher:async()=>null,fetcher:async()=>{calls++;return new Response(feed(item('Layout library headline')))}});
+ assert.equal(newsEnabled(base),false);
+ assert.deepEqual((await service({},base)).articles,[]);assert.equal(calls,0);
+ for(const mode of layout.layoutNames.filter(mode=>mode!=='classic')){
+  const slots=layout.browserSlots(base,mode).map((slot,i,a)=>i===a.length-1?{...slot,widgets:['News']}:slot);
+  const config={...base,browserLayoutMode:mode,browserLayoutSlots:{[mode]:slots}};
+  assert.equal(newsEnabled(config),true,mode);
+  assert.equal((await service({},config)).articles[0].title,'Layout library headline',mode);
+  // An inactive layout is still eligible if a display's schedule switches to it.
+  assert.equal(newsEnabled({...config,browserLayoutMode:'classic'}),true,mode+' schedule');
+ }
+ assert.equal(calls,7);
+ const defaults={...base,browserLayoutMode:'information',tvBrowserSlots:original.map((slot,i)=>i===0?{...slot,widgets:['Mini Calendar','MyVoyageBoard','Birthdays & Holidays','Photos']}:slot)};
+ assert.ok(layout.browserSlots(defaults,'information').some(slot=>slot.widgets.includes('News')));
+ assert.equal(newsEnabled(defaults),true);
+ const explicitlyEmpty={...defaults,browserLayoutSlots:{information:layout.browserSlots(defaults,'information').map(s=>({...s,widgets:[]})),pro:layout.browserSlots(defaults,'pro').map(s=>({...s,widgets:[]}))}};
+ assert.equal(newsEnabled(explicitlyEmpty),false);
+});
+
 test('Google News settings validate values and retain a fixed Google upstream',()=>{
  for(const [k,v] of Object.entries({newsCategories:['local','custom'],newsLocation:'Lacey, WA',newsKeywords:'Plex OR cruises',newsStyle:'headline',newsRotateSeconds:15,newsRefreshMinutes:5,newsMaxAgeHours:24,newsShowSource:true,newsShowTime:false,newsCategoryOrder:'mixed',bottomStripWidgets:['news','stocks']}))assert.doesNotThrow(()=>validateNewsSetting(k,v));
  for(const [k,v] of [['newsCategories',[]],['newsCategories',['local','local']],['newsCategories',['unsupported']],['newsLocation','x'.repeat(121)],['newsKeywords','x\n'],['newsRotateSeconds',0],['newsRefreshMinutes',1],['newsMaxAgeHours',999],['newsShowSource','yes'],['newsStyle','unknown'],['bottomStripWidgets',['facts','facts']]])assert.throws(()=>validateNewsSetting(k,v));

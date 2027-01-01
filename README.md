@@ -117,3 +117,7 @@ In Admin → Dashboard Profiles → Layout, choose Classic Grid, Featured Left, 
 In Admin → Connected Displays → Manage → Schedule, enable daily layout changes for that specific display and add unique local start times (up to twelve per day). The schedule repeats daily in that display's effective time zone, including the last entry carrying through midnight. It uses the layout's assignments in the display's assigned/current profile. Disable the schedule to return to the profile default. Full-screen overlays and takeovers defer the switch until they close; no screen power or profile assignment changes are made by this schedule. Unpaired admin previews ignore schedules.
 
 Existing profiles default to Classic Grid and retain their current four card assignments; native apps continue to use their legacy four-card layout. Browser dashboards (including Command Center OS) receive the new library without a separate OS OTA.
+
+### v4.15.14: News eligibility
+
+News now loads when selected in any saved browser layout, even if the classic layout and optional bottom strip do not contain News. This also covers displays switching to alternate layouts on a schedule. Existing feed settings and data security are unchanged.

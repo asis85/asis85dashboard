@@ -174,7 +174,23 @@ export function validateNewsSetting(key,value){
  if(key==='bottomStripWidgets'&&(!Array.isArray(value)||!value.length||value.length>3||new Set(value).size!==value.length||value.some(v=>!['stocks','facts','news'].includes(v))))throw Error('Invalid bottom card content');
 }
 export function newsEnabled(settings={}){
- return settings.tvBrowserSlots?.some(slot=>slot.widgets?.includes('News'))||settings.bottomStripEnabled!==false&&settings.bottomStripWidgets?.includes('news');
+ const hasNews=slots=>Array.isArray(slots)&&slots.some(slot=>Array.isArray(slot?.widgets)&&slot.widgets.includes('News'));
+ const saved=settings.browserLayoutSlots||{};
+ // A display may switch layouts on its own daily schedule. Do not limit
+ // eligibility to the profile's default mode or the old four-card array.
+ if(hasNews(settings.tvBrowserSlots)||Object.values(saved).some(hasNews)||settings.bottomStripEnabled!==false&&settings.bottomStripWidgets?.includes('news'))return true;
+ // The shared dashboard layout rules also seed extra unsaved Information
+ // Grid / Pro cards with unused widgets. Account for News in those defaults,
+ // including a scheduled layout that hasn't been individually customized.
+ const classic=Array.isArray(settings.tvBrowserSlots)&&settings.tvBrowserSlots.length===4?settings.tvBrowserSlots:
+  Array.isArray(settings.tvSlots)&&settings.tvSlots.length===4?settings.tvSlots:null;
+ const legacyNames=['Clock','Weather','Calendar','Now Playing','MyVoyageBoard','Home Energy','Photos','Birthdays & Holidays','Stocks','Sports'];
+ const legacyOrder=Array.isArray(settings.widgets)?settings.widgets.filter(w=>legacyNames.includes(w)):legacyNames;
+ const used=new Set(classic?classic.flatMap(slot=>Array.isArray(slot?.widgets)?slot.widgets:[]):legacyOrder.filter(w=>w!=='Stocks'&&!(Array.isArray(settings.hidden)&&settings.hidden.includes(w))));
+ const extras=['Mini Calendar','MyVoyageBoard','Birthdays & Holidays','Photos','News'].filter(w=>!used.has(w));
+ if(!settings.browserLayoutMode&&!settings.browserLayoutSlots&&!classic)return false;
+ const isSaved=(mode,count)=>Array.isArray(saved[mode])&&saved[mode].length===count&&saved[mode].every(slot=>Array.isArray(slot?.widgets));
+ return !isSaved('information',6)&&extras.slice(0,2).includes('News')||!isSaved('pro',5)&&extras[0]==='News';
 }
 export function newsFeedURL(category,settings={}){
  if(!allowed.includes(category)||category==='rss')return null;

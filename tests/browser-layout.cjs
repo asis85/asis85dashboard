@@ -42,7 +42,8 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-sync/settings'){
     if(method==='PUT')savedSettings=route.request().postDataJSON().settings;
     body={initialized:true,revision:1,updatedAt:1,settings:savedSettings||config,...(timeFixture?{effectiveTimeZone:timeFixture.zone,displayTimeZone:timeFixture.override||null,serverTime:timeFixture.epoch}:{})};
-   }else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',logoIndex:0,url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000},{title:'Western Washington forecast',source:'KING 5',category:'rss',categoryLabel:'Local News',logoIndex:0,url:'https://www.king5.com/article',publishedAt:testTime.getTime()-180000}],publisherLogos:[publisherLogo],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
+   }else if(p.endsWith('/news')&&timeFixture?.enforceNewsEnabled&&!(await import('../calendar-server/news.mjs')).newsEnabled(savedSettings||config))body={articles:[],unavailableCategories:[],stale:false};
+   else if(p.endsWith('/news'))body={articles:[{title:'Technology headline <example>',source:'Example publisher',category:'technology',logoIndex:0,url:'https://news.google.com/rss/articles/test1',publishedAt:testTime.getTime()-60000},{title:'Cruise headline',source:'Travel publisher',category:'travel',url:'https://news.google.com/rss/articles/test2',publishedAt:testTime.getTime()-120000},{title:'Western Washington forecast',source:'KING 5',category:'rss',categoryLabel:'Local News',logoIndex:0,url:'https://www.king5.com/article',publishedAt:testTime.getTime()-180000}],publisherLogos:[publisherLogo],updatedAt:testTime.getTime(),unavailableCategories:[],stale:false};
    else if(p==='/integrations/myvoyageboard'||p==='/integrations/myvoyageboard/refresh'){
     if(method==='PUT'){
      assert.deepEqual(route.request().postDataJSON(),{endpoint:voyageEndpoint,token:voyageToken});
@@ -827,6 +828,22 @@ function landscape(bounds){
   assert.equal(await news.locator('#browserBottomStrip .news-ticker').count(),0);
   assert.deepEqual(newsErrors,[]);await news.close();
   console.log('News: profile widget, safe headline rendering, fifth-card rotation, source labels, reduced motion and mobile sizing passed.');
+  // Regression: a paired Information Grid has News only in its sixth card,
+  // not in its classic/native layout or the optional bottom strip. Use the
+  // real backend eligibility predicate in the mocked news endpoint.
+  savedSettings={...config,browserLayoutMode:'classic',browserLayoutSlots:{information:['Clock',"Today's Weather",'Photos','MyVoyageBoard','Mini Calendar','News'].map((w,id)=>({id,widgets:[w],seconds:0}))},bottomStripEnabled:false,newsCategories:['technology','travel'],newsMaxAgeHours:48};
+  const libraryNews=await browser.newPage({viewport:{width:1920,height:1080}});
+  await libraryNews.addInitScript(()=>localStorage.setItem('dx-device-token','news-library-test-display'));
+  const libraryNewsErrors=await fixtures(libraryNews,'display',false,{zone:'America/Los_Angeles',epoch:+testTime,enforceNewsEnabled:true,layoutSchedule:{enabled:true,entries:[{time:'00:00',layout:'information'}]}});
+  await libraryNews.clock.install({time:testTime});await libraryNews.goto(base);
+  await libraryNews.waitForFunction(()=>document.querySelector('#grid').dataset.layout==='information');
+  const libraryNewsCard=libraryNews.locator('[data-widget="News"]');
+  await libraryNewsCard.getByText('Technology headline <example>',{exact:true}).waitFor();
+  assert.equal(await libraryNewsCard.getAttribute('data-tv-slot'),'6');
+  assert.equal(await libraryNews.locator('#browserBottomStrip').count(),0);
+  assert.deepEqual(libraryNewsErrors,[]);await libraryNews.close();
+  console.log('News: scheduled Information Grid, sixth card, actual server layout eligibility passed.');
+
 
   // Paired, account-scoped family feed: no data, active/expired/scheduled notes,
   // bare tracking numbers, independent skip flags, and preserved rotation order.
