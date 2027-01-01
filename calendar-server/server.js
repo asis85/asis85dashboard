@@ -17,6 +17,7 @@ import ICAL from 'ical.js';
 import {calendarProviders, familyCalendarIds, selectedCalendars, validateCalendarSelection, connectionSelection, calendarSnapshot, sameCalendarSnapshot, plainCalendarText, familyFeed} from './smart-calendar.mjs';
 import {createNewsService,validateNewsSetting} from './news.mjs';
 import {createPublicFacts} from './random-facts.mjs';
+import {createMyVoyageBoardService,installMyVoyageBoard} from './myvoyageboard.mjs';
 import {knownStockLogo,createStockLogoService} from './stock-logos.mjs';
 import {parsePlex,currentPlex,applyPlex} from './plex.mjs';
 import {plexOrigin,plexJSON,findSession,playbackProgress,recoverPlexArtwork,tmdbNeeded,refreshTMDB} from './plex-source.mjs';
@@ -169,7 +170,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.8';
+const DASHBOARD_VERSION='4.15.9';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -2212,6 +2213,24 @@ app.get('/dashboard-sync/family-calendar',async(req,res)=>{
  const result=await readCalendarFeed('family');
  res.json(enrichedFamily(result));
 });
+// The MyVoyageBoard token and last-good snapshot live within the existing
+// encrypted tenant record; the dashboard only gets the allowlisted feed.
+const voyageService=createMyVoyageBoardService({
+ save:()=>writeDatabase(),
+ active:tenant=>Object.values(database.users).some(u=>u.tenant===tenant)
+});
+installMyVoyageBoard(app,{service:voyageService,guard,dashboardRole,
+ preview:id=>{const draft=tenantRuntime().previews.get(id);return !!draft&&draft.expiresAt>Date.now()},
+ profile:id=>own(state.dashboardProfiles,id)
+});
+function refreshConnectedVoyages(){
+ for(const {tenant} of Object.values(database.users)){
+  if(tenant.myVoyageBoard)voyageService.refresh(tenant).catch(()=>{});
+ }
+}
+// Check every 30 seconds; the service enforces the 5-minute upstream cadence.
+setInterval(refreshConnectedVoyages,30000).unref();
+refreshConnectedVoyages();
 app.get('/dashboard-sync/energy',async(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Pair or sign in to view energy data'});
  const cfg=ecoConfig();
