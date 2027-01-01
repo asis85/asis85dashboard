@@ -1830,24 +1830,19 @@ function fitVoyageCard(content,fixed){
  content.style.removeProperty('--voyage-fit');
  content.style.setProperty('--tv-voyage-scale','1');
  if(!fixed||!width||!height)return;
- if(stacked||noPhoto){
-  // Reserve image space while measuring the real wrapped text at the active
-  // readability setting. Shrink typography, not the entire layout box.
-  const gap=parseFloat(getComputedStyle(voyage).rowGap)||0;
-  const reserve=stacked?Math.min(200,Math.max(30,height*.36))+gap:0;
-  const available=Math.max(1,height-reserve-2);
-  const fits=scale=>{
-   content.style.setProperty('--voyage-fit',String(scale));
-   return details.scrollHeight<=available&&details.scrollWidth<=width+1;
-  };
-  if(!fits(1)){
-   let low=.1,high=1;
-   for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
-   content.style.setProperty('--voyage-fit',String(Math.floor(low*1000)/1000));
-  }
- }else{
-  const scale=Math.min(1,height/Math.max(1,details.scrollHeight));
-  content.style.setProperty('--tv-voyage-scale',String(scale));
+ // Fit the natural text in either arrangement; scaling a transform alone
+ // can leave an oversized grid row even when the visible text looks smaller.
+ const gap=parseFloat(getComputedStyle(voyage).rowGap)||0;
+ const reserve=stacked?Math.min(200,Math.max(30,height*.36))+gap:0;
+ const available=Math.max(1,height-reserve-2);
+ const fits=scale=>{
+  content.style.setProperty('--voyage-fit',String(scale));
+  return details.scrollHeight<=available&&details.scrollWidth<=details.clientWidth+1;
+ };
+ if(!fits(1)){
+  let low=.1,high=1;
+  for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
+  content.style.setProperty('--voyage-fit',String(Math.floor(low*1000)/1000));
  }
 }
 function fitBrowserCards(){
