@@ -195,6 +195,21 @@ function landscape(bounds){
   assert.equal(await layoutEditor.locator('[data-layout-schedule-empty]').isVisible(),true);
   assert.deepEqual(scheduleAdminErrors,[]);await scheduleAdmin.close();
   console.log('Admin layout schedule: separate tabs, accessible switch, empty state, save and reload, preserved disabled entries and responsive controls passed.');
+  for(const client of ['apple-tvos-native','apple-ipados-native']){
+   for(const capable of [false,true]){
+    const device={id:'native-layout',name:'Native layout test',client,online:true,profileId:'master',supportsNativeLayouts:capable,controls:{layoutSchedule:{enabled:false,entries:[]},layoutScheduleRevision:0}};
+    const nativeAdmin=await browser.newPage({viewport:{width:1100,height:800}});
+    const errors=await fixtures(nativeAdmin,'admin',false,{devices:[device],zone:'America/Los_Angeles',epoch:+testTime});
+    await nativeAdmin.goto(base+'/admin#displays');
+    await nativeAdmin.getByRole('button',{name:'Manage Native layout test',exact:true}).click();
+    await nativeAdmin.getByRole('button',{name:'Layout schedule',exact:true}).click();
+    if(capable) await nativeAdmin.getByRole('switch',{name:'Automatic layout switching'}).waitFor();
+    else await nativeAdmin.getByText(/Build 34 or newer/).waitFor();
+    assert.deepEqual(errors,[]);await nativeAdmin.close();
+   }
+  }
+  console.log('Native capability: both platforms support schedule only after updated app heartbeat.');
+
 
 
   choresFixture={day:'2026-12-16',members:[{id:'member',name:'Alex',color:'#56d6ed'}],tasks:[{id:'task',memberId:'member',title:'Feed the dogs',time:'17:00',points:5,status:'open'}],schedule:null};
