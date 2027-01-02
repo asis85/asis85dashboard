@@ -133,3 +133,7 @@ Under Connected displays → Manage → Layout schedule, choose a start time, as
 ### v4.15.16: Native layout scheduling capability
 
 Apple TV and iPad Dashboard 1.2 Build 34 and newer report support for the layout library on their device-token-authenticated heartbeat. Their Layout schedule tab becomes editable after the updated client connects; older native builds retain the Classic Grid and display upgrade instructions. The setting remains isolated to each paired display.
+
+### v4.15.18: Dashboard Builder and dashboard-first scheduling
+
+Dashboard Builder creates reusable dashboards and lists their default assignments and saved schedule slots, including disabled schedules. Connected Displays offers a direct Dashboard schedule link for each display. Each slot selects a dashboard and days; the layout override lives under Advanced and defaults to the selected dashboard's layout. Copy another display's saved schedule into a draft, review it, then save. Assigned-dashboard entries remain relative to the destination display's default. Existing profiles, schedules, endpoints and native Build 37 compatibility are unchanged.

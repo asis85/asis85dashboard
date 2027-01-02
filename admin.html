@@ -427,8 +427,30 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 @container(max-width:480px){.schedule-summary{grid-template-columns:1fr}.layout-schedule-row{grid-template-columns:minmax(0,1fr)}.layout-schedule-row button{justify-self:start}.layout-schedule-settings .actions button{flex:1 1 100%}}
 .profile-slot-choice[draggable=true]{cursor:grab}
 @media(max-width:420px){.layout-schedule-toggle{flex-direction:column;align-items:stretch!important}.layout-switch-control{align-self:flex-start}}
+
+/* Dashboard Builder and dashboard-first schedule editor. */
+.layout-schedule-row{grid-template-columns:minmax(118px,.8fr) minmax(180px,1.8fr) minmax(125px,1fr) auto;align-items:end}
+.layout-schedule-row .schedule-advanced{grid-column:1/-1;margin:0;padding:9px 12px;background:#14263a;border:1px solid var(--line);border-radius:8px}
+.schedule-advanced summary,.schedule-copy summary{cursor:pointer;color:#b5dcf3;font-weight:600}
+.schedule-advanced[open] summary,.schedule-copy[open] summary{margin-bottom:10px}
+.schedule-advanced label{max-width:420px}
+.schedule-copy{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+.schedule-copy .copy-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.schedule-copy label{flex:1 1 210px;margin:0;min-width:0}
+.schedule-copy select{width:100%;min-width:0}
+.schedule-copy button{min-height:44px}
+.schedule-fallback{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;background:#14263a;border:1px solid var(--line);border-radius:10px}
+.schedule-fallback strong{overflow-wrap:anywhere}
+.schedule-quick-link{display:block;margin:8px 0 0;padding:6px 9px;font-size:12px;text-align:left;max-width:100%}
+.profile-usage-list{display:grid;gap:8px;margin:12px 0}
+.profile-usage-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;background:#14263a;padding:12px}
+.profile-usage-row div{min-width:0;flex:1 1 145px;overflow-wrap:anywhere}
+.profile-usage-row small{display:block;margin-top:5px;color:#a9bed4}
+.profile-usage-row button{min-height:40px}
+@container(max-width:850px){.layout-schedule-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:480px){.layout-schedule-row{grid-template-columns:minmax(0,1fr)}.schedule-copy .copy-controls button{width:100%}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.17</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.18</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>
@@ -447,7 +469,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <div class="nav-group">Control center</div>
 <button type="button" data-page="overview" class="active"><span class="nav-ico">⌂</span> Overview</button>
 <button type="button" data-page="displays"><span class="nav-ico">▣</span> Connected displays</button>
-<button type="button" data-page="profiles"><span class="nav-ico">◫</span> Dashboard Profiles</button>
+<button type="button" data-page="profiles"><span class="nav-ico">◫</span> Dashboard Builder</button>
 <button type="button" data-page="pair"><span class="nav-ico">＋</span> Pair a display</button>
 <button type="button" data-page="services"><span class="nav-ico">▣</span> Connected Services</button>
 <button type="button" data-page="chores"><span class="nav-ico">✓</span> Family &amp; Chores</button>
@@ -529,7 +551,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 </form><p id="msgStatus" role="status" class="subtle"></p></div>
 <div class="card"><h3>Saved messages</h3><div id="msgList" class="chore-admin-list"></div></div>
 </section>
-<section class="workspace" id="page-account" hidden><div class="workspace-head"><div><h2>My account</h2><p>Change your sign-in username. Your display greeting is in Dashboard Profiles → Appearance.</p></div></div>
+<section class="workspace" id="page-account" hidden><div class="workspace-head"><div><h2>My account</h2><p>Change your sign-in username. Your display greeting is in Dashboard Builder → Appearance.</p></div></div>
 <nav class="workspace-tabs" aria-label="Account sections"><button type="button" data-workspace-tab="general">General</button><button type="button" data-workspace-tab="time">Date &amp; time</button></nav><div class="card workspace-panel" data-workspace-panel="general"><h3>Account details</h3><form id="accountForm"><label for="accountUsername">Username</label><input id="accountUsername" required minlength="3" maxlength="40" autocomplete="username"><label for="accountPassword">Current password</label><input id="accountPassword" type="password" required autocomplete="current-password"><div class="actions"><button class="primary" type="submit">Save username</button></div></form></div><div class="card workspace-panel" data-workspace-panel="time" hidden><h3>Date &amp; time</h3><form id="accountTimeZoneForm"><label for="accountTimeZone">Account time zone</label><select id="accountTimeZone" disabled><option value="local">Device local time (existing behavior)</option></select><p class="subtle">All displays inherit this time zone unless their dashboard profile overrides it. Daylight saving adjusts automatically.</p><div class="actions"><button id="accountTimeZoneSave" class="primary" type="submit" disabled>Save time zone</button><span id="accountTimeZoneStatus" role="status" class="subtle"></span></div></form></div></section>
 <section class="workspace" id="page-users" hidden><div class="workspace-head"><div><h2>Users &amp; invitations</h2><p>Registration is invite-only. Invitations expire after seven days and can be used once.</p></div></div>
 <nav class="workspace-tabs" aria-label="Users sections"><button type="button" data-workspace-tab="accounts">Accounts</button><button type="button" data-workspace-tab="invites">Invitations</button></nav><div class="card workspace-panel" data-workspace-panel="invites" hidden><h3>Invite a user</h3><form id="inviteForm"><label for="inviteRole">Role</label><select id="inviteRole"><option value="user">Standard user</option><option value="system-admin">System administrator</option></select><label for="inviteQuotaMode">Photo storage limit</label><select id="inviteQuotaMode"><option value="default">Default (500 MiB)</option><option value="custom">Custom limit</option><option value="unlimited">Unlimited</option></select><div id="inviteQuotaCustom" hidden><label for="inviteQuotaMiB">Storage limit (MiB)</label><input id="inviteQuotaMiB" type="number" min="0" step="any" value="1024" disabled></div><p class="subtle">The new account will inherit this limit. You can change it later in Accounts.</p><div class="actions"><button type="submit" class="primary">Generate invitation</button></div></form><div id="inviteResult" hidden><p id="inviteQuotaResult" class="subtle"></p><label for="inviteCode">Share this code privately</label><input id="inviteCode" readonly><button id="copyInvite" type="button">Copy code</button></div></div>
@@ -541,26 +563,26 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <div id="displayDetailView" hidden></div>
 </section>
 <section class="workspace" id="page-profiles" hidden>
-<div id="profileDirectory" hidden><div class="workspace-head"><div><h2>Dashboard profiles</h2><p>Choose a dashboard to edit or create a new one.</p></div><button type="button" class="primary" id="profileDirectoryNew">＋ New profile</button></div><div id="profileDirectoryList" class="directory-list"></div><details class="card override-directory"><summary>Individual display dashboards</summary><div id="profileOverrideList" class="directory-list"></div></details></div>
-<div id="profileEditorView"><div class="workspace-head"><div><button type="button" class="back-link" id="profileDirectoryBack">← All profiles</button><h2>Dashboard profiles</h2><p>Build a layout, preview it, then assign it to your displays.</p></div><span class="pill" id="profileDirty">New profile</span></div>
+<div id="profileDirectory" hidden><div class="workspace-head"><div><h2>Dashboard Builder</h2><p>Create reusable dashboards, then schedule them independently on each display.</p></div><button type="button" class="primary" id="profileDirectoryNew">＋ New dashboard</button></div><div id="profileDirectoryList" class="directory-list"></div><details class="card override-directory"><summary>Individual display dashboards</summary><div id="profileOverrideList" class="directory-list"></div></details></div>
+<div id="profileEditorView"><div class="workspace-head"><div><button type="button" class="back-link" id="profileDirectoryBack">← All dashboards</button><h2>Dashboard Builder</h2><p>Design and preview a reusable dashboard. Assign it as a display’s default or schedule it for specific times.</p></div><span class="pill" id="profileDirty">New dashboard</span></div>
 <div class="profile-toolbar card full">
 <div class="profile-top">
-<div><label for="profileSelect">Dashboard destination</label><select id="profileSelect" aria-label="Choose a dashboard profile or display"><option value="">New profile</option></select></div>
+<div><label for="profileSelect">Dashboard to edit</label><select id="profileSelect" aria-label="Choose a dashboard profile or display"><option value="">New dashboard</option></select></div>
 <div class="actions"><button type="button" id="profileNew">＋ New</button><button type="button" id="profileDuplicate">Duplicate</button><button type="button" id="profileDelete" class="danger">Delete</button><button type="button" id="profileCopyCurrent">Import existing settings</button></div>
 </div>
 <div class="profile-top">
-<div><label for="profileName">Profile name</label><input id="profileName" maxlength="60" placeholder="Living Room" required></div>
+<div><label for="profileName">Dashboard name</label><input id="profileName" maxlength="60" placeholder="Living Room" required></div>
 <div><label for="profileDesc">Description (optional)</label><input id="profileDesc" maxlength="240" placeholder="Main TV"></div>
 </div>
 <p class="subtle" id="profileScopeHint" hidden></p>
 </div>
-<nav id="profileTabs" class="profile-tabs workspace-tabs" aria-label="Profile settings"><button type="button" data-profile-tab="layout">Layout</button><button type="button" data-profile-tab="appearance">Appearance</button><button type="button" data-profile-tab="widgets">Widgets</button><button type="button" data-profile-tab="experience">Smart Experience</button><button type="button" data-profile-tab="smart">Smart Takeover</button><button type="button" data-profile-tab="displays">Displays</button></nav>
+<nav id="profileTabs" class="profile-tabs workspace-tabs" aria-label="Profile settings"><button type="button" data-profile-tab="layout">Layout</button><button type="button" data-profile-tab="appearance">Appearance</button><button type="button" data-profile-tab="widgets">Widgets</button><button type="button" data-profile-tab="experience">Smart Experience</button><button type="button" data-profile-tab="smart">Smart Takeover</button><button type="button" data-profile-tab="displays">Usage</button></nav>
 <div class="profile-studio">
 <section class="card profile-controls">
 
 <div data-profile-panel="layout"><h2>Layout &amp; cards</h2>
 <label>Dashboard layout</label><div id="profileLayoutLibrary" class="layout-library" role="group" aria-label="Dashboard layout library"></div>
-<p class="subtle">Each layout remembers its widget assignments. Select one to edit it and set the profile's default. Apple TV and iPad Build 34 and newer support all eight layouts; older native apps keep Classic Grid. Set automatic layout changes per display under Connected displays → Manage → Layout schedule.</p>
+<p class="subtle">Each layout remembers its widget assignments. Select one to edit it and set the profile's default. Apple TV and iPad Build 34 and newer support all eight layouts; older native apps keep Classic Grid. Schedule this dashboard under Connected displays → Dashboard schedule. A scheduled dashboard uses its default layout unless you choose an override.</p>
 <div id="profileLayoutSplitControl" hidden><label for="profileLayoutSplit">Featured column width</label><select id="profileLayoutSplit"><option value="50">50% / 50%</option><option value="60">60% / 40%</option><option value="70">70% / 30%</option></select></div>
 <label for="profileLayoutMode">Optional bottom strip</label><select id="profileLayoutMode"><option value="five">Show full-width bottom card</option><option value="four">Hide bottom card</option></select>
 <label for="profilePreset">Quick layout</label><select id="profilePreset">
@@ -720,7 +742,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <section class="profile-detail" data-settings-panel="cards" hidden><h3>Card appearance</h3><label for="profileAppearanceSlot">Card position</label><select id="profileAppearanceSlot"><option value="0">Top left</option><option value="1">Top right</option><option value="2">Bottom left</option><option value="3">Bottom right</option><option value="4">Full-width bottom card</option></select><div id="profileCardColors"></div><button type="button" id="profileResetCard">Reset this card</button></section>
 <section class="profile-detail" data-settings-panel="displays" hidden><h3>Display preferences</h3><p class="subtle">Wall mode, night clock, settings and fullscreen buttons are per-display controls. Manage them without changing this profile or its assignments.</p><button type="button" id="profileAppearanceDisplays">Manage display preferences</button></section>
 </div></div>
-<div data-profile-panel="displays" hidden><h2>Displays</h2><p>Manage which displays use this profile. The Default Dashboard is inherited by displays without an assigned profile.</p><p class="subtle" id="profileDisplaySummary"></p><div class="actions"><button type="button" id="profileEditAssignments">Edit display assignments</button><button type="button" id="profileManageDisplays">Manage displays</button></div></div></section>
+<div data-profile-panel="displays" hidden><h2>Dashboard usage</h2><p>See where this dashboard is assigned as the default or selected in a schedule.</p><p class="subtle" id="profileDisplaySummary"></p><div id="profileScheduleUsage" class="profile-usage-list"></div><div class="actions"><button type="button" id="profileEditAssignments">Edit display assignments</button><button type="button" id="profileManageDisplays">Manage dashboard schedules</button></div></div></section>
 <section class="card profile-preview-card">
 <div class="row"><h2>Dashboard preview</h2><span class="pill" id="profilePreviewStatus" aria-live="polite">Layout map</span></div>
 <div id="profileDiagram">
@@ -733,7 +755,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 </section>
 </div><div class="profile-save-footer workspace-save" id="profileSaveFooter"><span class="subtle" id="profileSaveHint" aria-live="polite"></span><button type="button" id="profileSave" class="primary">Save dashboard profile</button></div></div></section>
 <section class="workspace" id="page-services" hidden>
-<div class="workspace-head"><div><h2>Connected Services</h2><p>Manage connections for your account. Choose how their content appears in Dashboard Profiles.</p></div></div>
+<div class="workspace-head"><div><h2>Connected Services</h2><p>Manage connections for your account. Choose how their content appears in Dashboard Builder.</p></div></div>
 <nav class="workspace-tabs" aria-label="Connected services sections" id="serviceTabs"><button type="button" data-service-section="">All services</button><button type="button" data-service-section="plex">Plex &amp; webhooks</button><button type="button" data-service-section="calendars">Calendars</button><button type="button" data-service-section="voyage">MyVoyageBoard</button></nav>
 <div id="serviceGrid" class="service-grid">
 <article class="card service-card"><span class="tile-icon">▣</span><h3>Plex &amp; webhooks</h3><p>Playback events, media server and artwork.</p><span class="pill" id="servicePlexStatus" role="status">Checking…</span><button type="button" data-service="plex">Manage Plex</button></article>
@@ -748,7 +770,7 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <div class="actions"><button type="button" class="primary" id="plexRotate">Generate webhook URL</button><button type="button" id="plexDisconnect">Disable webhook</button><button type="button" id="plexRefresh">Refresh status</button></div>
 <div id="plexSecretBox" hidden><label for="plexSecret">Private webhook URL</label><input id="plexSecret" readonly autocomplete="off"><button type="button" id="plexCopy">Copy URL</button></div>
 <h3>Recent playback</h3><div id="plexSessions"></div><h3>Recent accepted events</h3><div id="plexHistory"></div><p class="subtle">Playback and event history are temporary and clear on server restart. Choose the playback mode and filters for each dashboard under Smart Takeover. A poster from Plex is not available to a profile set to TMDB only. Choose Automatic to allow either source.</p>
-<button type="button" id="plexOpenProfiles">Open Dashboard Profiles</button></section>
+<button type="button" id="plexOpenProfiles">Open Dashboard Builder</button></section>
 <section class="card full"><h2>Media server &amp; artwork</h2><p id="plexSourceStatus" aria-live="polite"></p><p>Optional: connect a reachable public HTTPS Plex server for live progress, posters and backgrounds. The token is encrypted and never shown to displays. No local-network HTTP endpoints are accepted.</p>
 <label for="plexServerOrigin">Plex HTTPS server address</label><input id="plexServerOrigin" placeholder="https://your-plex-host:32400" autocomplete="off">
 <label for="plexServerToken">Plex access token (blank retains existing)</label><input id="plexServerToken" type="password" autocomplete="new-password">
@@ -774,11 +796,11 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 </div></section>
 <section class="workspace" id="page-pair" hidden>
 <div class="workspace-head"><div><h2>Pair a display</h2><p>Connect a new TV without changing any of your current dashboard settings.</p></div></div>
-<section class="card full"><h2>Add a new display</h2><p>On your TV, open <strong>dashboard.digitaloxide.online/pair</strong>, then enter the temporary six-digit code below.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><label for="pairProfile">Dashboard profile</label><select id="pairProfile" required disabled><option value="master">Default Dashboard</option></select><div class="actions"><button id="pairApprove" class="primary" disabled>Approve display</button></div></form></section>
+<section class="card full"><h2>Add a new display</h2><p>On your TV, open <strong>dashboard.digitaloxide.online/pair</strong>, then enter the temporary six-digit code below.</p><form id="pairForm"><label>Six-digit code</label><input id="pairCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required><label>Display name</label><input id="pairName" maxlength="60" value="Living Room TV" required><label for="pairProfile">Default dashboard</label><select id="pairProfile" required disabled><option value="master">Default Dashboard</option></select><div class="actions"><button id="pairApprove" class="primary" disabled>Approve display</button></div></form></section>
 </section>
 </div></div></section>
 <dialog class="card profile-assignment-dialog" id="profileAssignmentSection" hidden aria-labelledby="profileAssignmentTitle">
-<h2 id="profileAssignmentTitle">Assign to displays</h2><p id="profileAssignmentHint">Choose displays to use this saved profile. Existing assignments and custom overrides will only change on displays you select and confirm.</p>
+<h2 id="profileAssignmentTitle">Assign to displays</h2><p id="profileAssignmentHint">Assign this dashboard as the default for selected displays. To show it at specific times instead, use Dashboard schedule. Existing assignments and custom overrides change only on displays you select and confirm.</p>
 <div id="profileDeviceChoices"></div>
 <div class="actions"><button type="button" id="profileAssign" class="primary">Assign selected displays</button><button type="button" id="profileAssignmentClose">Done</button><button type="button" id="profileOpenDisplays">Manage displays</button></div>
 </dialog>
@@ -804,4 +826,4 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 <h2 id="deleteUserTitle">Delete user</h2><p id="deleteUserWarning"></p><p>This permanently removes the account, saved dashboard profiles, paired displays, calendar connections, and chores from Digitaloxide. Existing external calendars and backups are not deleted. This cannot be undone here.</p>
 <form id="deleteUserForm"><label for="deleteUserConfirm">Type the username to confirm</label><input id="deleteUserConfirm" required autocomplete="off" autocapitalize="none" spellcheck="false"><label for="deleteUserPassword">Your current administrator password</label><input id="deleteUserPassword" required type="password" autocomplete="current-password"><p id="deleteUserStatus" role="alert"></p><div class="actions"><button type="button" id="deleteUserCancel">Cancel</button><button type="submit" id="deleteUserSubmit" class="danger" disabled>Delete permanently</button></div></form>
 </dialog>
-<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=12"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=87"></script></body></html>
+<dialog id="osCommandDialog" aria-labelledby="osCommandTitle"><form method="dialog" id="osCommandForm"><h2 id="osCommandTitle">Confirm device command</h2><p id="osCommandDescription"></p><label id="osCommandPasswordField">Current account password<input type="password" id="osCommandPassword" data-os-password autocomplete="current-password"></label><div class="device-actions"><button value="cancel" formnovalidate>Cancel</button><button value="confirm" class="primary">Confirm command</button></div></form></dialog></main><script src="/dashboard-layout.js?v=12"></script><script src="/dashboard-time.js"></script><script src="/calendar-server/appearance-palettes.js?v=1"></script><script src="/admin.js?v=88"></script></body></html>
