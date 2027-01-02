@@ -34,7 +34,7 @@ const context=vm.createContext({
  refreshWeather(){},refreshStocks(){},refreshCalendars(){},refreshNFL(){},refreshMLB(){},refreshPlex(){},refreshHouseholdFeed(){},refreshNews(){},refreshSharedSync(){}
 });
 const run=code=>vm.runInContext(code,context);
-run(section('let photoData=null','let frameIcloudScope=')+section('function resetPhotoScope(){','let lastDisplayDay')+section('function recoverWidgets(reason){','// Photo-frame mode is a presentation layer:'));
+run(section('let photoData=null','let frameIcloudScope=')+section('function photoWidgetIds(){','let lastDisplayDay')+section('function recoverWidgets(reason){','// Photo-frame mode is a presentation layer:'));
 (async()=>{
  await run('refreshPhotos()');assert.equal(images.length,1);images.at(-1).onload();
  assert.equal(img.src,'https://example.test/a');assert.equal(caption.textContent,'A');

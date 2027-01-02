@@ -148,3 +148,9 @@ Dashboard Builder creates reusable dashboards and lists their default assignment
 - Widget geometry follows its allocated card, not the viewport alone, including scheduled layout transitions and true-resolution previews. Compact/standard/featured/fullscreen modes are automatic; existing viewing distance and text preferences are retained.
 - Narrow clocks wrap event and occasion text, stack information when space permits, and fit the time and date against actual dimensions. Calendar pages, forecasts, mini calendar, voyage, news, messages, tracking, chores, media and general widget content adapt independently; photos retain aspect ratio and the stock/fact bottom strip keeps its existing measured fitting.
 - Fixed display geometry refits on container-only resizing, content updates and layout switches. Normal phone browsers retain flowing layouts.
+
+### v4.15.21: Unified Photo Library
+
+- Create reusable uploaded or linked iCloud albums from Photo Library. Choose any number of albums in Dashboard Builder → Photos; use the existing iCloud link as a fallback or import it with one click.
+- Reuse linked and uploaded albums in Photo Frame. Paired photo access is limited to the active dashboard or assigned Photo Frame albums; previews use the signed-in household.
+- Native iPad/Apple TV builds continue using their existing iCloud settings until updated separately.

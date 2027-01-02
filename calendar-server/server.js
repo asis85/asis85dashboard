@@ -1,7 +1,7 @@
 import './appearance-palettes.js';
 import {validateProfileSchedule,isProfileSchedule,scheduleTarget,selectionKey,ASSIGNED,DEFAULT_LAYOUT,DISPLAY_TEST_DURATIONS,displayTestActive,advanceDisplayTest} from './profile-schedule.mjs';
 const Appearance=globalThis.DigitaloxideAppearance;
-import {installPhotoLibrary,filterAlbumIds,photoStorage,validPhotoQuota} from './photo-library.mjs';
+import {installPhotoLibrary,filterAlbumIds,photoStorage,validPhotoQuota,validateWidgetAlbumIds} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
 import express from 'express';
 import {recordDashboardRecovery} from './health-history.mjs';
@@ -171,7 +171,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.20';
+const DASHBOARD_VERSION='4.15.21';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1559,7 +1559,7 @@ const dashboardConfigKeys=new Set([
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'name','theme','format','seconds','zip','unit','place','widgets','hidden',
- 'tileSizes','tvSlots','tvBrowserSlots','browserLayoutMode','browserLayoutSlots','browserLayoutSplit','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
+ 'tileSizes','tvSlots','tvBrowserSlots','browserLayoutMode','browserLayoutSlots','browserLayoutSplit','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize','photoAlbum','photoWidgetAlbumIds','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays',
  'showBirthdayEvents','stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsRotateInterval','sportsNFL','sportsMLB','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion',
  'events','voyageName','voyageDate','voyageShip','voyagePort','voyageShowPhoto','voyageShowCountdown','voyageRotateSeconds','voyagePhotoLayout',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -1625,6 +1625,7 @@ function sanitizeDashboardConfig(input){
  for(const [key,value] of Object.entries(input)){
   if(!dashboardConfigKeys.has(key))continue;
   validateNewsSetting(key,value);
+  if(key==='photoWidgetAlbumIds')validateWidgetAlbumIds(value);
   if(['voyageShowPhoto','voyageShowCountdown'].includes(key)&&typeof value!=='boolean')throw Error('Invalid voyage display preference');
   if(key==='voyageRotateSeconds'&&!['0','15','30','60','120'].includes(value))throw Error('Invalid voyage rotation interval');
   if(key==='voyagePhotoLayout'&&!['stacked','side','auto'].includes(value))throw Error('Invalid voyage photo layout');
@@ -2059,7 +2060,7 @@ app.put('/display/devices/:id/photo-frame',guard,(req,res)=>{
  device.photoFrame={revision:current.revision+1,config};persist();
  res.json({photoFrame:photoFrameFor(device)});
 });
-const photoLibrary=installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root:path.join(path.dirname(storeFile),'photo-library'),key,photoFrameFor,accountForId:id=>own(database.users,id)?database.users[id]:null});
+const photoLibrary=installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root:path.join(path.dirname(storeFile),'photo-library'),key,photoFrameFor,widgetSettings:req=>scopedDashboardDocument(req).settings,accountForId:id=>own(database.users,id)?database.users[id]:null});
 const management=installHomeOSManagement(app,{state,guard,persist,persistHealth:()=>writeDatabase(),deviceFromRequest,checkPassword,rate,bad,screenScheduleFor,displayHeartbeats});
 function deviceProfilePalette(device){
  const p=profileForDevice(device),cfg=p?.settings||device.dashboardSettings?.config||dashboardDocument().settings||{};
