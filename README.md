@@ -143,3 +143,8 @@ Dashboard Builder creates reusable dashboards and lists their default assignment
 - Test a slot for 30 seconds, 1 minute (default), 2 minutes or 5 minutes on an online, schedule-capable paired display. Tests are temporary and scoped to the individual display. End test cancels a queued test or requests restoration.
 - The timer begins at the next safe paired check-in. A blocked view, sleeping display or lost connection can delay restoration; the current schedule is resolved again on the next safe check-in, including schedule boundaries crossed during a test. Tests expire after two minutes if they cannot start.
 - Native Apple TV/iPad Build 37+ uses the existing schedule-selection protocol; no change to saved profiles, device assignment, schedule or manual Apply now behavior.
+
+### v4.15.20: Intelligent Adaptive Widgets
+- Widget geometry follows its allocated card, not the viewport alone, including scheduled layout transitions and true-resolution previews. Compact/standard/featured/fullscreen modes are automatic; existing viewing distance and text preferences are retained.
+- Narrow clocks wrap event and occasion text, stack information when space permits, and fit the time and date against actual dimensions. Calendar pages, forecasts, mini calendar, voyage, news, messages, tracking, chores, media and general widget content adapt independently; photos retain aspect ratio and the stock/fact bottom strip keeps its existing measured fitting.
+- Fixed display geometry refits on container-only resizing, content updates and layout switches. Normal phone browsers retain flowing layouts.

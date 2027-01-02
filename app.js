@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.19';
+const DASHBOARD_VERSION='4.15.20';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -547,14 +547,14 @@ function renderBrowserBottomStrip(){
 }
 // Fit the natural, unclamped content, not the clipped layout box. All text
 // groups start again at the profile's preferred size on every measurement.
-function fitAdaptiveGroup(group,setSize){
+function fitAdaptiveGroup(group,setSize,preferred=1){
  const height=group.clientHeight,width=group.clientWidth;
  if(!height||!width)return;
  const bounds=group.getBoundingClientRect(),style=getComputedStyle(group);
  const top=bounds.top+group.clientTop+parseFloat(style.paddingTop||0);
  const left=bounds.left+group.clientLeft+parseFloat(style.paddingLeft||0);
  const right=bounds.right-parseFloat(style.borderRightWidth||0)-parseFloat(style.paddingRight||0);
- const texts=Array.from(group.querySelectorAll('.news-headline,.family-title,.family-description,.bottom-fact'));
+ const texts=Array.from(group.querySelectorAll('.news-headline,.family-title,.family-description,.bottom-fact,.family-meta,.package-status,.family-page,.package-progress~small'));
  const range=document.createRange();
  const bottom=bounds.bottom-parseFloat(style.borderBottomWidth||0)-parseFloat(style.paddingBottom||0);
  const fits=scale=>{
@@ -569,8 +569,8 @@ function fitAdaptiveGroup(group,setSize){
    return !text.textContent.trim()||rect.top>=top-.5&&rect.bottom<=bottom&&rect.left>=left-.5&&rect.right<=right+.5;
   });
  };
- if(fits(1))return;
- let low=0,high=1;
+ if(fits(preferred))return;
+ let low=0,high=preferred;
  for(let n=0;n<11;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
  // Keep an unmeasurably small or hidden card from receiving a zero font.
  setSize(Math.max(.001,Math.floor(low*1000)/1000));
@@ -587,12 +587,12 @@ function scheduleAdaptiveText(){
 }
 function fitAdaptiveText(){
  const fixed=adaptiveFixedLayout(),targets=[];
- for(const content of document.querySelectorAll('[data-widget="News"] .widget-content,[data-widget="Household Messages"] .widget-content')){
+ for(const content of document.querySelectorAll('[data-widget="News"] .widget-content,[data-widget="Household Messages"] .widget-content,[data-widget="Package Tracking"] .widget-content,[data-widget="Chores"] .widget-content')){
   content.style.removeProperty('--adaptive-text-scale');
   const group=content.querySelector('.news-story:not(.news-ticker),.news-list,.family-content:not(.family-empty)');
   if(fixed&&group&&content.clientHeight&&content.clientWidth){
    targets.push(content);
-   fitAdaptiveGroup(group,scale=>content.style.setProperty('--adaptive-text-scale',String(scale)));
+   fitAdaptiveGroup(group,scale=>content.style.setProperty('--adaptive-text-scale',String(scale)),DashboardLayout.widgetGeometry(content.clientWidth,content.clientHeight,1,true).preferredScale);
   }
  }
  const strip=$('browserBottomStrip');
@@ -1785,21 +1785,81 @@ function browserCardHTML(name){
  const content=widget(name);
  return ['Clock','Calendar','Mini Calendar','Photos','MyVoyageBoard'].includes(name)||content.startsWith('<div class="tv-forecast-cards"')?content:'<div class="tv-content-fit'+(content.startsWith('<div class="tv-weather-today">')?' tv-current-fit':'')+'">'+content+'</div>';
 }
-function fitHeaderlessClock(card,content){
- content.style.removeProperty('--clock-headerless-size');
- if((card.dataset.headerMode!=='hidden'&&Number(card.style.getPropertyValue('--readability-scale')||1)===1)||window.innerWidth<=760||window.innerHeight<=540)return;
- const face=content.querySelector('.clock-card-face'),main=content.querySelector('.clock-main'),time=content.querySelector('#time'),date=content.querySelector('#date');
- if(!face||!main||!time||!date||!main.clientWidth||!content.clientHeight)return;
- const normal=parseFloat(getComputedStyle(time).fontSize)||24;
- const fits=size=>{
-  content.style.setProperty('--clock-headerless-size',size+'px');
-  return time.getBoundingClientRect().width<=main.clientWidth-2&&time.getBoundingClientRect().height+date.getBoundingClientRect().height+5<=main.clientHeight&&face.scrollHeight<=content.clientHeight+1;
+// Measure actual glyphs and natural content (rather than only a clipped
+// container). Fit with a bounded binary search; never alter stored settings.
+function largestWidgetSize(preferred,min,fits){
+ if(fits(preferred))return preferred;
+ let low=0,high=preferred;
+ for(let n=0;n<10;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
+ return Math.max(min,Math.floor(low*100)/100);
+}
+function cardGeometry(card,content,fixed=adaptiveFixedLayout()){
+ const p=DashboardLayout.widgetGeometry(content.clientWidth,content.clientHeight,Number(card.style.getPropertyValue('--readability-scale'))||1,fixed);
+ card.dataset.adaptiveMode=p.mode;
+ card.style.setProperty('--widget-base',Math.round(p.base*10)/10+'px');
+ return p;
+}
+function fitsTextBox(el,box){
+ if(!el||el.hidden||!el.getClientRects().length)return true;
+ const b=box.getBoundingClientRect(),r=el.getBoundingClientRect();
+ if(r.left<b.left-1||r.right>b.right+1||r.top<b.top-1||r.bottom>b.bottom+1)return false;
+ const range=document.createRange();range.selectNodeContents(el);
+ return Array.from(range.getClientRects()).every(rect=>rect.left>=b.left-1&&rect.right<=b.right+1&&rect.top>=b.top-1&&rect.bottom<=b.bottom+1);
+}
+function fitHeaderlessClock(card,content,p=cardGeometry(card,content)){
+ for(const name of ['--clock-headerless-size','--clock-info-font','--clock-date-size'])content.style.removeProperty(name);
+ const face=content.querySelector('.clock-card-face'),main=content.querySelector('.clock-main'),time=content.querySelector('#time'),date=content.querySelector('#date'),info=content.querySelector('.clock-info-grid');
+ if(!face||!main||!time||!date)return;
+ content.classList.toggle('clock-stack-info',p.mode!=='flow'&&p.stackInfo);
+ if(p.mode==='flow'||!content.clientHeight||!content.clientWidth)return;
+ const boxes=info&&!info.hidden?Array.from(info.querySelectorAll('.clock-info-box')):[];
+ const infoPreferred=Math.min(22,Math.max(11,p.base*.9));
+ const hasInfo=boxes.length>0, height=content.clientHeight;
+ if(hasInfo){
+  const reserve=Math.min(height*.68,Math.max(42,height-44));
+  const size=largestWidgetSize(infoPreferred,1,sz=>{
+   content.style.setProperty('--clock-info-font',sz+'px');
+   return info.getBoundingClientRect().height<=reserve+1&&info.scrollWidth<=info.clientWidth+1&&boxes.every(box=>box.scrollWidth<=box.clientWidth+1);
+  });
+  content.style.setProperty('--clock-info-font',size+'px');
+ }
+ const dateSize=largestWidgetSize(Math.min(30,Math.max(9,Math.min(p.width/15,p.height/9)*p.readability)),1,sz=>{
+  content.style.setProperty('--clock-date-size',sz+'px');
+  return date.scrollWidth<=main.clientWidth+1&&date.getBoundingClientRect().height<Math.max(10,main.clientHeight*.45);
+ });
+ content.style.setProperty('--clock-date-size',dateSize+'px');
+ const preferred=Math.min(180,Math.max(22,Math.min(p.width*.29,p.height*.55)*p.readability))*(card.dataset.headerMode==='hidden'?1.12:1);
+ const size=largestWidgetSize(preferred,1,sz=>{
+  content.style.setProperty('--clock-headerless-size',sz+'px');
+  return time.getBoundingClientRect().width<=main.clientWidth-1&&time.getBoundingClientRect().height+date.getBoundingClientRect().height+4<=main.clientHeight+1&&face.scrollHeight<=content.clientHeight+1;
+ });
+ content.style.setProperty('--clock-headerless-size',size+'px');
+}
+function fitGenericWidget(content,inner,p){
+ inner.style.width='';inner.style.marginTop='';content.style.setProperty('--tv-content-scale','1');
+ if(p.mode==='flow')return;
+ // Scale only the inner content, not the card/header, and compensate its
+ // logical width so wrapping and hit areas still match the allocated box.
+ const fit=scale=>{
+  inner.style.width=(100/Math.max(.05,scale))+'%';
+  content.style.setProperty('--tv-content-scale',String(scale));
+  return inner.scrollHeight*scale<=p.height+1&&inner.scrollWidth*scale<=p.width+1;
  };
- let high=Math.min(normal*(card.dataset.headerMode==='hidden'?1.24:1),200),low=0;
- if(fits(high))low=high;
- else for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
- if(low>0)content.style.setProperty('--clock-headerless-size',Math.floor(low*100)/100+'px');
- else content.style.removeProperty('--clock-headerless-size');
+ const scale=largestWidgetSize(p.preferredScale,.05,fit);
+ fit(scale);
+ inner.style.marginTop=Math.max(0,(p.height-inner.scrollHeight*scale)/2)+'px';
+}
+function fitPlexCard(content,p){
+ const media=content.querySelector('.plex-media'),meta=media?.querySelector('.plex-meta');
+ if(!media||!meta)return;
+ media.classList.toggle('plex-card-stacked',p.mode!=='flow'&&p.narrow&&p.height>p.width*.8);
+ meta.style.removeProperty('--plex-font');
+ if(p.mode==='flow')return;
+ const size=largestWidgetSize(Math.min(32,Math.max(12,p.base)),1,sz=>{
+  meta.style.setProperty('--plex-font',sz+'px');
+  return meta.scrollHeight<=meta.clientHeight+1&&meta.scrollWidth<=meta.clientWidth+1&&Array.from(meta.children).every(el=>fitsTextBox(el,meta));
+ });
+ meta.style.setProperty('--plex-font',size+'px');
 }
 // Fit the actual seven-day boxes, not a scaled table. Measure both the
 // allocated card and its day cells so no temperature, icon or alert is clipped.
@@ -1809,7 +1869,8 @@ function fitForecastCards(card,content,forecast){
  const width=content.clientWidth,height=content.clientHeight;
  if(!width)return;
  const fixed=adaptiveFixedLayout();
- const columns=!fixed&&width<420?4:7;
+ const compact=card.closest('#grid')?.dataset.layout!=='classic'&&width<400&&height>Math.max(180,width*.7);
+ const columns=(!fixed&&width<420)||fixed&&compact?4:7;
  forecast.style.setProperty('--forecast-columns',String(columns));
  forecast.style.height=fixed&&height?height+'px':'';
  forecast.classList.toggle('forecast-fixed',fixed&&height>0);
@@ -1846,12 +1907,12 @@ function fitMiniCalendar(content){
  content.style.removeProperty('--mini-date-size');
  const cells=Array.from(face.querySelectorAll('.calendar-date-cell'));
  if(!cells.length||!cells[0].clientHeight)return;
- const preferred=parseFloat(getComputedStyle(cells[0].querySelector('b')).fontSize)||12;
+ const preferred=Math.min(44,Math.max(9,content.clientWidth/12))*Number(content.closest('.card')?.style.getPropertyValue('--readability-scale')||1);
  // Reserve room for event indicators in each of the six possible month rows.
  // Apply one size to all dates, keeping the grid visually consistent.
  const available=Math.min(...cells.map(cell=>{
   const dots=cell.querySelector('.calendar-dots'),margin=parseFloat(getComputedStyle(dots).marginTop)||0;
-  return cell.clientHeight-dots.getBoundingClientRect().height-margin-1;
+  return Math.min(cell.clientHeight-dots.getBoundingClientRect().height-margin-1,cell.clientWidth*.58);
  }));
  content.style.setProperty('--mini-date-size',Math.max(3,Math.min(preferred,available))+'px');
 }
@@ -1875,62 +1936,55 @@ function fitVoyageCard(content,fixed){
   content.style.setProperty('--voyage-fit',String(scale));
   return details.scrollHeight<=available&&details.scrollWidth<=details.clientWidth+1;
  };
- if(!fits(1)){
-  let low=.1,high=1;
-  for(let n=0;n<9;n++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid}
-  content.style.setProperty('--voyage-fit',String(Math.floor(low*1000)/1000));
- }
+ const preferred=DashboardLayout.widgetGeometry(width,height,1,fixed).preferredScale;
+ content.style.setProperty('--voyage-fit',String(largestWidgetSize(preferred,.05,fits)));
 }
 function fitBrowserCards(){
  if(!browserFourCardActive())return;
- const grid=$('grid');
- const fixed=window.innerWidth>980&&window.innerHeight>540,forecastTargets=[];
+ const grid=$('grid'),fixed=adaptiveFixedLayout(),forecastTargets=[];
+ const calendarSizes=[];
  for(const card of grid.querySelectorAll('.browser-four-card')){
-  const content=card.querySelector('.widget-content');if(!content)continue;
-  if(card.dataset.widget==='Clock')fitHeaderlessClock(card,content);
-  if(card.dataset.widget==='Mini Calendar'){fitMiniCalendar(content);if(adaptiveFixedLayout())forecastTargets.push(content)}
+  const content=card.querySelector('.widget-content');if(!content||!content.clientWidth)continue;
+  const p=cardGeometry(card,content,fixed);
+  if(fixed)forecastTargets.push(content);
+  content.classList.toggle('adaptive-fixed',fixed);
+  if(card.dataset.widget==='Clock')fitHeaderlessClock(card,content,p);
+  if(card.dataset.widget==='Mini Calendar')fitMiniCalendar(content);
   const forecast=content.querySelector('.tv-forecast-cards');
-  if(forecast){fitForecastCards(card,content,forecast);if(adaptiveFixedLayout())forecastTargets.push(content)}
+  if(forecast)fitForecastCards(card,content,forecast);
   const inner=content.querySelector('.tv-content-fit');
   const current=!!inner&&inner.classList.contains('tv-current-fit');
   content.classList.toggle('tv-current-content',current);
-  // Clear the previous size before measuring, including after a weather
-  // rotation or window resize. The Today's Weather wrapper stays 100% wide.
   content.style.removeProperty('--tv-weather-height');
   content.style.removeProperty('--tv-weather-font');
   if(current){
+   inner.style.width='';inner.style.marginTop='';
    content.style.setProperty('--tv-content-scale','1');
-   if(window.innerWidth>760&&window.innerHeight>540&&content.clientHeight&&content.clientWidth){
-    const width=content.clientWidth,height=content.clientHeight;
-    // Pick a readable font based on width, then find the largest size that
-    // fits the actual natural height. All weather gaps and text use em units.
-    // Leave one pixel for browser rounding; never scale the layout box.
+   if(fixed&&p.height){
     const fits=size=>{
      content.style.setProperty('--tv-weather-font',size+'px');
-     return Math.ceil(inner.getBoundingClientRect().height)<=height-1&&inner.scrollHeight<=height-1&&inner.scrollWidth<=width+1;
+     return Math.ceil(inner.getBoundingClientRect().height)<=p.height+1&&inner.scrollHeight<=p.height+1&&inner.scrollWidth<=p.width+1;
     };
-    let high=Math.min(24,Math.max(12,width/22))*Number(card.style.getPropertyValue('--readability-scale')||1),low=0;
-    if(fits(high))low=high;
-    else for(let n=0;n<8;n++){
-     const mid=(low+high)/2;
-     if(fits(mid))low=mid;else high=mid;
-    }
-    content.style.setProperty('--tv-weather-font',Math.max(.1,Math.floor(low*100)/100)+'px');
-    content.style.setProperty('--tv-weather-height',height+'px');
+    const high=Math.min(36,Math.max(10,p.width/22))*p.readability;
+    content.style.setProperty('--tv-weather-font',largestWidgetSize(high,.1,fits)+'px');
+    content.style.setProperty('--tv-weather-height',p.height+'px');
    }
-  }else if(inner){
-   const scale=fixed&&content.clientHeight?Math.min(1,content.clientHeight/Math.max(1,inner.scrollHeight),content.clientWidth/Math.max(1,inner.scrollWidth)):1;
-   content.style.setProperty('--tv-content-scale',String(scale));
-  }
-  if(content.querySelector('.tv-voyage'))fitVoyageCard(content,adaptiveFixedLayout());
+  }else if(inner)fitGenericWidget(content,inner,p);
+  if(content.querySelector('.tv-voyage'))fitVoyageCard(content,fixed);
+  if(content.querySelector('.plex-media'))fitPlexCard(content,p);
   const page=content.querySelector('.tv-calendar-page');
   if(page){
+   content.style.removeProperty('--calendar-row-font');
+   if(fixed)content.style.setProperty('--calendar-row-font',Math.max(9,Math.min(30,p.base))+'px');
    const row=page.querySelector('.tv-calendar-row');
    const reserve=(page.querySelector('.tv-calendar-note')?.offsetHeight||0)+(page.querySelector('.tv-calendar-footer')?.offsetHeight||0)+4;
    const size=fixed&&row?.offsetHeight?Math.max(1,Math.floor((content.clientHeight-reserve)/row.offsetHeight)):5;
-   if(size!==calendarPageSize){calendarPageSize=size;calendarPage=0;calendarPageLast=Date.now();replaceWidgetOnly('Calendar',false)}
+   calendarSizes.push(size);
   }
  }
+ // Use one stable pagination capacity if more than one Calendar is shown.
+ // A smaller card cannot cause a competing resize/re-render loop.
+ if(calendarSizes.length){const size=Math.min(...calendarSizes);if(size!==calendarPageSize){calendarPageSize=size;calendarPage=0;calendarPageLast=Date.now();replaceWidgetOnly('Calendar',false)}}
  if(forecastObserver){
   for(const target of forecastObserved)if(!forecastTargets.includes(target))forecastObserver.unobserve(target);
   for(const target of forecastTargets)if(!forecastObserved.includes(target))forecastObserver.observe(target);
@@ -1994,7 +2048,7 @@ function clockInfoHTML(){
  }).join('');
 }
 function clockCardHTML(){const info=clockInfoHTML();return '<div class="clock-card-face'+(info?' has-info':'')+'"><div class="clock-main"><div class="big" id="time"></div><p id="date" class="muted"></p></div><div id="clockInfo" class="clock-info-grid"'+(info?'':' hidden')+'>'+info+'</div>'+(!handsFreeDisplay()?'<p class="optional-nav clock-mode-link"><a href="clock.html">Clock mode</a></p>':'')+'</div>'}
-function updateClockInfo(){const box=$('clockInfo');if(!box)return;const html=clockInfoHTML();if(box.innerHTML!==html){box.innerHTML=html;if(box.closest('[data-header-mode="hidden"]'))scheduleGridLayout()}box.hidden=!html;box.parentElement.classList.toggle('has-info',Boolean(html))}
+function updateClockInfo(){const box=$('clockInfo');if(!box)return;const html=clockInfoHTML();if(box.innerHTML!==html){box.innerHTML=html;scheduleGridLayout()}box.hidden=!html;box.parentElement.classList.toggle('has-info',Boolean(html))}
 function widget(n){
 if(n==='Clock')return clockCardHTML();
 if(n==='Weather'||weatherChoices.includes(n))return weather?(browserFourCardActive()||weatherChoices.includes(n)?compactWeatherHTML(n):weatherHTML()):'<p>Weather loading or unavailable</p><p class="optional-nav"><a href="weather.html">Full forecast and radar</a></p>';

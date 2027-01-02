@@ -116,6 +116,25 @@ function landscape(bounds){
    if(mode==='featured-left'||mode==='featured-right'||mode==='pro')assert.ok(b.cards[0].height>b.cards[1].height*1.7,mode+' featured card spans both rows');
    if(mode==='featured-top')assert.ok(b.cards[0].width>b.cards[1].width*2.7,'featured top spans width');
   }
+  // Exercise the actual allocated narrow card in the Pro geometry, with
+  // long clock details rather than only the short fixture labels.
+  await libraryPage.setViewportSize({width:1920,height:1200});
+  await libraryPage.evaluate(()=>{
+   s.browserLayoutMode='pro';s.browserLayoutSplit=70;s.clockInfoLeft='event';s.clockInfoRight='occasion';
+   s.browserLayoutSlots={...s.browserLayoutSlots,pro:['Calendar','Clock','Photos','7-Day Forecast','Mini Calendar'].map((name,i)=>({id:DashboardLayout.slotId(i),widgets:[name],seconds:0}))};
+   render();
+   const box=document.querySelector('[data-widget="Clock"] .clock-info-box strong');
+   if(box)box.textContent='Long household calendar appointment with several words';
+   scheduleGridLayout();
+  });
+  await libraryPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const adaptive=await libraryPage.evaluate(()=>{
+   const clock=document.querySelector('[data-widget="Clock"]'),content=clock.querySelector('.widget-content'),time=clock.querySelector('#time'),info=clock.querySelector('.clock-info-box strong');
+   const b=content.getBoundingClientRect(),t=time.getBoundingClientRect();
+   return {mode:clock.dataset.adaptiveMode,stack:content.classList.contains('clock-stack-info'),timeFont:parseFloat(getComputedStyle(time).fontSize),wrap:getComputedStyle(info).whiteSpace,timeFits:t.left>=b.left-2&&t.right<=b.right+2&&t.bottom<=b.bottom+2};
+  });
+  assert.equal(adaptive.mode,'compact');assert.equal(adaptive.stack,true);
+  assert.equal(adaptive.wrap,'normal');assert.ok(adaptive.timeFont>12&&adaptive.timeFits,'narrow clock remains readable and contained');
   await libraryPage.evaluate(()=>{s.browserLayoutMode='information';s.bottomStripEnabled=false;render()});
   assert.equal(await libraryPage.locator('#browserBottomStrip').count(),0);
   await libraryPage.setViewportSize({width:1280,height:720});
