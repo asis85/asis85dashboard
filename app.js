@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.21';
+const DASHBOARD_VERSION='4.15.22';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -18,7 +18,7 @@ function cardStyle(el,style={},opacity=10,text='#edf6ff',accent='#38bdf8'){
  el.style.setProperty('--slot-accent',ac);el.style.setProperty('--slot-border',validCardHex(style.borderColor)?style.borderColor:'#ffffff2b');
 }
 let plexPlayback=null,plexLastSuccess=0,plexRequestBusy=false,plexDismissed='',plexScope='';
-const defaults={voyagePhotoLayout:'stacked',voyageShowPhoto:true,voyageShowCountdown:true,voyageRotateSeconds:'30',viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,miniCalendarView:'month',calendarWeekStart:'sunday',calendarEventColors:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerLayout:'auto',stockTickerSymbol:true,stockTickerPrice:true,stockTickerDollarChange:true,stockTickerPercentChange:true,stockTickerPrevious:false,stockTickerYearRange:false,stockTickerMarket:true,stockTickerUpdated:true,stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'15',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
+const defaults={voyagePhotoLayout:'stacked',voyageShowPhoto:true,voyageShowCountdown:true,voyageRotateSeconds:'30',viewingDistance:"standard",viewingDistanceFeet:7,viewingScreenInches:0,stockLogos:true,stockLogoSize:100,sportsBranding:'full',sportsBrandLogos:false,familyMessagesSkipEmpty:true,packageTrackingSkipEmpty:true,takeoverPriority:'plex',takeoverPlexSeconds:'60',takeoverSportsSeconds:'30',sportsNotify:false,sportsNotifySeconds:'10',sportsNotifyPosition:'bottom',sportsNotifySound:false,sportsNotifyTouchdown:true,sportsNotifyFieldGoal:true,sportsNotifySafety:true,sportsNotifyNFLStart:true,sportsNotifyHomeRun:true,sportsNotifyRuns:true,sportsNotifyMLBStart:true,sportsNotifyFinal:false,dashboardTitle:'Digitaloxide',dashboardSubtitle:'Command Center',dashboardSubtitleVisible:true,clockInfoLeft:'none',clockInfoRight:'none',eventReminderEnabled:false,eventReminderLead:'30',eventReminderSeconds:'15',eventReminderStyle:'full',eventReminderSound:false,notificationVolume:'100',choreReminderSound:false,choreCompleteSound:false,familyMessageSound:false,eventReminderAllDay:false,eventReminderRepeat:false,name:'',theme:'dark',format:'12',seconds:true,displayMode:false,fitScreen:false,zip:'Olympia',unit:'F',place:{name:'Olympia, Washington',lat:47.0379,lon:-122.9007},widgets:names,hidden:[],tileSizes:{},photoAlbum:'',photoInterval:'20',weatherRotateInterval:'20',forecastLayout:'list',midnightAsAllDay:true,showUSHolidays:true,showBirthdayEvents:true,miniCalendarView:'month',calendarWeekStart:'sunday',calendarEventColors:true,stockSymbols:'AAPL,MSFT,NVDA',stockTickerLayout:'auto',stockTickerSymbol:true,stockTickerPrice:true,stockTickerDollarChange:true,stockTickerPercentChange:true,stockTickerPrevious:false,stockTickerYearRange:false,stockTickerMarket:true,stockTickerUpdated:true,stockTickerCharts:true,stockTickerOpen:true,stockTickerRange:true,stockTickerNames:true,showStockCharts:true,stockDisplayCount:'2',stockRotateInterval:'15',nflTeam:'SEA',mlbTeam:'SEA',sportsNFL:true,sportsMLB:true,sportsAutoSeason:true,sportsRotateInterval:'20',experienceBackground:false,experienceMorning:false,experienceMorningSeconds:'45',experienceGameDay:false,experienceReducedMotion:false,events:[],voyageName:'',voyageDate:'',voyageShip:'',voyagePort:'',connect:'',energyCapacity:'5',energyPercent:'',energyLoad:'',energySolar:''};
 // Only dedicated displays retain the legacy offline dashboard cache. Account
 // dashboards load from the server and never persist personal data in shared browser storage.
 const previewRequested=/(?:^|[?&])preview(?:Draft|Profile)=/.test(location.search);
@@ -130,7 +130,7 @@ document.addEventListener('error',event=>{
 const sharedFields=[
  'dashboardTitle','dashboardSubtitle','dashboardSubtitleVisible','dashboardTitleColor','dashboardSubtitleColor','appearanceTheme','cardOpacity','cardAppearance','cardHeaderMode','widgetHeaders','plexMode','plexSlot','plexAccount','plexPlayer','plexShowPaused','plexShowSummary','plexArtworkSource','plexPoster','plexBackdrop','plexDimming','plexProgress','plexFinish','plexEpisodeArt','dashboardBackgroundColor','dashboardTextColor','dashboardAccentColor',
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
- 'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
+ 'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','notificationVolume','choreReminderSound','choreCompleteSound','familyMessageSound','eventReminderAllDay','eventReminderRepeat',
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','browserLayoutMode','browserLayoutSlots','browserLayoutSplit','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
  'photoAlbum','photoWidgetAlbumIds','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','events',
@@ -1141,7 +1141,7 @@ async function checkTvPairing(){
   // this TV in Admin actually revokes its access.
   syncKey='';localStorage.removeItem('dx-display-key');
   pairData=null;clearInterval(pairPolling);pairPolling=0;$('tvPairOverlay').hidden=true;
-  syncVersion=0;syncConfigTag='';syncUpdatedAt=0;await refreshSharedSync();await heartbeatDisplay();
+  syncVersion=0;syncConfigTag='';syncUpdatedAt=0;await refreshSharedSync();await heartbeatDisplay();void playReminderSound('pairing');
  }catch{}finally{activePair.claiming=false}
 }
 function updateSharedSyncBadge(){
@@ -1306,10 +1306,19 @@ function eventReminderHTML(item,now){
  const when=item.allDay?'All day today':displayFormat(new Date(item.at),{hour:'numeric',minute:'2-digit'});
  return '<div class="experience-dialog event-reminder-dialog"><div class="experience-eyebrow">DIGITALOXIDE · CALENDAR REMINDER</div><p class="event-reminder-kicker">'+(item.allDay?'TODAY':'STARTING IN '+minutes+' MIN'+(minutes===1?'UTE':'UTES'))+'</p><h2>'+esc(item.e.title)+'</h2><p>'+esc(when)+'</p>'+experienceProgress('reminderProgress')+(handsFreeDisplay()?'':'<button class="experience-close" id="reminderDismiss">Dismiss</button>')+'</div>';
 }
-function playReminderSound(){
+async function playReminderSound(event='calendar'){
+ if(isProfilePreview||document.hidden||document.body.classList.contains('remote-night-clock'))return;
+ const volume=['0','25','50','75','100'].includes(String(s.notificationVolume))?Number(s.notificationVolume):100;
+ if(!volume)return;
+ if(homeOSPrefs.enabled&&new URLSearchParams(location.search).get('dxos_sound')==='1'){
+  await scheduleBridge({op:'sound',event,volume});
+  return; // Never double-play or bypass native mute/sleep when the bridge fails.
+ }
+ if(event==='pairing')return; // Only native Device Control opts into pairing audio.
  try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;const ctx=new Audio();
   if(ctx.state!=='running'){ctx.close().catch(()=>{});return}
-  const tone=ctx.createOscillator(),gain=ctx.createGain();tone.frequency.value=660;gain.gain.setValueAtTime(.12,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.45);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.45);tone.onended=()=>ctx.close().catch(()=>{});
+  const tone=ctx.createOscillator(),gain=ctx.createGain();tone.frequency.value=({calendar:660,sports:820,chore:520,complete:780,message:600})[event]||660;
+  gain.gain.setValueAtTime(.001,ctx.currentTime);gain.gain.linearRampToValueAtTime(.12*volume/100,ctx.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.38);tone.connect(gain);gain.connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.38);tone.onended=()=>ctx.close().catch(()=>{});
  }catch{}
 }
 function hideEventReminder(){
@@ -2941,7 +2950,7 @@ function refreshSportsNotice(){
  el.dataset.position=s.sportsNotifyPosition||'bottom';
  el.innerHTML='<strong>'+esc(item.label)+'</strong><span>'+esc(item.team)+'</span><b>'+esc(item.score)+'</b><small>'+esc(item.detail)+'</small>';
  el.hidden=false;sportsNoticeUntil=Date.now()+(Number(s.sportsNotifySeconds)||10)*1000;
- if(s.sportsNotifySound)playReminderSound();
+ if(s.sportsNotifySound)playReminderSound('sports');
 }
 async function refreshFavoriteSports(league){
  const seq=++favoriteRequests[league],teams=favoriteTeams(league),scope=teams.join(',');
@@ -3668,6 +3677,7 @@ function renderChoreBoard(){
  const markup=d.members.map(m=>{const tasks=d.tasks.filter(t=>t.memberId===m.id);return '<section><h3 style="color:'+esc(m.color)+'">'+esc(m.name)+'</h3>'+(tasks.map(t=>'<div class="chore-item" data-status="'+esc(t.status)+'"><div><strong>'+esc(t.title)+'</strong><small>'+esc(t.time)+' · '+t.points+' points</small></div><button type="button" data-chore-task="'+esc(t.id)+'" data-chore-member="'+esc(m.id)+'" '+(t.status!=='open'?'disabled':'')+'>'+(t.status==='complete'?'✓ Done':t.status==='pending'?'Pending':'Mark done')+'</button></div>').join('')||'<p class="chore-note">No chores today.</p>')+'</section>'}).join('');
  if($('choreBoardList').innerHTML!==markup)$('choreBoardList').innerHTML=markup;
 }
+let choreSoundKey='';
 function choreBoardTick(){
  choreScopeReset();
  if(!choreBoardData)return;
@@ -3675,7 +3685,7 @@ function choreBoardTick(){
  if(choreBlocked()||(!choreBoardManual&&(live||!d.schedule||Date.now()>=choreBoardUntil))){
   if(!$('choresOverlay').hidden)closeChoreBoard(false);return;
  }
- if(!choreBoardManual&&d.schedule&&d.schedule.key!==choreBoardDismissed&&d.tasks.length&&$('choresOverlay').hidden){$('choresOverlay').hidden=false;renderChoreBoard()}
+ if(!choreBoardManual&&d.schedule&&d.schedule.key!==choreBoardDismissed&&d.tasks.length&&$('choresOverlay').hidden){$('choresOverlay').hidden=false;renderChoreBoard();if(s.choreReminderSound&&choreSoundKey!==d.schedule.key){choreSoundKey=d.schedule.key;void playReminderSound('chore')}}
 }
 async function refreshChoreBoard(){
  choreScopeReset();if(isProfilePreview||!syncIdentityKnown||syncRole==='none'||document.hidden||choreBoardBusy)return;
@@ -3740,7 +3750,7 @@ $('chorePinForm').onsubmit=async e=>{
  try{
   await syncRequest('chores/complete',{method:'POST',body:{...choice,pin}});
   if(generation!==choreBoardGeneration||choice!==choreBoardChoice)return;
-  closeChorePin();await refreshChoreBoard();
+  if(s.choreCompleteSound)void playReminderSound('complete');closeChorePin();await refreshChoreBoard();
  }catch(error){
   if(generation===choreBoardGeneration&&choice===choreBoardChoice)$('choreBoardStatus').textContent=error.message;
  }finally{
@@ -3797,7 +3807,7 @@ function scheduledMessageTick(){
  const icons={message:'▤',birthday:'🎂',heart:'♥',star:'★',bell:'🔔',party:'🎉'};
  overlay.classList.toggle('event-reminder-banner',item.style==='banner');
  overlay.innerHTML='<div class="experience-dialog scheduled-message-dialog"><span class="scheduled-icon">'+esc(icons[item.icon]||'▤')+'</span><h2>'+esc(item.title)+'</h2><p>'+esc(item.message)+'</p><button id="scheduledDismiss" type="button">Dismiss</button></div>';
- overlay.style.setProperty('--message-accent',/^#[0-9a-f]{6}$/i.test(item.color)?item.color:'#38bdf8');overlay.hidden=false;updateTakeovers();
+ overlay.style.setProperty('--message-accent',/^#[0-9a-f]{6}$/i.test(item.color)?item.color:'#38bdf8');overlay.hidden=false;updateTakeovers();if(s.familyMessageSound)void playReminderSound('message');
 }
 $('scheduledMessageOverlay').addEventListener('click',e=>{if(e.target.id==='scheduledDismiss'){hideScheduledMessage();updateTakeovers()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&scheduledActive){hideScheduledMessage();updateTakeovers();e.preventDefault()}});

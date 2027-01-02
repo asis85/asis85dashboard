@@ -12,7 +12,7 @@ jobs:
         with:
           node-version: '22'
       - name: Check browser script syntax
-        run: node --check app.js && node --check dashboard-layout.js && node tests/dashboard-release.cjs && node tests/photo-recovery.cjs && node tests/myvoyageboard.cjs
+        run: node --check app.js && node --check dashboard-layout.js && node tests/dashboard-release.cjs && node tests/photo-recovery.cjs && node tests/myvoyageboard.cjs && node tests/notification-sound.cjs
       - name: Check admin script syntax
         run: node --check admin.js
       - name: Check calendar server syntax
