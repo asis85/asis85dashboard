@@ -62,6 +62,8 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
    else if(p==='/display/devices')body={devices:timeFixture?.devices||[]};
+   else if(p.endsWith('/dashboard-preview')&&method==='POST'){timeFixture.slotPreview=route.request().postDataJSON();previewSettings={...profile.settings,browserLayoutMode:timeFixture.slotPreview.layout==='default'?profile.settings.browserLayoutMode:timeFixture.slotPreview.layout};body={previewId:'b'.repeat(32),width:1920,height:1200}}
+   else if(p.endsWith('/dashboard-test')){const target=timeFixture.devices.find(d=>p==='/display/devices/'+encodeURIComponent(d.id)+'/dashboard-test');const data=route.request().postDataJSON();if(method==='POST'){timeFixture.requestedTest=data;target.displayTest={id:'abc',state:'pending',profileName:'Work',durationSeconds:data.durationSeconds,serverTime:+testTime}}else{timeFixture.endedTest=data;target.displayTest={...target.displayTest,state:'cancelled'}}body={displayTest:target.displayTest}}
    else if(p.endsWith('/layout-schedule/apply')&&method==='POST'){const data=route.request().postDataJSON();timeFixture.appliedSchedule=data;const target=timeFixture.devices.find(d=>p==='/display/devices/'+encodeURIComponent(d.id)+'/layout-schedule/apply');body={schedule:target.controls.layoutSchedule,revision:data.revision+1};target.controls.layoutScheduleRevision=body.revision}
    else if(p.endsWith('/layout-schedule')&&method==='PUT'){const data=route.request().postDataJSON();timeFixture.savedSchedule=data;body={schedule:data.schedule,revision:data.revision+1};const target=timeFixture.devices?.find(d=>p==='/display/devices/'+encodeURIComponent(d.id)+'/layout-schedule');if(target)target.controls={...target.controls,layoutSchedule:body.schedule,layoutScheduleRevision:body.revision}}
    else if(p==='/display/pair/approve'){pairedRequest=route.request().postDataJSON();body={device:{name:pairedRequest.name,profileId:pairedRequest.profileId,profileName:profile.name}};}
@@ -137,7 +139,7 @@ function landscape(bounds){
   assert.deepEqual(scheduleErrors,[]);await schedulePage.close();
   // The per-display layout schedule must be discoverable, explain its states,
   // preserve saved entries when switched off, and remain separate from screen power.
-  const scheduleDevice={id:'schedule-editor',name:'Schedule test display',client:'home-os',online:true,supportsScreenSchedule:true,profileId:'master',controls:{layoutSchedule:{enabled:false,entries:[]},layoutScheduleRevision:3},screenSchedule:{schedule:{enabled:true,wake:'06:00',sleep:'21:00',zone:'inherit'},revision:2,effectiveZone:'America/Los_Angeles'}};
+  const scheduleDevice={id:'schedule-editor',name:'Schedule test display',client:'home-os',online:true,supportsProfileSchedules:true,width:1920,height:1200,supportsScreenSchedule:true,profileId:'master',controls:{layoutSchedule:{enabled:false,entries:[]},layoutScheduleRevision:3},screenSchedule:{schedule:{enabled:true,wake:'06:00',sleep:'21:00',zone:'inherit'},revision:2,effectiveZone:'America/Los_Angeles'}};
   const copySource={id:'copy-source',name:'Copy source display',client:'home-os',online:true,profileId:'master',controls:{layoutSchedule:{enabled:true,version:2,entries:[{time:'06:30',profileId,layout:'default',days:[1,2,3,4,5]},{time:'18:00',profileId:'assigned',layout:'information',days:[0,6]}]},layoutScheduleRevision:7}};
   const copySourceBefore=JSON.parse(JSON.stringify(copySource.controls));
   const scheduleFixture={devices:[scheduleDevice,copySource],zone:'America/Los_Angeles',epoch:+testTime};
@@ -175,6 +177,25 @@ function landscape(bounds){
   await rows.nth(1).locator('.schedule-advanced summary').click();
   await rows.nth(1).locator('[data-layout-mode]').selectOption('fullscreen');
   await rows.nth(1).locator('[data-layout-days]').selectOption('weekends');
+  // These actions use the draft slot without requiring a schedule save.
+  await rows.first().getByRole('button',{name:'Preview dashboard',exact:true}).click();
+  await scheduleAdmin.locator('#profileTVModal').waitFor();
+  await scheduleAdmin.waitForFunction(()=>document.querySelector('#profileLiveFrame').getAttribute('src')?.includes('previewDraft='));
+  assert.equal(scheduleFixture.slotPreview.profileId,profileId);
+  assert.equal(await scheduleAdmin.locator('#profilePreviewWidth').inputValue(),'1920');
+  assert.equal(await scheduleAdmin.locator('#profilePreviewHeight').inputValue(),'1200');
+  await scheduleAdmin.locator('#profileClosePreview').click();
+  assert.equal(await layoutEditor.locator('[data-test-duration]').inputValue(),'60');
+  await rows.first().getByRole('button',{name:'Test on display',exact:true}).click();
+  await layoutEditor.locator('[data-display-test-status]').filter({hasText:/Waiting for safe/}).waitFor();
+  assert.equal(scheduleFixture.requestedTest.durationSeconds,60);
+  assert.equal(scheduleFixture.requestedTest.profileId,profileId);
+  assert.equal(scheduleFixture.savedSchedule,undefined,'preview and test do not save the schedule');
+  assert.equal(await rows.nth(1).getByRole('button',{name:'Test on display',exact:true}).isDisabled(),true);
+  await layoutEditor.getByRole('button',{name:'End test',exact:true}).click();
+  await layoutEditor.locator('[data-display-test-status]').filter({hasText:/Test ended/}).waitFor();
+  assert.deepEqual(scheduleFixture.endedTest,{testId:'abc'});
+
   await layoutEditor.getByRole('button',{name:'Save dashboard schedule'}).click();
   await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/Saved\./}).waitFor();
   const expectedEntries=[{time:'06:00',profileId,layout:'default',days:[1,2,3,4,5]},{time:'18:00',profileId:'assigned',layout:'fullscreen',days:[0,6]}];

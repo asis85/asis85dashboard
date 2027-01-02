@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.18';
+const DASHBOARD_VERSION='4.15.19';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -690,6 +690,7 @@ async function loadProfileBrowserPreview(){
   };
   browserTVSlide=[0,0,0,0,0,0];browserTVLast=[0,0,0,0,0,0];
   browserTVLayoutSignature='';
+  if(profile.displayAppearance){displayAppearance=profile.displayAppearance;inheritedAppearance=profile.appearance}
   profilePreviewReady=true;profilePreviewError='';calendarStatus.authenticated=true;
   document.title=profile.name+' · Digitaloxide Browser Preview';
   render();updateSharedSyncBadge();refreshPlex();refreshNews();refreshFamily();refreshVoyages(true);
@@ -763,6 +764,7 @@ function reportSyncStatus(message){
  const output=$('saved');if(output)output.textContent=message;
 }
 function cacheDashboardLocally(){
+ if(syncConfigTag.includes(':test:'))return; // Temporary tests must not replace the last normal cached dashboard.
  if(pairedDeviceToken||syncKey)localStorage.setItem('dxhome',JSON.stringify(s));
  else if(syncIdentityKnown&&syncRole==='none')localStorage.setItem('dxhome-local',JSON.stringify(s));
 }
@@ -782,7 +784,7 @@ async function syncRequest(route,options={}){
  if(syncAccountId&&syncRole==='admin')headers['X-Digitaloxide-Account']=syncAccountId;
  if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
  if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
- if(pairedDeviceToken&&(route==='status'||route==='settings'))route+='?scheduleBlocked='+(layoutTransitionBlocked()?'1':'0')+'&scheduleZone='+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone||'local');
+ if(pairedDeviceToken&&(route==='status'||route==='settings'))route+='?scheduleBlocked='+(layoutTransitionBlocked()?'1':'0')+'&scheduleZone='+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone||'local')+'&testBlocked='+(document.hidden||dashboardScreenSleeping()||document.body.classList.contains('remote-night-clock')?'1':'0');
  const response=await fetch('/api/calendar/dashboard-sync/'+route,{
   method:options.method||'GET',credentials:'same-origin',cache:'no-store',
   headers, ...(options.signal?{signal:options.signal}:{}), ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
@@ -855,8 +857,8 @@ async function refreshSharedSync(){
    if(scheduledChange(tag)&&layoutTransitionBlocked())return;
    timeChanged=updateDisplayTime(doc,docStarted)||timeChanged;
    plexPlayback=null;plexDismissed='';
-   if(doc.deviceControls||status.deviceControls)applyRemoteControls(doc.deviceControls||status.deviceControls);
    syncConfigTag=tag;
+   if(doc.deviceControls||status.deviceControls)applyRemoteControls(doc.deviceControls||status.deviceControls);
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);refreshPlex();
   }else if(status.deviceControls)applyRemoteControls(status.deviceControls);
   if(timeChanged){experienceMinute=-1;render();tick()}
@@ -3488,7 +3490,7 @@ if(homeOSSettingsButton){
   }finally{homeOSSettingsButton.disabled=false;}
  });
 }
-render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);setInterval(()=>refreshVoyages(),30000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
+render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);setInterval(()=>{if(syncConfigTag.includes(':test:')&&!layoutTransitionBlocked())refreshSharedSync()},3000);setInterval(()=>refreshVoyages(),30000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
 if((location.pathname.replace(/\/$/,'')==='/pair'||new URLSearchParams(location.search).has('pair'))&&!pairedDeviceToken&&!isProfilePreview)beginTvPairing();refreshPhotos();refreshWeather();loadNFLTeams();loadMLBTeams();refreshNFL();refreshMLB();refreshStocks();setInterval(refreshNFLLiveDetail,15000);setInterval(refreshMLBLiveDetail,15000);setInterval(()=>{if(nflData?.game?.status?.state==='live')publishSportsRelay('nfl');if(mlbData?.game?.status?.state==='live')publishSportsRelay('mlb')},15000);setInterval(tick,1000);setInterval(refreshScheduledAppearance,1000);setInterval(refreshLayoutSchedule,1000);setInterval(rotateBrowserTV,1000);setInterval(rotateCompactCards,1000);setInterval(rotateBrowserBottomStrip,1000);setInterval(rotateNews,1000);setInterval(tickFamily,1000);refreshBottomStripFacts();setInterval(refreshBottomStripFacts,5*60000);let lastPhotoChange=Date.now();setInterval(()=>{if(photoData?.photos?.length&&!document.hidden&&recoveryNativeAwake!==false&&$('photoSlide')&&!$('photoSlide').dataset.pendingSrc&&!photoFailures&&Date.now()-lastPhotoChange>=Number(s.photoInterval||20)*1000){photoIndex=(photoIndex+1)%photoData.photos.length;updatePhotoSlide();lastPhotoChange=Date.now()}},1000);refreshCalendars();setInterval(refreshWeather,600000);setInterval(refreshStocks,300000);

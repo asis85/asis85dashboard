@@ -1,5 +1,5 @@
 import './appearance-palettes.js';
-import {validateProfileSchedule,isProfileSchedule,scheduleTarget,selectionKey,ASSIGNED,DEFAULT_LAYOUT} from './profile-schedule.mjs';
+import {validateProfileSchedule,isProfileSchedule,scheduleTarget,selectionKey,ASSIGNED,DEFAULT_LAYOUT,DISPLAY_TEST_DURATIONS,displayTestActive,advanceDisplayTest} from './profile-schedule.mjs';
 const Appearance=globalThis.DigitaloxideAppearance;
 import {installPhotoLibrary,filterAlbumIds,photoStorage,validPhotoQuota} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
@@ -171,7 +171,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.18';
+const DASHBOARD_VERSION='4.15.19';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1743,6 +1743,20 @@ function profileForDevice(device){
 function scheduleRuntime(){
  const rt=tenantRuntime();return rt.profileSchedules||=new Map();
 }
+function displayTestRuntime(){const rt=tenantRuntime();return rt.displayTests||=new Map()}
+function currentDisplayTest(device,now=Date.now()){
+ const tests=displayTestRuntime(),old=tests.get(device.id),test=advanceDisplayTest(old,now);
+ if(test!==old)tests.set(device.id,test);
+ return test;
+}
+function displayTestView(device){
+ const now=Date.now(),test=currentDisplayTest(device,now);
+ return test?{...test,serverTime:now,profileName:scheduleProfileName(device,test.entry)}:null;
+}
+function displaySelectionKey(device,entry){
+ const id=scheduleRuntime().get(device.id)?.testId;
+ return selectionKey(entry)+(id?':test:'+id:'');
+}
 function scheduleZone(device){
  const assigned=deviceTimeZone(device);return assigned==='local'?scheduleRuntime().get(device.id)?.zone||null:assigned;
 }
@@ -1760,9 +1774,16 @@ function updateScheduledSelection(req,device){
  const zone=req.query?.scheduleZone;
  if(typeof zone==='string'&&zone!=='local'&&validTimeZone(zone))runtime.set(device.id,{...previous,zone});
  // Do not change a running takeover, including when scheduling is disabled.
+ const test=currentDisplayTest(device);
  if(blocked==='1')return;
- const plan=scheduledPlan(device);
- runtime.set(device.id,{...runtime.get(device.id),entry:plan.entry,managed:isProfileSchedule(device.controls.layoutSchedule),at:Date.now()});
+ const now=Date.now(),plan=scheduledPlan(device,now);
+ // Pending tests start only on safe paired check-in; a sleeping display is not woken.
+ const sleeping=req.query?.testBlocked==='1'||device.controls.nightClock===true||(typeof displayHeartbeats!=='undefined'&&displayHeartbeats.get(device.id)?.dashboardUpdate?.state==='sleeping');
+ const safe=device.supportsProfileSchedules===true&&!sleeping;
+ const next=advanceDisplayTest(test,now,safe);
+ if(next!==test)displayTestRuntime().set(device.id,next);
+ const testing=next?.state==='running'||next?.state==='restoring'&&runtime.get(device.id)?.testId===next.id;
+ runtime.set(device.id,{...runtime.get(device.id),entry:testing?next.entry:plan.entry,testId:testing?next.id:null,managed:isProfileSchedule(device.controls.layoutSchedule),at:now});
 }
 function effectiveScheduledProfile(device,entry=activeScheduleEntry(device)){
  if(entry&&entry.profileId!==ASSIGNED)return entry.profileId==='master'?null:state.dashboardProfiles[entry.profileId]||null;
@@ -1791,7 +1812,8 @@ function deviceEffectiveControls(device,paired=false){
   // Enhanced schedules are resolved server-side. Legacy native/browser
   // clients must not independently select a layout from a weekly schedule.
   if(isProfileSchedule(device.controls.layoutSchedule)||entry)controls.layoutSchedule=null;
-  controls.scheduleSelectionKey=selectionKey(entry);
+  controls.scheduleSelectionKey=displaySelectionKey(device,entry);
+  const test=currentDisplayTest(device);if(scheduleRuntime().get(device.id)?.testId===test?.id&&test?.endsAt)controls.dashboardTestEndsAt=test.endsAt;
   delete controls.profileScheduleOverride;
  }
  return controls;
@@ -1809,18 +1831,21 @@ function publicDashboardProfile(profile){
 // Drafts are held in memory only and never assigned to a TV or persisted.
 
 app.post('/dashboard-profiles/draft-preview',guard,(req,res)=>{
- const dashboardDraftPreviews=tenantRuntime().previews;
  let settings;
  try{settings=sanitizeDashboardConfig(upgradeSportsSettings(req.body?.settings))}
  catch(error){return res.status(400).json({error:error.message})}
  const appearance=profileAppearance(req.body?.appearance);
+ res.status(201).json(makeDraftPreview(req.body?.name,settings,appearance));
+});
+function makeDraftPreview(name,settings,appearance,extra={}){
+ const dashboardDraftPreviews=tenantRuntime().previews;
  const id=crypto.randomBytes(16).toString('hex');
  const expiresAt=Date.now()+15*60*1000;
  for(const [key,value] of dashboardDraftPreviews)if(value.expiresAt<Date.now())dashboardDraftPreviews.delete(key);
  if(dashboardDraftPreviews.size>=40)dashboardDraftPreviews.delete(dashboardDraftPreviews.keys().next().value);
- dashboardDraftPreviews.set(id,{name:String(req.body?.name||'Unsaved dashboard draft').slice(0,60),settings,appearance,expiresAt});
- res.status(201).json({previewId:id,expiresAt});
-});
+ dashboardDraftPreviews.set(id,{name:String(name||'Unsaved dashboard draft').slice(0,60),settings,appearance,expiresAt,...extra});
+ return {previewId:id,expiresAt};
+}
 app.get('/dashboard-profiles/draft-preview/:id',guard,(req,res)=>{
  const id=String(req.params.id||'');
  if(!/^[a-f0-9]{32}$/.test(id))return res.status(400).json({error:'Invalid preview reference'});
@@ -1830,7 +1855,7 @@ app.get('/dashboard-profiles/draft-preview/:id',guard,(req,res)=>{
   dashboardDraftPreviews.delete(id);
   return res.status(404).json({error:'Preview expired. Open a new live preview from Admin.'});
  }
- res.json({name:draft.name,settings:draft.settings,appearance:draft.appearance,expiresAt:draft.expiresAt,effectiveTimeZone:effectiveTimeZone(draft.settings),serverTime:Date.now()});
+ res.json({name:draft.name,settings:draft.settings,appearance:draft.appearance,expiresAt:draft.expiresAt,effectiveTimeZone:draft.effectiveTimeZone||effectiveTimeZone(draft.settings),displayAppearance:draft.displayAppearance||null,serverTime:Date.now()});
 });
 app.get('/dashboard-profiles',guard,(_req,res)=>{
  res.json({profiles:Object.values(state.dashboardProfiles).map(publicDashboardProfile)
@@ -1866,7 +1891,7 @@ app.put('/dashboard-profiles/:id',guard,(req,res)=>{
 app.delete('/dashboard-profiles/:id',guard,(req,res)=>{
  const id=String(req.params.id||''),profile=state.dashboardProfiles[id];
  if(!profile)return res.status(404).json({error:'Dashboard profile not found'});
- if(Object.values(state.displayDevices||{}).some(d=>d.profileId===id||d.controls?.layoutSchedule?.entries?.some(e=>e.profileId===id)))
+ if(Object.values(state.displayDevices||{}).some(d=>d.profileId===id||d.controls?.layoutSchedule?.entries?.some(e=>e.profileId===id)||(displayTestActive(currentDisplayTest(d))&&currentDisplayTest(d).entry.profileId===id)))
   return res.status(409).json({error:'Unassign this profile and remove it from display schedules before deleting it'});
  delete state.dashboardProfiles[id];persist();res.json({ok:true});
 });
@@ -1963,6 +1988,46 @@ app.post('/display/devices/:id/layout-schedule/apply',guard,(req,res)=>{
  device.controls.layoutScheduleRevision=revision+1;device.controls.revision=(Number(device.controls.revision)||0)+1;persist();
  res.json({schedule,revision:revision+1,scheduleStatus:scheduleStatus(device)});
 });
+// Admin-only, device-scoped tests. Use the same validated profile selection as schedules.
+function validateTestEntry(body){
+ return validateLayoutSchedule({version:2,enabled:true,entries:[{time:'00:00',days:[0],profileId:body?.profileId,layout:body?.layout}]}).entries[0];
+}
+app.post('/display/devices/:id/dashboard-preview',guard,(req,res)=>{
+ const device=state.displayDevices?.[req.params.id];if(!device)return res.status(404).json({error:'Display not found'});
+ try{
+  const entry=validateTestEntry(req.body),doc=dashboardDocumentForDevice(req,device,entry,false,'');
+  if(!doc.initialized||!doc.settings)return res.status(409).json({error:'Publish the dashboard first'});
+  const profile=effectiveScheduledProfile(device,entry),controls=device.controls||{};
+  const cfg={...withoutServices(doc.settings)};
+  for(const k of ['viewingDistance','viewingDistanceFeet','viewingScreenInches','displayTextScale'])if(controls[k]!==undefined)cfg[k]=controls[k];
+  const appearance=profileAppearance({...profile?.appearance,...Object.fromEntries(['backgroundColor','textColor'].filter(k=>controls[k]).map(k=>[k,controls[k]]))});
+  const result=makeDraftPreview(scheduleProfileName(device,entry),cfg,appearance,{effectiveTimeZone:deviceTimeZone(device),displayAppearance:controls.displayAppearance||null});
+  const hb=displayHeartbeats.get(device.id);
+  res.status(201).json({...result,width:hb?.width||1920,height:hb?.height||1080});
+ }catch(e){res.status(400).json({error:e.message})}
+});
+app.post('/display/devices/:id/dashboard-test',guard,(req,res)=>{
+ const device=state.displayDevices?.[req.params.id];if(!device)return res.status(404).json({error:'Display not found'});
+ const hb=displayHeartbeats.get(device.id),now=Date.now();
+ if(!hb||now-hb.lastSeen>=75000||device.supportsProfileSchedules!==true)return res.status(409).json({error:'Connect a compatible display before testing (native Build 37 or newer)'});
+ if(displayTestActive(currentDisplayTest(device,now)))return res.status(409).json({error:'End the current test before starting another'});
+ try{
+  const entry=validateTestEntry(req.body),durationSeconds=req.body?.durationSeconds;
+  if(!DISPLAY_TEST_DURATIONS.includes(durationSeconds))throw Error('Choose 30, 60, 120 or 300 seconds');
+  const doc=dashboardDocumentForDevice(req,device,entry,false,'');
+  if(!doc.initialized||!doc.settings)throw Error('Publish the dashboard first');
+  const test={id:crypto.randomBytes(12).toString('hex'),entry,durationSeconds,state:'pending',requestedAt:now,queueUntil:now+120000};
+  displayTestRuntime().set(device.id,test);
+  res.status(202).json({displayTest:displayTestView(device)});
+ }catch(e){res.status(400).json({error:e.message})}
+});
+app.delete('/display/devices/:id/dashboard-test',guard,(req,res)=>{
+ const device=state.displayDevices?.[req.params.id];if(!device)return res.status(404).json({error:'Display not found'});
+ const test=currentDisplayTest(device);
+ if(!test||test.id!==req.body?.testId)return res.status(409).json({error:'Test changed; refresh its status'});
+ displayTestRuntime().set(device.id,advanceDisplayTest(test,Date.now(),false,true));
+ res.json({displayTest:displayTestView(device)});
+});
 app.put('/display/devices/:id/screen-schedule',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
  if(!device)return res.status(404).json({error:'Display not found'});
@@ -2007,7 +2072,7 @@ function safeDevice(device){
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
   supportsNativeLayouts:device.supportsNativeLayouts===true&&['apple-tvos-native','apple-ipados-native'].includes(heartbeat?.client||device.client),
-  supportsProfileSchedules:device.supportsProfileSchedules===true,scheduleStatus:scheduleStatus(device),
+  supportsProfileSchedules:device.supportsProfileSchedules===true,scheduleStatus:scheduleStatus(device),displayTest:displayTestView(device),
   dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   displayTimeZone:displayZoneOverride(device)||'inherit',assignedTimeZone:assignedDisplayZone(device),effectiveTimeZone:deviceTimeZone(device),
   displayColorOverride:!!(device.controls.backgroundColor||device.controls.textColor),
@@ -2171,7 +2236,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
 app.delete('/display/devices/:id',guard,(req,res)=>{
  const id=String(req.params.id||'');
  if(!state.displayDevices[id])return res.status(404).json({error:'Device not found'});
- delete state.displayDevices[id];displayHeartbeats.delete(id);scheduleRuntime().delete(id);management.remove(id);persist();res.json({ok:true});
+ delete state.displayDevices[id];displayHeartbeats.delete(id);scheduleRuntime().delete(id);displayTestRuntime().delete(id);management.remove(id);persist();res.json({ok:true});
 });
 app.post('/display/heartbeat',(req,res)=>{
  if(!ready())return res.status(503).json({error:'Display service not configured'});
@@ -2190,7 +2255,7 @@ app.post('/display/heartbeat',(req,res)=>{
  const previous=displayHeartbeats.get(device.id);
  if(b.supportsProfileSchedules===true||(b.dashboardVersion||['apple-tvos-native','apple-ipados-native'].includes(client))&&b.supportsProfileSchedules!==true){
   const capable=b.supportsProfileSchedules===true;
-  if(device.supportsProfileSchedules!==capable){device.supportsProfileSchedules=capable;persist();if(!capable)scheduleRuntime().delete(device.id)}
+  if(device.supportsProfileSchedules!==capable){device.supportsProfileSchedules=capable;persist();if(!capable){scheduleRuntime().delete(device.id);displayTestRuntime().delete(device.id)}}
  }
  const validVersion=value=>typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value);
  let dashboardUpdate=previous?.dashboardUpdate||null;
@@ -2225,11 +2290,14 @@ function scopedDashboardDocument(req){
   device=state.displayDevices?.[requested];
   if(!device)return {error:404,message:'Display not found'};
  }else if(identified)device=identified;
- const master=dashboardDocument(),entry=!requested&&identified?activeScheduleEntry(device):null;
+ const entry=!requested&&identified?activeScheduleEntry(device):null;
+ return dashboardDocumentForDevice(req,device,entry,!!requested,entry?':'+displaySelectionKey(device,entry):'');
+}
+function dashboardDocumentForDevice(req,device,entry,requested,suffix){
+ const master=dashboardDocument();
  const override=(!entry||entry.profileId===ASSIGNED)?device?.dashboardSettings:null;
  const profile=entry?effectiveScheduledProfile(device,entry):profileForDevice(device);
  const adjust=settings=>entry&&entry.layout!==DEFAULT_LAYOUT?{...settings,browserLayoutMode:entry.layout}:settings;
- const suffix=entry?':'+selectionKey(entry):'';
  if(override?.config)return {
   initialized:true,revision:Number(device.dashboardRevision||override.revision)||0,updatedAt:override.updatedAt||0,
   settings:adjust(upgradeSportsSettings(override.config)),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),source:'device',deviceId:device.id,
