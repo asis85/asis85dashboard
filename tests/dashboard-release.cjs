@@ -104,7 +104,7 @@ const ctx={...mod,state:tenant,tenantRuntime:()=>runtime,deviceTimeZone:()=> 'Am
 };
 const f=vm.runInNewContext(server.slice(server.indexOf('function profileForDevice('),server.indexOf('function publicDashboardProfile('))+
  server.slice(server.indexOf('function scopedDashboardDocument('),server.indexOf('// Read-only policy:'))+
- ';({updateScheduledSelection,scopedDashboardDocument,deviceEffectiveControls,scheduleStatus})',ctx);
+ ';({updateScheduledSelection,scopedDashboardDocument,deviceEffectiveControls,scheduleStatus,displayTestRuntime,displayTestView,dashboardDocumentForDevice})',ctx);
 const pair=(d,blocked)=>({device:d,query:{scheduleBlocked:blocked,scheduleZone:'America/Los_Angeles'},owner:{id:'tenant'}});
 f.updateScheduledSelection(pair(device,'0'),device);
 let view=f.scopedDashboardDocument(pair(device,'0'));
@@ -128,3 +128,41 @@ assert.equal(f.scopedDashboardDocument({admin:true,query:{deviceId:device.id}}).
 runtime={};
 assert.equal(f.scopedDashboardDocument(pair(device,'0')).settings.browserLayoutMode,'classic');
 console.log('PASS: server-side scoped profile and layout, blocked transitions, disable fallback and no mutation of assignments.');
+
+// Temporary tests must never mutate saved assignments or overrides, nor leak
+// into another display or tenant. The normal plan is recalculated on return.
+device.supportsProfileSchedules=true;device.controls.layoutSchedule=weekly;
+now=Date.parse('2027-01-05T00:59:45Z');f.updateScheduledSelection(pair(device,'0'),device);
+const beforeTest=JSON.stringify(device),beforeProfiles=JSON.stringify(tenant.dashboardProfiles);
+const test={id:'test123',entry:{profileId:'master',layout:'dual'},state:'pending',durationSeconds:30,requestedAt:now,queueUntil:now+120000};
+f.displayTestRuntime().set(device.id,test);
+f.updateScheduledSelection(pair(device,'1'),device);
+assert.equal(f.displayTestView(device).state,'pending');
+assert.equal(f.scopedDashboardDocument(pair(device,'1')).settings.name,'Work');
+const asleep=pair(device,'0');asleep.query.testBlocked='1';f.updateScheduledSelection(asleep,device);
+assert.equal(f.displayTestView(device).state,'pending');
+f.updateScheduledSelection(pair(device,'0'),device);
+assert.equal(f.displayTestView(device).state,'running');
+assert.equal(f.displayTestView(device).endsAt,now+30000);
+assert.equal(f.scopedDashboardDocument(pair(device,'0')).settings.browserLayoutMode,'dual');
+assert.match(f.scopedDashboardDocument(pair(device,'0')).syncTag,/:scheduled:master:dual:test:test123$/);
+assert.match(f.deviceEffectiveControls(device,true).scheduleSelectionKey,/:test:test123$/);
+assert.equal(f.scopedDashboardDocument(pair(second,'0')).settings.name,'Base');
+assert.equal(f.scopedDashboardDocument({admin:true,query:{deviceId:device.id}}).settings.name,'Work');
+const testRuntime=runtime;runtime={};
+assert.equal(f.displayTestView(device),null);runtime=testRuntime;
+now+=31000;f.updateScheduledSelection(pair(device,'1'),device);
+assert.equal(f.displayTestView(device).state,'restoring');
+assert.equal(f.scopedDashboardDocument(pair(device,'1')).settings.browserLayoutMode,'dual');
+f.updateScheduledSelection(pair(device,'0'),device);
+assert.equal(f.displayTestView(device).state,'completed');
+assert.equal(f.scopedDashboardDocument(pair(device,'0')).settings.browserLayoutMode,'featured-left');
+assert.doesNotMatch(f.scopedDashboardDocument(pair(device,'0')).syncTag,/:test:/);
+assert.equal(JSON.stringify(device),beforeTest);assert.equal(JSON.stringify(tenant.dashboardProfiles),beforeProfiles);
+assert.equal(mod.advanceDisplayTest(test,test.queueUntil,true).state,'expired');
+assert.equal(mod.advanceDisplayTest(test,test.requestedAt,false,true).state,'cancelled');
+const running=mod.advanceDisplayTest(test,test.requestedAt,true);
+const ending=mod.advanceDisplayTest(running,now,false,true);
+assert.equal(ending.state,'restoring');
+assert.equal(mod.advanceDisplayTest(ending,now,true).state,'cancelled');
+console.log('PASS: queued, sleeping, timed test, blocked return, schedule boundary, cancellation, expiration and display/tenant isolation.');

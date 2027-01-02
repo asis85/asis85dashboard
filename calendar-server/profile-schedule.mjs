@@ -63,3 +63,17 @@ export function scheduleTarget(schedule,override,zone,now=Date.now()){
  return {...plan,entry:manual?override.entry:plan.current?.entry||null,manual};
 }
 export function selectionKey(entry){return entry?'scheduled:'+entry.profileId+':'+entry.layout:'assigned'}
+
+// A test is an in-memory overlay, not a saved assignment or schedule override.
+export const DISPLAY_TEST_DURATIONS=[30,60,120,300];
+export function displayTestActive(test){return !!test&&['pending','running','restoring'].includes(test.state)}
+export function advanceDisplayTest(test,now,safe=false,end=false){
+ if(!displayTestActive(test))return test;
+ if(test.state==='pending'){
+  if(end||now>=test.queueUntil)return {...test,state:end?'cancelled':'expired',finishedAt:now};
+  if(safe)return {...test,state:'running',startedAt:now,endsAt:now+test.durationSeconds*1000};
+ }
+ if(test.state==='running'&&(end||now>=test.endsAt))test={...test,state:'restoring',endReason:end?'cancelled':'completed'};
+ if(test.state==='restoring'&&safe)return {...test,state:test.endReason||'completed',finishedAt:now};
+ return test;
+}

@@ -137,3 +137,9 @@ Apple TV and iPad Dashboard 1.2 Build 34 and newer report support for the layout
 ### v4.15.18: Dashboard Builder and dashboard-first scheduling
 
 Dashboard Builder creates reusable dashboards and lists their default assignments and saved schedule slots, including disabled schedules. Connected Displays offers a direct Dashboard schedule link for each display. Each slot selects a dashboard and days; the layout override lives under Advanced and defaults to the selected dashboard's layout. Copy another display's saved schedule into a draft, review it, then save. Assigned-dashboard entries remain relative to the destination display's default. Existing profiles, schedules, endpoints and native Build 37 compatibility are unchanged.
+
+### v4.15.19: Preview and test a scheduled dashboard
+- Preview any saved dashboard selected in an unsaved time slot at the target display's reported resolution, without applying changes.
+- Test a slot for 30 seconds, 1 minute (default), 2 minutes or 5 minutes on an online, schedule-capable paired display. Tests are temporary and scoped to the individual display. End test cancels a queued test or requests restoration.
+- The timer begins at the next safe paired check-in. A blocked view, sleeping display or lost connection can delay restoration; the current schedule is resolved again on the next safe check-in, including schedule boundaries crossed during a test. Tests expire after two minutes if they cannot start.
+- Native Apple TV/iPad Build 37+ uses the existing schedule-selection protocol; no change to saved profiles, device assignment, schedule or manual Apply now behavior.

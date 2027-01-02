@@ -281,13 +281,31 @@ function layoutScheduleRow(entry={time:'06:00',layout:'default',profileId:'assig
  const profiles=[{id:'assigned',name:'Assigned dashboard'},{id:'master',name:'Default Dashboard'},...dashboardProfiles];
  const options=profiles.map(p=>'<option value="'+esc(p.id)+'" '+(profile===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('');
  const preset=days.length===7?'daily':JSON.stringify([...days].sort())==='[1,2,3,4,5]'?'weekdays':JSON.stringify([...days].sort())==='[0,6]'?'weekends':'custom';
- return '<div class="layout-schedule-row" data-layout-schedule-row><label>Start time<input type="time" required data-layout-time value="'+esc(entry.time)+'"></label><label>Dashboard<select data-layout-profile>'+options+'</select></label><label>Days<select data-layout-days>'+[['daily','Every day'],['weekdays','Mon–Fri'],['weekends','Sat–Sun'],['custom','Custom days']].map(([id,name])=>'<option value="'+id+'" '+(id===preset?'selected':'')+'>'+name+'</option>').join('')+'</select></label><button type="button" data-device="remove-layout-time" aria-label="Remove time slot">Remove</button><div class="schedule-custom-days" data-layout-custom-days '+(preset==='custom'?'':'hidden')+'>'+scheduleDays.map(([name,day])=>'<label><input type="checkbox" data-layout-day value="'+day+'" '+(days.includes(day)?'checked':'')+'> '+name+'</label>').join('')+'</div><details class="schedule-advanced" '+(entry.layout!=='default'?'open':'')+'><summary>Advanced · Layout override</summary><label>Layout override<select data-layout-mode><option value="default" '+(entry.layout==='default'?'selected':'')+'>Use dashboard default</option>'+DashboardLayout.layoutNames.map(mode=>'<option value="'+mode+'" '+(mode===entry.layout?'selected':'')+'>'+esc(DashboardLayout.layouts[mode].label)+'</option>').join('')+'</select></label><p class="subtle">Leave the default to follow the dashboard you built.</p></details><button type="button" data-device="apply-scheduled-profile" class="schedule-apply">Apply now</button></div>';
+ return '<div class="layout-schedule-row" data-layout-schedule-row><label>Start time<input type="time" required data-layout-time value="'+esc(entry.time)+'"></label><label>Dashboard<select data-layout-profile>'+options+'</select></label><label>Days<select data-layout-days>'+[['daily','Every day'],['weekdays','Mon–Fri'],['weekends','Sat–Sun'],['custom','Custom days']].map(([id,name])=>'<option value="'+id+'" '+(id===preset?'selected':'')+'>'+name+'</option>').join('')+'</select></label><button type="button" data-device="remove-layout-time" aria-label="Remove time slot">Remove</button><div class="schedule-custom-days" data-layout-custom-days '+(preset==='custom'?'':'hidden')+'>'+scheduleDays.map(([name,day])=>'<label><input type="checkbox" data-layout-day value="'+day+'" '+(days.includes(day)?'checked':'')+'> '+name+'</label>').join('')+'</div><details class="schedule-advanced" '+(entry.layout!=='default'?'open':'')+'><summary>Advanced · Layout override</summary><label>Layout override<select data-layout-mode><option value="default" '+(entry.layout==='default'?'selected':'')+'>Use dashboard default</option>'+DashboardLayout.layoutNames.map(mode=>'<option value="'+mode+'" '+(mode===entry.layout?'selected':'')+'>'+esc(DashboardLayout.layouts[mode].label)+'</option>').join('')+'</select></label><p class="subtle">Leave the default to follow the dashboard you built.</p></details><div class="schedule-slot-actions"><button type="button" data-device="preview-scheduled-profile">Preview dashboard</button><button type="button" data-device="test-scheduled-profile">Test on display</button><button type="button" data-device="apply-scheduled-profile">Apply now</button></div></div>';
 }
 function scheduleSummary(d){
  const st=d.scheduleStatus;
  if(!st)return '<p class="subtle">The active dashboard appears after the display checks in.</p>';
  const name=e=>esc(e?.profileName||'Assigned dashboard')+' · '+esc(DashboardLayout.layouts[e?.layout]?.label||'Dashboard default');
  return '<div class="schedule-summary"><div><small>Active dashboard</small><strong>'+name(st.active)+'</strong><span class="subtle">'+(st.pending?'Waiting for display / full-screen view to finish':st.activeKnown?'Last selected by display':'Assigned dashboard until next check-in')+'</span></div><div><small>Next scheduled change</small><strong>'+(st.next?name(st.next):'No scheduled change')+'</strong><span class="subtle">'+(st.next?esc(new Date(st.next.at).toLocaleString(undefined,{...(st.zone&&st.zone!=='local'?{timeZone:st.zone}:{}),weekday:'short',hour:'numeric',minute:'2-digit'})):'')+(st.manual?' · Temporary manual selection':'')+'</span></div></div>';
+}
+function displayTestControls(d){
+ const t=d.displayTest,active=t&&['pending','running','restoring'].includes(t.state);
+ const labels={pending:'Waiting for safe display check-in',running:'Test active',restoring:'Returning to scheduled dashboard',completed:'Test complete · Schedule selected',cancelled:'Test ended',expired:'Test expired before the display was available'};
+ const supported=d.supportsProfileSchedules===true&&d.online;
+ return '<div class="display-test-status" data-display-test-status><div><strong>'+esc(t?labels[t.state]||'Ready to test':'Ready to test')+'</strong><span class="subtle">'+(t?esc(t.profileName):'Temporary physical display preview')+'</span>'+(t?.state==='running'?'<strong data-test-countdown>—</strong>':'')+'</div>'+(active?'<button type="button" data-device="end-dashboard-test" data-test-id="'+esc(t.id)+'">End test</button>':'')+'</div><p class="subtle">'+(supported?'A test waits for a safe check-in and returns to the current schedule automatically.':d.online?'Update this display to a compatible dashboard or native Build 37+.':'This display is offline. Browser preview is still available.')+'</p>';
+}
+function updateDisplayTestUI(card,d){
+ const box=card.querySelector('[data-display-test-controls]');if(!box)return;
+ box.innerHTML=displayTestControls(d);
+ const active=d.displayTest&&['pending','running','restoring'].includes(d.displayTest.state);
+ for(const button of card.querySelectorAll('[data-device="test-scheduled-profile"]'))button.disabled=!!active||!d.online||d.supportsProfileSchedules!==true;
+ updateDisplayTestCountdown(card,d);
+}
+function updateDisplayTestCountdown(card,d){
+ const output=card?.querySelector('[data-test-countdown]'),t=d?.displayTest;if(!output||!t?.endsAt)return;
+ const seconds=Math.max(0,Math.ceil((t.endsAt-adminClock.now())/1000));
+ output.textContent=seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' remaining':'Waiting for safe return';
 }
 function layoutScheduleCard(d){
  if(['Apple TV','iPad'].includes(displayPlatform(d))&&d.supportsNativeLayouts!==true)return '<h3>Dashboard schedule</h3><p class="subtle">Update the Apple TV or iPad Dashboard app to Build 34 or newer and let it connect to enable automatic layout switching. Older native apps continue using Classic Grid.</p>';
@@ -297,6 +315,7 @@ function layoutScheduleCard(d){
  (legacyNative?'<p class="subtle">Build 37 or newer is required for scheduled dashboard changes. Builds 34–36 can still use daily layout-only schedules with the assigned dashboard.</p>':'')+
  '<div class="schedule-fallback"><div><small class="subtle">Default dashboard when scheduling is off</small><br><strong>'+esc(assignedDashboardName(d))+'</strong></div><button type="button" data-device="general-zone">Change default</button></div><div data-schedule-summary>'+scheduleSummary(d)+'</div>'+
  '<label class="layout-schedule-toggle"><span class="layout-schedule-toggle-copy"><strong>Automatic dashboard switching</strong><span id="layoutScheduleDescription" data-layout-schedule-description>'+(schedule.enabled?'Follow the dashboard time slots below.':'Use the assigned default dashboard all day.')+'</span></span><span class="layout-switch-control"><input type="checkbox" role="switch" aria-label="Automatic dashboard switching" aria-describedby="layoutScheduleDescription" data-layout-schedule-enabled '+(schedule.enabled?'checked':'')+'><span class="layout-switch-track" aria-hidden="true"></span><strong data-layout-schedule-state aria-hidden="true">'+(schedule.enabled?'On':'Off')+'</strong></span></label>'+
+  '<div class="schedule-test-panel"><div class="schedule-test-heading"><div><h4>Test on this display</h4><p class="subtle">Try any slot without saving or changing the schedule.</p></div><label>Test duration<select data-test-duration><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label></div><div data-display-test-controls>'+displayTestControls(d)+'</div></div>'+
  '<h4>Dashboard time slots</h4><p class="subtle">Times use this display’s assigned time zone. Each change continues until the next scheduled entry, including overnight. Active full-screen views finish before switching. Apply now uses a saved entry until the next scheduled change.</p>'+
  '<div class="layout-schedule-empty" data-layout-schedule-empty '+(schedule.entries.length?'hidden':'')+'>No time slots yet. Add a start time, dashboard and days.</div>'+
  '<div class="layout-schedule-rows" data-layout-schedule-rows>'+schedule.entries.map(layoutScheduleRow).join('')+'</div>'+scheduleCopyCard(d)+'<div class="actions"><button type="button" data-device="add-layout-time">+ Add time slot</button><button type="button" class="primary" data-device="save-layout-schedule">Save dashboard schedule</button></div><p class="subtle">Changes apply only to this display after saving. Screen wake and sleep are controlled separately. <button type="button" class="back-link" data-device="open-builder">Open Dashboard Builder</button></p><p role="status" data-layout-schedule-feedback></p></section>';
@@ -313,6 +332,7 @@ function updateLayoutScheduleUI(card){
  section.querySelector('[data-layout-schedule-description]').textContent=enabled?'Follow the dashboard time slots below.':'Use the assigned default dashboard all day.';
  section.querySelector('[data-layout-schedule-empty]').hidden=section.querySelector('[data-layout-schedule-rows]').children.length>0;
  section.querySelector('[data-layout-schedule-feedback]').textContent='';
+ const d=devices.find(d=>d.id===activeDeviceId);if(d)updateDisplayTestUI(card,d);
  for(const row of section.querySelectorAll('[data-layout-schedule-row]'))row.querySelector('[data-layout-custom-days]').hidden=row.querySelector('[data-layout-days]').value!=='custom';
 }
 function resetLockLabel(d){return d.controls?.factoryResetLocked===true?'Reset lock on':'Reset lock off'}
@@ -563,7 +583,7 @@ function renderDisplayView(id,section){
  $('displayListView').hidden=Boolean(device);detail.hidden=!device;
  if(!device){activeDeviceId='';deviceDirty.clear();detail.replaceChildren();return}
  if(activeDeviceId!==id||!detail.firstElementChild){activeDeviceId=id;deviceDirty.clear();detail.innerHTML=deviceEditor(device);updateAppearancePreview(detail.firstElementChild,device);updateReadabilityEditor(detail.firstElementChild);updateDisplayZoneUI(detail.firstElementChild,device)}
- showDeviceSection(detail.firstElementChild,section);
+ showDeviceSection(detail.firstElementChild,section);updateDisplayTestUI(detail.firstElementChild,device);
  updateManagementDetail(detail.firstElementChild,device);updateDisplayZoneUI(detail.firstElementChild,device);if(section==='photo-frame'){loadFrameAlbumChoices(detail.firstElementChild,device);updateLibrarySync(detail.firstElementChild,device)}updateFramePreview(detail.firstElementChild);
 }
 function openDisplay(id,section='device'){navigate('displays',encodeURIComponent(id)+'/'+section)}
@@ -591,8 +611,8 @@ function renderDevices(){
 for(const id of ['displaySearch','displayStatus','displayPlatform','displaySort'])$(id).addEventListener(id==='displaySearch'?'input':'change',renderDevices);
 $('displaySelectAll').onchange=e=>{for(const d of filteredDisplays())e.target.checked?selectedDisplays.add(d.id):selectedDisplays.delete(d.id);renderDevices()};
 $('page-displays').addEventListener('change',e=>{const card=e.target.closest('[data-id]');if(!card)return;if(e.target.matches('[data-tv-option="allowLocalProfileSwitch"]'))card.querySelector('[data-local-profile-restrictions]').hidden=!e.target.checked;if(e.target.matches('[data-profile-restrict]'))card.querySelector('.local-profile-list').hidden=!e.target.checked;if(e.target.matches('[data-display-select]')){const id=e.target.closest('[data-id]').dataset.id;e.target.checked?selectedDisplays.add(id):selectedDisplays.delete(id);renderDevices()}});
-$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile],[data-schedule-copy-source]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;if(e.target.closest('[data-layout-schedule]'))updateLayoutScheduleUI($('displayDetailView'));deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
-$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile],[data-schedule-copy-source]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;if(e.target.closest('[data-layout-schedule]'))updateLayoutScheduleUI($('displayDetailView'));deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
+$('displayDetailView').addEventListener('input',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile],[data-schedule-copy-source],[data-test-duration]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;if(e.target.closest('[data-layout-schedule]'))updateLayoutScheduleUI($('displayDetailView'));deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
+$('displayDetailView').addEventListener('change',e=>{if(e.target.matches('input,select')&&!e.target.matches('[data-os-password],[data-health-range],[data-device-profile],[data-schedule-copy-source],[data-test-duration]')){deviceEditGeneration++;const pane=e.target.closest('[data-device-panel]')?.dataset.devicePanel;if(e.target.closest('[data-layout-schedule]'))updateLayoutScheduleUI($('displayDetailView'));deviceDirty.add(e.target.closest('[data-layout-schedule]')?'layout-schedule':e.target.matches('[data-hdmi-mode],[data-dim-date],[data-dim-temperature],[data-dim-brightness]')?'hdmi':['schedule','management','photo-frame'].includes(pane)?pane:'settings');updateDimClockEditor($('displayDetailView'));const card=$('displayDetailView').firstElementChild;updateReadabilityEditor(card);updateDisplayZoneUI(card);const maintenance=card.querySelector('[data-maintenance-options]');if(maintenance)maintenance.hidden=!card.querySelector('[data-mgmt=maintenanceEnabled]').checked;updateDeviceDirty()}});
 $('displayBulkApply').onclick=async()=>{const ids=[...selectedDisplays],source=$('displayBulkProfile').value;if(!ids.length||!confirm('Assign the chosen profile to '+ids.length+' displays? Custom layouts will be replaced. Display color overrides are retained.'))return;try{if(source==='master'){for(const id of ids)await api('/display/devices/'+encodeURIComponent(id)+'/dashboard-source',{method:'POST',body:{source:'master'}})}else await api('/dashboard-profiles/'+encodeURIComponent(source)+'/assign',{method:'POST',body:{deviceIds:ids}});selectedDisplays.clear();message('Profiles assigned.')}catch(e){message('Assignment failed: '+e.message)}finally{await loadDevices()}};
 function confirmOSCommand(label,name,action){
  const dialog=$('osCommandDialog'),password=$('osCommandPassword');
@@ -827,7 +847,24 @@ $('page-displays').onclick=async e=>{
    }catch(error){feedback.textContent=error.message}finally{button.disabled=false}
    return;
   }
-  if(action==='save-layout-schedule'||action==='apply-scheduled-profile'){
+  if(['preview-scheduled-profile','test-scheduled-profile','end-dashboard-test'].includes(action)){
+   const feedback=card.querySelector('[data-layout-schedule-feedback]');
+   const endpoint='/display/devices/'+encodeURIComponent(id);
+   button.disabled=true;deviceBusy=true;
+   try{
+    if(action==='preview-scheduled-profile'){
+     const entry=scheduledEntryValues(button.closest('[data-layout-schedule-row]'));
+     openScheduledPreview(old,entry,button);
+    }else{
+     const result=action==='end-dashboard-test'?await api(endpoint+'/dashboard-test',{method:'DELETE',body:{testId:button.dataset.testId}}):await api(endpoint+'/dashboard-test',{method:'POST',body:{...scheduledEntryValues(button.closest('[data-layout-schedule-row]')),durationSeconds:Number(card.querySelector('[data-test-duration]').value)}});
+     old.displayTest=result.displayTest;updateDisplayTestUI(card,old);
+     feedback.textContent=action==='end-dashboard-test'?'End requested. The next safe check-in restores the scheduled dashboard.':'Test requested. The saved schedule is unchanged.';
+    }
+   }catch(error){feedback.textContent=error.message}
+   finally{deviceBusy=false;button.disabled=false;if(action!=='preview-scheduled-profile')updateDisplayTestUI(card,old)}
+   return;
+  }
+ if(action==='save-layout-schedule'||action==='apply-scheduled-profile'){
    const feedback=card.querySelector('[data-layout-schedule-feedback]'),rows=[...card.querySelectorAll('[data-layout-schedule-row]')];
    const entries=rows.map(scheduledEntryValues);
    const legacyCompatible=(card.querySelector('[data-layout-schedule]').dataset.scheduleVersion!=='2'||legacyScheduleOnly(old))&&entries.every(e=>e.profileId==='assigned'&&e.layout!=='default'&&e.days.length===7);
@@ -1903,11 +1940,12 @@ function renderProfilePreview(){
  $('profilePreviewHint').textContent='Select a card to edit it. Open the live TV preview to see the full dashboard.';
  renderProfileScreen($('profileScreen'),$('profileScreenGrid'),true);
 }
+let scheduledPreviewTarget=null;
 function previewResolution(){
  const value=$('profilePreviewResolution').value;
  if(value!=='custom')return value.split('x').map(Number);
  const clamp=(n,min,max,fallback)=>Math.min(max,Math.max(min,Math.round(Number(n)||fallback)));
- return [clamp($('profilePreviewWidth').value,1024,7680,1920),clamp($('profilePreviewHeight').value,576,4320,1080)];
+ return [clamp($('profilePreviewWidth').value,320,7680,1920),clamp($('profilePreviewHeight').value,240,7680,1080)];
 }
 function fitLivePreview(){
  if($('profileTVModal').hidden)return;
@@ -1920,7 +1958,7 @@ function fitLivePreview(){
 }
 function closeTVFullscreen(){
  if($('profileTVModal').hidden)return;
- draftPreviewSequence++;
+ draftPreviewSequence++;scheduledPreviewTarget=null;
  $('profileTVModal').hidden=true;
  $('profileLiveFrame').removeAttribute('src');
  document.body.classList.remove('profile-preview-open');
@@ -1932,13 +1970,23 @@ async function createDraftPreview(){
  const result=await api('/dashboard-profiles/draft-preview',{method:'POST',body:payload});
  return '/?previewDraft='+encodeURIComponent(result.previewId);
 }
+function openScheduledPreview(device,entry,button){
+ scheduledPreviewTarget={device,entry};
+ previewReturnFocus=button;
+ $('profilePreviewResolution').value='custom';$('profileCustomResolution').hidden=false;
+ $('profilePreviewWidth').value=device.width||1920;$('profilePreviewHeight').value=device.height||1080;
+ $('profileTVModal').hidden=false;document.body.classList.add('profile-preview-open');fitLivePreview();$('profileClosePreview').focus();
+ refreshLiveDraftPreview();
+}
 async function refreshLiveDraftPreview(){
- if($('profileTVModal').hidden||!profileDraft)return;
+ if($('profileTVModal').hidden||!profileDraft&&!scheduledPreviewTarget)return;
  const current=++draftPreviewSequence,loading=$('profilePreviewLoading');
  loading.hidden=false;loading.textContent='Loading live dashboard…';
- $('profileModalStatus').textContent='Draft · Not applied';
+ const target=scheduledPreviewTarget;
+ $('profileModalStatus').textContent=target?target.device.name+' · Preview only · Not applied':'Draft · Not applied';
  try{
-  const url=await createDraftPreview();
+  const result=target?await api('/display/devices/'+encodeURIComponent(target.device.id)+'/dashboard-preview',{method:'POST',body:target.entry}):null;
+  const url=result?'/?previewDraft='+encodeURIComponent(result.previewId):await createDraftPreview();
   if(current!==draftPreviewSequence||$('profileTVModal').hidden)return;
   const frame=$('profileLiveFrame');
   frame.onload=()=>{if(current===draftPreviewSequence&&!$('profileTVModal').hidden){loading.hidden=true;fitLivePreview()}};
@@ -1959,7 +2007,7 @@ $('profileOpenLive').onclick=async()=>{
 };
 $('profilePreviewFull').onclick=()=>{
  if(!profileDraft)return;
- previewReturnFocus=document.activeElement;
+ scheduledPreviewTarget=null;previewReturnFocus=document.activeElement;
  $('profileTVModal').hidden=false;document.body.classList.add('profile-preview-open');
  fitLivePreview();$('profileClosePreview').focus();
  refreshLiveDraftPreview();
@@ -2474,12 +2522,26 @@ for(const [kind,prefix,page] of [['occasions','date','dates'],['messages','msg',
 };
 
 boot();
+let displayTestStatusBusy=false;
+setInterval(async()=>{
+ if(document.hidden||$('appView').hidden||activePage!=='displays'||activeDeviceSection!=='layout-schedule'||!activeDeviceId||deviceBusy)return;
+ const id=activeDeviceId,card=$('displayDetailView'),old=devices.find(d=>d.id===id);
+ updateDisplayTestCountdown(card,old);
+ if(displayTestStatusBusy||!old||!old.displayTest||!['pending','running','restoring'].includes(old.displayTest.state))return;
+ displayTestStatusBusy=true;
+ try{
+  const data=await api('/display/devices');if(activeDeviceId!==id||activeDeviceSection!=='layout-schedule'||deviceBusy)return;
+  const fresh=data.devices?.find(d=>d.id===id);if(!fresh)return;
+  old.displayTest=fresh.displayTest;old.online=fresh.online;old.supportsProfileSchedules=fresh.supportsProfileSchedules;updateDisplayTestUI(card,old);
+ }catch{}finally{displayTestStatusBusy=false}
+},3000);
+setInterval(()=>{if(activeDeviceSection==='layout-schedule')updateDisplayTestCountdown($('displayDetailView'),devices.find(d=>d.id===activeDeviceId))},1000);
 setInterval(()=>{
  if($('appView').hidden)return;
  // Do not overwrite an open device form during editing.
  if(activePage==='displays'&&(activeDeviceId||deviceBusy)){
   if(activeDeviceSection==='layout-schedule'&&activeDeviceId&&!deviceBusy){
-   const id=activeDeviceId;api('/display/devices').then(data=>{if(activeDeviceId!==id||activeDeviceSection!=='layout-schedule'||deviceBusy)return;const d=data.devices?.find(d=>d.id===id),summary=$('displayDetailView').querySelector('[data-schedule-summary]');if(d&&summary)summary.innerHTML=scheduleSummary(d)}).catch(()=>{});
+   const id=activeDeviceId;api('/display/devices').then(data=>{if(activeDeviceId!==id||activeDeviceSection!=='layout-schedule'||deviceBusy)return;const d=data.devices?.find(d=>d.id===id),summary=$('displayDetailView').querySelector('[data-schedule-summary]');if(d&&summary){summary.innerHTML=scheduleSummary(d);const old=devices.find(x=>x.id===id);if(old){old.displayTest=d.displayTest;old.online=d.online;old.supportsProfileSchedules=d.supportsProfileSchedules;updateDisplayTestUI($('displayDetailView'),old)}}}).catch(()=>{});
   }
   return;
  }
