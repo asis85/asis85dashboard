@@ -419,14 +419,16 @@ main{max-width:1640px;padding:0 clamp(16px,2.3vw,36px) 44px}
 .layout-switch-control input:focus-visible+.layout-switch-track{outline:3px solid var(--accent);outline-offset:3px}
 .layout-switch-control input:checked~strong{color:var(--accent)}
 .layout-schedule-empty{border:1px dashed #4e6c88;background:#0e1c2f;border-radius:10px;padding:14px;color:#bad0e8;font-size:14px;margin:12px 0}
-.layout-schedule-rows{display:grid;gap:10px;margin:12px 0}.layout-schedule-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0e1c2f}
+.layout-schedule-rows{display:grid;gap:10px;margin:12px 0}.layout-schedule-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0e1c2f}
 .layout-schedule-row label{min-width:0;margin:0;font-weight:600}.layout-schedule-row select,.layout-schedule-row input{display:block;width:100%;min-width:0;min-height:44px;margin:4px 0 0;padding:10px 12px}.layout-schedule-row button{min-height:44px;padding:10px 12px}
 .layout-schedule-settings .actions{align-items:stretch}.layout-schedule-settings .actions button{min-height:44px}
-@container(max-width:480px){.layout-schedule-row{grid-template-columns:minmax(0,1fr)}.layout-schedule-row button{justify-self:start}.layout-schedule-settings .actions button{flex:1 1 100%}}
+ .schedule-custom-days{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px}.schedule-custom-days[hidden]{display:none}.schedule-custom-days label{display:flex;align-items:center;gap:5px}.schedule-custom-days input{width:auto;min-height:0;margin:0}.schedule-apply{grid-column:1/-1;justify-self:end}.schedule-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.schedule-summary>div{display:grid;gap:6px;background:#14263a;border:1px solid var(--line);padding:14px;border-radius:10px}.schedule-summary small{color:#a9bed4}.schedule-summary strong{overflow-wrap:anywhere}
+@container(max-width:850px){.layout-schedule-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:480px){.schedule-summary{grid-template-columns:1fr}.layout-schedule-row{grid-template-columns:minmax(0,1fr)}.layout-schedule-row button{justify-self:start}.layout-schedule-settings .actions button{flex:1 1 100%}}
 .profile-slot-choice[draggable=true]{cursor:grab}
 @media(max-width:420px){.layout-schedule-toggle{flex-direction:column;align-items:stretch!important}.layout-switch-control{align-self:flex-start}}
 </style><link rel="stylesheet" href="/chores.css"></head><body><main>
-<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.16</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
+<header class="admin-header"><div><h1>DIGITAL<span>OXIDE</span></h1><small>COMMAND CENTER · MANAGEMENT PORTAL · v4.15.17</small></div><div class="row"><a href="/">Open Dashboard</a><button id="logout" hidden>Sign out</button></div></header>
 <section id="loginView" class="card full">
 <h2 id="loginTitle">Sign in to Digitaloxide Home</h2>
 <p id="loginHint">Manage your own dashboards, calendars and connected displays. Existing administrators: use username <strong>asis85</strong> and your existing password.</p>

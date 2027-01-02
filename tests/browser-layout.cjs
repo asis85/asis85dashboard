@@ -62,6 +62,7 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
    else if(p==='/display/devices')body={devices:timeFixture?.devices||[]};
+   else if(p.endsWith('/layout-schedule/apply')&&method==='POST'){const data=route.request().postDataJSON();timeFixture.appliedSchedule=data;const target=timeFixture.devices.find(d=>p==='/display/devices/'+encodeURIComponent(d.id)+'/layout-schedule/apply');body={schedule:target.controls.layoutSchedule,revision:data.revision+1};target.controls.layoutScheduleRevision=body.revision}
    else if(p.endsWith('/layout-schedule')&&method==='PUT'){const data=route.request().postDataJSON();timeFixture.savedSchedule=data;body={schedule:data.schedule,revision:data.revision+1};const target=timeFixture.devices?.find(d=>p==='/display/devices/'+encodeURIComponent(d.id)+'/layout-schedule');if(target)target.controls={...target.controls,layoutSchedule:body.schedule,layoutScheduleRevision:body.revision}}
    else if(p==='/display/pair/approve'){pairedRequest=route.request().postDataJSON();body={device:{name:pairedRequest.name,profileId:pairedRequest.profileId,profileName:profile.name}};}
    else if(p==='/public/stock-logo')return route.fulfill({contentType:'image/png',body:Buffer.from(publisherLogo.split(',')[1],'base64')});
@@ -163,14 +164,20 @@ function landscape(bounds){
   await addLayout.click();
   assert.equal(await layoutEditor.locator('[data-layout-schedule-empty]').isVisible(),false);
   await layoutEditor.locator('[data-layout-mode]').selectOption('information');
+  await layoutEditor.locator('[data-layout-profile]').selectOption(profileId);
+  await layoutEditor.locator('[data-layout-days]').selectOption('weekdays');
   await addLayout.click();
   const rows=layoutEditor.locator('[data-layout-schedule-row]');
   await rows.nth(1).locator('[data-layout-time]').fill('18:00');
   await rows.nth(1).locator('[data-layout-mode]').selectOption('fullscreen');
+  await rows.nth(1).locator('[data-layout-days]').selectOption('weekends');
   await layoutEditor.getByRole('button',{name:'Save layout schedule'}).click();
   await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/Saved\./}).waitFor();
-  const expectedEntries=[{time:'06:00',layout:'information'},{time:'18:00',layout:'fullscreen'}];
-  assert.deepEqual(scheduleFixture.savedSchedule,{revision:3,schedule:{enabled:true,entries:expectedEntries}});
+  const expectedEntries=[{time:'06:00',profileId,layout:'information',days:[1,2,3,4,5]},{time:'18:00',profileId:'assigned',layout:'fullscreen',days:[0,6]}];
+  assert.deepEqual(scheduleFixture.savedSchedule,{revision:3,schedule:{enabled:true,entries:expectedEntries,version:2}});
+  await rows.first().getByRole('button',{name:'Apply now'}).click();
+  await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/Requested\./}).waitFor();
+  assert.deepEqual(scheduleFixture.appliedSchedule,{revision:4,index:0});
   await screenTab.click();
   assert.equal(await layoutEditor.isVisible(),false);
   assert.equal(await scheduleAdmin.locator('[data-screen-schedule-enabled]').isChecked(),true);
@@ -181,14 +188,14 @@ function landscape(bounds){
   assert.equal(await rows.count(),2);
   await layoutEditor.getByRole('button',{name:'Save layout schedule'}).click();
   await layoutEditor.locator('[data-layout-schedule-feedback]').filter({hasText:/Saved\./}).waitFor();
-  assert.deepEqual(scheduleFixture.savedSchedule,{revision:4,schedule:{enabled:false,entries:expectedEntries}});
+  assert.deepEqual(scheduleFixture.savedSchedule,{revision:5,schedule:{enabled:false,entries:expectedEntries,version:2}});
   await scheduleAdmin.reload();
   await layoutEditor.waitFor();
   assert.equal(await toggle.isChecked(),false);
   assert.equal(await rows.count(),2);
   for(const width of [1100,600,390]){
    await scheduleAdmin.setViewportSize({width,height:800});
-   assert.ok(await layoutEditor.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('.layout-schedule-row input,.layout-schedule-row select,.layout-schedule-row button,.layout-schedule-toggle')].every(item=>{const b=item.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&b.height>=29})}),width+' layout schedule controls fit');
+   assert.ok(await layoutEditor.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('.layout-schedule-row input,.layout-schedule-row select,.layout-schedule-row button,.layout-schedule-toggle')].filter(item=>item.getClientRects().length).every(item=>{const b=item.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&b.height>=29})}),width+' layout schedule controls fit');
   }
   await rows.nth(1).getByRole('button',{name:'Remove scheduled layout'}).click();
   await rows.first().getByRole('button',{name:'Remove scheduled layout'}).click();
@@ -1160,9 +1167,13 @@ function landscape(bounds){
     reply(message.op==='pairing-read'?{ok:true,token}:{ok:true});
    }}});
   },originalToken);
-  const firstSync=recoveredPage.waitForRequest(req=>req.url().endsWith('/dashboard-sync/status'));
+  const firstSync=recoveredPage.waitForRequest(req=>new URL(req.url()).pathname.endsWith('/dashboard-sync/status'));
   await recoveredPage.goto(base+'/?pair=1&dxos=1');
-  assert.equal((await firstSync).headers()['x-digitaloxide-device-token'],originalToken);
+  const restoredSync=await firstSync;
+  assert.equal(restoredSync.headers()['x-digitaloxide-device-token'],originalToken);
+  const restoredQuery=new URL(restoredSync.url()).searchParams;
+  assert.ok(['0','1'].includes(restoredQuery.get('scheduleBlocked')));
+  assert.ok(restoredQuery.get('scheduleZone'));
   await recoveredPage.waitForFunction(()=>document.getElementById('grid').children.length>0);
   assert.equal(await recoveredPage.evaluate(()=>localStorage.getItem('dx-device-token')),originalToken);
   assert.equal(await recoveredPage.locator('#tvPairOverlay').isVisible(),false);

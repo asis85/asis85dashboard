@@ -1,4 +1,5 @@
 import './appearance-palettes.js';
+import {validateProfileSchedule,isProfileSchedule,scheduleTarget,selectionKey,ASSIGNED,DEFAULT_LAYOUT} from './profile-schedule.mjs';
 const Appearance=globalThis.DigitaloxideAppearance;
 import {installPhotoLibrary,filterAlbumIds,photoStorage,validPhotoQuota} from './photo-library.mjs';
 import {photoFrameDefaults,validatePhotoFrame} from './photo-frame.mjs';
@@ -170,7 +171,7 @@ function issueSession(req,res,user){
  return res.cookie('dxcalendar',raw,{httpOnly:true,secure:true,sameSite:'lax',maxAge,path:'/api/calendar'}).json({authenticated:true,user:publicUser(user)});
 }
 // Must match the static dashboard release manifest; clients wait for both deployments.
-const DASHBOARD_VERSION='4.15.16';
+const DASHBOARD_VERSION='4.15.17';
 app.get('/health',(_req,res)=>res.json({ok:true,configured:ready(),dashboardVersion:DASHBOARD_VERSION}));
 app.get('/status',(req,res)=>res.json({configured:ready(),needsSetup:!ready(),authenticated:logged(req),user:logged(req)?publicUser(req.account):null,registration:'invite-only',available:{google:!!(google.id&&google.secret),microsoft:!!(microsoft.id&&microsoft.secret),icloud:true},connected:logged(req)?Object.keys(state.accounts):[]}));
 app.post('/setup',(req,res)=>{
@@ -1616,14 +1617,7 @@ function validBrowserSlotList(value,count){
  return Array.isArray(value)&&value.length===count&&value.every((slot,i)=>slot&&typeof slot==='object'&&!Array.isArray(slot)&&slot.id===i&&Array.isArray(slot.widgets)&&slot.widgets.length<=browserLayoutWidgets.size&&slot.widgets.every(w=>browserLayoutWidgets.has(w))&&new Set(slot.widgets).size===slot.widgets.length&&Number.isInteger(slot.seconds)&&slot.seconds>=0&&slot.seconds<=3600);
 }
 function validateLayoutSchedule(input){
- if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.enabled!=='boolean'||!Array.isArray(input.entries)||input.entries.length>12)throw Error('Invalid layout schedule');
- if(input.enabled&&!input.entries.length)throw Error('Add at least one scheduled layout');
- const times=new Set();
- const entries=input.entries.map(e=>{
-  if(!e||typeof e.time!=='string'||!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(e.time)||!Object.hasOwn(browserLayoutCounts,e.layout)||times.has(e.time))throw Error('Choose unique times and valid layouts');
-  times.add(e.time);return {time:e.time,layout:e.layout};
- }).sort((a,b)=>a.time.localeCompare(b.time));
- return {enabled:input.enabled,entries};
+ return validateProfileSchedule(input,browserLayoutCounts,state.dashboardProfiles);
 }
 function sanitizeDashboardConfig(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Expected a dashboard settings object');
@@ -1744,12 +1738,62 @@ function profileAppearance(raw){
 function profileForDevice(device){
  return device?.profileId?state.dashboardProfiles?.[device.profileId]||null:null;
 }
-function deviceEffectiveControls(device){
- const profile=profileForDevice(device);
+// Keep the applied selection scoped to this tenant and display. Only an
+// authenticated capable client reporting a safe refresh can advance it.
+function scheduleRuntime(){
+ const rt=tenantRuntime();return rt.profileSchedules||=new Map();
+}
+function scheduleZone(device){
+ const assigned=deviceTimeZone(device);return assigned==='local'?scheduleRuntime().get(device.id)?.zone||null:assigned;
+}
+function scheduledPlan(device,now=Date.now()){
+ return scheduleTarget(device.controls.layoutSchedule,device.controls.profileScheduleOverride,scheduleZone(device),now);
+}
+function activeScheduleEntry(device){
+ const entry=device&&scheduleRuntime().get(device.id)?.entry;
+ return entry&&(entry.profileId===ASSIGNED||entry.profileId==='master'||Object.hasOwn(state.dashboardProfiles,entry.profileId))?entry:null;
+}
+function updateScheduledSelection(req,device){
+ const blocked=req.query?.scheduleBlocked;
+ if(!device||!['0','1'].includes(blocked))return;
+ const runtime=scheduleRuntime(),previous=runtime.get(device.id)||{};
+ const zone=req.query?.scheduleZone;
+ if(typeof zone==='string'&&zone!=='local'&&validTimeZone(zone))runtime.set(device.id,{...previous,zone});
+ // Do not change a running takeover, including when scheduling is disabled.
+ if(blocked==='1')return;
+ const plan=scheduledPlan(device);
+ runtime.set(device.id,{...runtime.get(device.id),entry:plan.entry,managed:isProfileSchedule(device.controls.layoutSchedule),at:Date.now()});
+}
+function effectiveScheduledProfile(device,entry=activeScheduleEntry(device)){
+ if(entry&&entry.profileId!==ASSIGNED)return entry.profileId==='master'?null:state.dashboardProfiles[entry.profileId]||null;
+ return profileForDevice(device);
+}
+function scheduleProfileName(device,entry){
+ if(!entry||entry.profileId===ASSIGNED)return device.dashboardSettings?'Custom dashboard':profileForDevice(device)?.name||'Default Dashboard';
+ return entry.profileId==='master'?'Default Dashboard':state.dashboardProfiles[entry.profileId]?.name||'Assigned profile';
+}
+function scheduleStatus(device){
+ const schedule=device.controls.layoutSchedule,plan=scheduledPlan(device),runtime=scheduleRuntime().get(device.id),entry=activeScheduleEntry(device);
+ const label=e=>({profileName:scheduleProfileName(device,e),layout:e?.layout||DEFAULT_LAYOUT});
+ return {managed:isProfileSchedule(schedule),supported:device.supportsProfileSchedules===true,
+  active:label(entry),activeKnown:!!runtime?.at,desired:label(plan.entry),pending:selectionKey(entry)!==selectionKey(plan.entry),
+  next:plan.next?{...label(plan.next.entry),at:plan.next.at,day:plan.next.day,time:plan.next.time}:null,
+  manual:plan.manual,zone:scheduleZone(device)||'local'};
+}
+function deviceEffectiveControls(device,paired=false){
+ const entry=paired?activeScheduleEntry(device):null;
+ const profile=paired?effectiveScheduledProfile(device,entry):profileForDevice(device);
  const controls=profile?{...profile.appearance,...device.controls,
   revision:(Number(device.controls.revision)||0)+(Number(profile.revision)||0)*1000000}:{...device.controls};
  // Separate inherited colors from the legacy compatibility fields.
  if(device.controls.displayAppearance)controls.inheritedAppearance=profile?.appearance||null;
+ if(paired){
+  // Enhanced schedules are resolved server-side. Legacy native/browser
+  // clients must not independently select a layout from a weekly schedule.
+  if(isProfileSchedule(device.controls.layoutSchedule)||entry)controls.layoutSchedule=null;
+  controls.scheduleSelectionKey=selectionKey(entry);
+  delete controls.profileScheduleOverride;
+ }
  return controls;
 }
 function publicDashboardProfile(profile){
@@ -1822,8 +1866,8 @@ app.put('/dashboard-profiles/:id',guard,(req,res)=>{
 app.delete('/dashboard-profiles/:id',guard,(req,res)=>{
  const id=String(req.params.id||''),profile=state.dashboardProfiles[id];
  if(!profile)return res.status(404).json({error:'Dashboard profile not found'});
- if(Object.values(state.displayDevices||{}).some(d=>d.profileId===id))
-  return res.status(409).json({error:'Unassign this profile from all TVs before deleting it'});
+ if(Object.values(state.displayDevices||{}).some(d=>d.profileId===id||d.controls?.layoutSchedule?.entries?.some(e=>e.profileId===id)))
+  return res.status(409).json({error:'Unassign this profile and remove it from display schedules before deleting it'});
  delete state.dashboardProfiles[id];persist();res.json({ok:true});
 });
 app.post('/dashboard-profiles/:id/assign',guard,(req,res)=>{
@@ -1903,9 +1947,21 @@ app.put('/display/devices/:id/layout-schedule',guard,(req,res)=>{
  const revision=Number(device.controls.layoutScheduleRevision)||0;
  if(req.body?.revision!==revision)return res.status(409).json({error:'Layout schedule changed elsewhere. Refresh and try again.'});
  let schedule;try{schedule=validateLayoutSchedule(req.body?.schedule)}catch(e){return res.status(400).json({error:e.message})}
- device.controls.layoutSchedule=schedule;device.controls.layoutScheduleRevision=revision+1;
+ device.controls.layoutSchedule=schedule;delete device.controls.profileScheduleOverride;device.controls.layoutScheduleRevision=revision+1;
  device.controls.revision=(device.controls.revision||0)+1;persist();
- res.json({schedule,revision:revision+1});
+ res.json({schedule,revision:revision+1,scheduleStatus:scheduleStatus(device)});
+});
+app.post('/display/devices/:id/layout-schedule/apply',guard,(req,res)=>{
+ const device=state.displayDevices?.[String(req.params.id||'')];
+ if(!device)return res.status(404).json({error:'Display not found'});
+ const schedule=device.controls.layoutSchedule,revision=Number(device.controls.layoutScheduleRevision)||0;
+ if(req.body?.revision!==revision)return res.status(409).json({error:'Schedule changed elsewhere. Refresh and try again.'});
+ if(!isProfileSchedule(schedule)||!schedule.enabled)return res.status(400).json({error:'Enable and save a profile schedule first'});
+ const index=req.body?.index,entry=Number.isInteger(index)?schedule.entries[index]:null,plan=scheduledPlan(device);
+ if(!entry||!plan.next)return res.status(400).json({error:'Choose a saved schedule entry'});
+ device.controls.profileScheduleOverride={entry,until:plan.next.at};
+ device.controls.layoutScheduleRevision=revision+1;device.controls.revision=(Number(device.controls.revision)||0)+1;persist();
+ res.json({schedule,revision:revision+1,scheduleStatus:scheduleStatus(device)});
 });
 app.put('/display/devices/:id/screen-schedule',guard,(req,res)=>{
  const device=state.displayDevices[String(req.params.id||'')];
@@ -1951,6 +2007,7 @@ function safeDevice(device){
   width:heartbeat?.width||null,height:heartbeat?.height||null,
   client:heartbeat?.client||device.client||null,dashboardVersion:device.dashboardVersion||null,
   supportsNativeLayouts:device.supportsNativeLayouts===true&&['apple-tvos-native','apple-ipados-native'].includes(heartbeat?.client||device.client),
+  supportsProfileSchedules:device.supportsProfileSchedules===true,scheduleStatus:scheduleStatus(device),
   dashboardUpdate:heartbeat?.dashboardUpdate&&Date.now()-heartbeat.dashboardUpdate.reportedAt<75000?heartbeat.dashboardUpdate:null,dashboardError:heartbeat?.dashboardError||'',controls:deviceEffectiveControls(device),
   displayTimeZone:displayZoneOverride(device)||'inherit',assignedTimeZone:assignedDisplayZone(device),effectiveTimeZone:deviceTimeZone(device),
   displayColorOverride:!!(device.controls.backgroundColor||device.controls.textColor),
@@ -2114,7 +2171,7 @@ app.patch('/display/devices/:id',guard,(req,res)=>{
 app.delete('/display/devices/:id',guard,(req,res)=>{
  const id=String(req.params.id||'');
  if(!state.displayDevices[id])return res.status(404).json({error:'Device not found'});
- delete state.displayDevices[id];displayHeartbeats.delete(id);management.remove(id);persist();res.json({ok:true});
+ delete state.displayDevices[id];displayHeartbeats.delete(id);scheduleRuntime().delete(id);management.remove(id);persist();res.json({ok:true});
 });
 app.post('/display/heartbeat',(req,res)=>{
  if(!ready())return res.status(503).json({error:'Display service not configured'});
@@ -2131,6 +2188,10 @@ app.post('/display/heartbeat',(req,res)=>{
  }else if(device.supportsNativeLayouts===true){device.supportsNativeLayouts=false;persist()}
  // The independent startup heartbeat does not carry release state. Preserve the latest app report.
  const previous=displayHeartbeats.get(device.id);
+ if(b.supportsProfileSchedules===true||(b.dashboardVersion||['apple-tvos-native','apple-ipados-native'].includes(client))&&b.supportsProfileSchedules!==true){
+  const capable=b.supportsProfileSchedules===true;
+  if(device.supportsProfileSchedules!==capable){device.supportsProfileSchedules=capable;persist();if(!capable)scheduleRuntime().delete(device.id)}
+ }
  const validVersion=value=>typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value);
  let dashboardUpdate=previous?.dashboardUpdate||null;
  if(validVersion(b.dashboardVersion)&&['home-os','dashboard','wall-display-bridge','browser'].includes(client)){
@@ -2150,7 +2211,7 @@ app.post('/display/heartbeat',(req,res)=>{
   height:Number.isInteger(height)&&height>0&&height<15000?height:null,
   client,
   dashboardError:typeof b.dashboardError==='string'?b.dashboardError.slice(0,180):''});
- res.json({name:device.name,controls:deviceEffectiveControls(device),deviceId:device.id,nativeAlerts:management.displayAlerts(device),photoFrame:photoFrameFor(device),...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
+ res.json({name:device.name,controls:deviceEffectiveControls(device,true),deviceId:device.id,nativeAlerts:management.displayAlerts(device),photoFrame:photoFrameFor(device),...(device.supportsScreenSchedule===true?{screenSchedule:screenScheduleFor(device)}:{})});
 });
 
 // A paired display may optionally have a dedicated configuration. By default
@@ -2164,21 +2225,24 @@ function scopedDashboardDocument(req){
   device=state.displayDevices?.[requested];
   if(!device)return {error:404,message:'Display not found'};
  }else if(identified)device=identified;
- const master=dashboardDocument(),override=device?.dashboardSettings;
- const profile=profileForDevice(device);
+ const master=dashboardDocument(),entry=!requested&&identified?activeScheduleEntry(device):null;
+ const override=(!entry||entry.profileId===ASSIGNED)?device?.dashboardSettings:null;
+ const profile=entry?effectiveScheduledProfile(device,entry):profileForDevice(device);
+ const adjust=settings=>entry&&entry.layout!==DEFAULT_LAYOUT?{...settings,browserLayoutMode:entry.layout}:settings;
+ const suffix=entry?':'+selectionKey(entry):'';
  if(override?.config)return {
   initialized:true,revision:Number(device.dashboardRevision||override.revision)||0,updatedAt:override.updatedAt||0,
-  settings:upgradeSportsSettings(override.config),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),source:'device',deviceId:device.id,
-  syncTag:'device:'+device.id+':'+(Number(device.dashboardRevision||override.revision)||0)
+  settings:adjust(upgradeSportsSettings(override.config)),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),source:'device',deviceId:device.id,
+  syncTag:'device:'+device.id+':'+(Number(device.dashboardRevision||override.revision)||0)+suffix
  };
  if(profile)return {
   initialized:true,revision:requested?(Number(device.dashboardRevision)||0):profile.revision,
-  updatedAt:profile.updatedAt,settings:upgradeSportsSettings(profile.settings),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),
+  updatedAt:profile.updatedAt,settings:adjust(upgradeSportsSettings(profile.settings)),effectiveTimeZone:deviceTimeZone(device),displayTimeZone:displayZoneOverride(device),
   source:'profile',profileId:profile.id,profileName:profile.name,deviceId:device.id,
-  syncTag:'profile:'+profile.id+':'+profile.revision
+  syncTag:'profile:'+profile.id+':'+profile.revision+suffix
  };
- return {...master,effectiveTimeZone:device?deviceTimeZone(device):accountTimeZone(),displayTimeZone:displayZoneOverride(device),revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
-  syncTag:'master:'+(req.owner?.id||'none')+':'+(Number(master.revision)||0)};
+ return {...master,settings:master.settings?adjust(master.settings):master.settings,effectiveTimeZone:device?deviceTimeZone(device):accountTimeZone(),displayTimeZone:displayZoneOverride(device),revision:requested?(Number(device?.dashboardRevision)||0):master.revision,source:'master',deviceId:device?.id||null,
+  syncTag:'master:'+(req.owner?.id||'none')+':'+(Number(master.revision)||0)+suffix};
 }
 // Read-only policy: only an authenticated individual display can query its
 // own lock. Account cookies, legacy shared display keys, and IDs are insufficient.
@@ -2188,12 +2252,14 @@ app.get('/dashboard-sync/factory-reset-policy',(req,res)=>{
  res.json({locked:device.controls?.factoryResetLocked===true});
 });
 app.get('/dashboard-sync/status',(req,res)=>{
- const role=dashboardRole(req),document=scopedDashboardDocument(req),device=deviceFromRequest(req);
+ const role=dashboardRole(req),device=deviceFromRequest(req);
+ if(device&&!req.query?.deviceId)updateScheduledSelection(req,device);
+ const document=scopedDashboardDocument(req);
  if(document.error)return res.status(document.error).json({error:document.message});
  res.json({role,accountId:req.owner?.id||null,initialized:document.initialized,revision:document.revision,
   updatedAt:document.updatedAt,source:document.source,syncTag:document.syncTag,
   effectiveTimeZone:role==='none'?'local':document.effectiveTimeZone,displayTimeZone:role==='none'?null:document.displayTimeZone,serverTime:Date.now(),
-  deviceId:device?.id||null,deviceControls:device?deviceEffectiveControls(device):null,
+  deviceId:device?.id||null,deviceControls:device?deviceEffectiveControls(device,true):null,
   hasDisplayKey:role==='admin'&&!!state.dashboardSync?.displayKeyHash});
 });
 // Read-only data for paired wall displays. Calendar passwords and EcoFlow
@@ -2454,10 +2520,11 @@ app.get('/dashboard-profiles/:id/news',guard,async(req,res)=>{
 });
 app.get('/dashboard-sync/settings',(req,res)=>{
  if(dashboardRole(req)==='none')return res.status(401).json({error:'Sign in as admin or pair this wall display'});
+ const device=deviceFromRequest(req);
+ if(device&&!req.query?.deviceId)updateScheduledSelection(req,device);
  const doc=scopedDashboardDocument(req);
  if(doc.error)return res.status(doc.error).json({error:doc.message});
- const device=deviceFromRequest(req);
- res.json({...doc,...(device?{settings:{...doc.settings,...readability(device.controls)}}:{}),serverTime:Date.now()});
+ res.json({...doc,...(device?{settings:{...doc.settings,...readability(device.controls)},deviceControls:deviceEffectiveControls(device,true)}:{}),serverTime:Date.now()});
 });
 app.put('/dashboard-sync/settings',guard,(req,res)=>{
  const expected=req.body?.revision;

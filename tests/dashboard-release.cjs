@@ -46,7 +46,7 @@ assert.equal(layout.scheduledLayout(cfg,schedule,1080),'fullscreen');
 assert.equal(layout.scheduledLayout(cfg,{...schedule,enabled:false},0),'dual');
 // Server-side validation is also exercised without starting the service.
 const server=file('calendar-server/server.js');
-const validators=vm.runInNewContext(server.slice(server.indexOf('const browserLayoutCounts='),server.indexOf('function sanitizeDashboardConfig('))+';({validateLayoutSchedule,validBrowserSlotList})');
+const validators=vm.runInNewContext(server.slice(server.indexOf('const browserLayoutCounts='),server.indexOf('function sanitizeDashboardConfig('))+';({validateLayoutSchedule,validBrowserSlotList})',{validateProfileSchedule:require('../calendar-server/profile-schedule.mjs').validateProfileSchedule,state:{dashboardProfiles:{}}});
 assert.deepEqual(JSON.parse(JSON.stringify(validators.validateLayoutSchedule(schedule))),{enabled:true,entries:schedule.entries.slice().reverse()});
 assert.throws(()=>validators.validateLayoutSchedule({enabled:true,entries:[]}));
 assert.throws(()=>validators.validateLayoutSchedule({enabled:true,entries:[{time:'25:00',layout:'dual'}]}));
@@ -55,3 +55,76 @@ assert.throws(()=>validators.validateLayoutSchedule({enabled:true,entries:[{time
 assert.equal(validators.validBrowserSlotList(cfg.browserLayoutSlots.dual,2),true);
 assert.equal(validators.validBrowserSlotList(cfg.browserLayoutSlots.dual,6),false);
 console.log('All eight layout templates, native fallback, stored slots, and per-display schedule validation passed.');
+
+// Weekly/profile validation and time-zone/DST reference cases.
+const {validateProfileSchedule,profileSchedulePlan,scheduleTarget}=require('../calendar-server/profile-schedule.mjs');
+const prof='a'.repeat(24),profiles={[prof]:{name:'Work'}},layouts=layout.layouts;
+const weekly=validateProfileSchedule({enabled:true,version:2,entries:[
+ {time:'06:00',profileId:'master',layout:'default',days:[1,2,3,4,5]},
+ {time:'08:00',profileId:prof,layout:'information',days:[1,2,3,4,5]},
+ {time:'17:00',profileId:'assigned',layout:'featured-left',days:[1,2,3,4,5]},
+ {time:'06:00',profileId:'assigned',layout:'dual',days:[0,6]}
+]},layouts,profiles);
+const plan=(stamp,zone='America/Los_Angeles')=>profileSchedulePlan(weekly,zone,Date.parse(stamp));
+assert.equal(plan('2027-01-04T14:59:00Z').current.entry.profileId,'master');
+assert.equal(plan('2027-01-04T16:00:00Z').current.entry.profileId,prof);
+assert.equal(plan('2027-01-05T01:00:00Z').current.entry.layout,'featured-left');
+assert.equal(plan('2027-01-03T15:00:00Z').current.entry.layout,'dual');
+assert.equal(plan('2027-01-05T05:00:00Z').current.entry.layout,'featured-left');
+assert.equal(plan('2027-01-04T13:00:00Z').current.entry.layout,'dual');
+assert.equal(plan('2027-01-04T15:00:00Z').next.at,Date.parse('2027-01-04T16:00:00Z'));
+assert.equal(plan('2027-01-04T15:00:00Z','America/New_York').current.entry.profileId,prof);
+assert.equal(profileSchedulePlan({...weekly,enabled:false},'UTC').current,null);
+assert.equal(profileSchedulePlan(weekly,null).current,null);
+assert.throws(()=>validateProfileSchedule({enabled:true,version:2,entries:[{...weekly.entries[0],profileId:'unknown'}]},layouts,profiles));
+assert.throws(()=>validateProfileSchedule({enabled:true,version:2,entries:[{...weekly.entries[0],days:[]}]},layouts,profiles));
+assert.throws(()=>validateProfileSchedule({enabled:true,version:2,entries:[{...weekly.entries[0]},{...weekly.entries[0]}]},layouts,profiles));
+const overridden={entry:weekly.entries.find(e=>e.profileId===prof),until:Date.parse('2027-01-04T16:00:00Z')};
+assert.equal(scheduleTarget(weekly,overridden,'America/Los_Angeles',Date.parse('2027-01-04T15:00:00Z')).manual,true);
+assert.equal(scheduleTarget(weekly,overridden,'America/Los_Angeles',overridden.until).manual,false);
+const dst=validateProfileSchedule({version:2,enabled:true,entries:[{time:'01:30',profileId:prof,layout:'default',days:[0]},{time:'02:30',profileId:'master',layout:'dual',days:[0]}]},layouts,profiles);
+assert.equal(profileSchedulePlan(dst,'America/Los_Angeles',Date.parse('2027-11-07T09:15:00Z')).current.entry.profileId,prof,'fall-back repeated hour does not undo the first 01:30 change');
+assert.equal(profileSchedulePlan(dst,'America/Los_Angeles',Date.parse('2027-03-14T10:29:00Z')).current.entry.profileId,prof);
+assert.equal(profileSchedulePlan(dst,'America/Los_Angeles',Date.parse('2027-03-14T10:30:00Z')).current.entry.profileId,'master','skipped 02:30 moves to 03:30');
+console.log('PASS: weekly boundaries, weekends, per-zone selection, validation, manual expiration and DST transitions.');
+
+// Exercise the real server's selection/document functions with two independent
+// display records and two tenant runtimes, without provider/network dependencies.
+const mod=require('../calendar-server/profile-schedule.mjs');
+const device={id:'display-1',profileId:prof,controls:{layoutSchedule:weekly,revision:1}};
+const second={id:'display-2',controls:{layoutSchedule:weekly,revision:1}};
+let tenant={dashboardProfiles:{[prof]:{id:prof,name:'Work',settings:{name:'Work',browserLayoutMode:'classic',photoAlbum:'work'},appearance:{backgroundColor:'#111111'},revision:1}},displayDevices:{'display-1':device,'display-2':second}};
+let runtime={};
+let now=Date.parse('2027-01-04T16:00:00Z');
+const ctx={...mod,state:tenant,tenantRuntime:()=>runtime,deviceTimeZone:()=> 'America/Los_Angeles',
+ displayZoneOverride:()=>null,validTimeZone:()=>true,accountTimeZone:()=> 'America/Los_Angeles',
+ dashboardDocument:()=>({initialized:true,revision:4,updatedAt:4,settings:{name:'Base',browserLayoutMode:'classic',photoAlbum:'base'}}),
+ upgradeSportsSettings:x=>x,deviceFromRequest:req=>req.device||null,logged:req=>!!req.admin,
+ Date:class extends Date{static now(){return now}},
+};
+const f=vm.runInNewContext(server.slice(server.indexOf('function profileForDevice('),server.indexOf('function publicDashboardProfile('))+
+ server.slice(server.indexOf('function scopedDashboardDocument('),server.indexOf('// Read-only policy:'))+
+ ';({updateScheduledSelection,scopedDashboardDocument,deviceEffectiveControls,scheduleStatus})',ctx);
+const pair=(d,blocked)=>({device:d,query:{scheduleBlocked:blocked,scheduleZone:'America/Los_Angeles'},owner:{id:'tenant'}});
+f.updateScheduledSelection(pair(device,'0'),device);
+let view=f.scopedDashboardDocument(pair(device,'0'));
+assert.equal(view.settings.name,'Work');assert.equal(view.settings.browserLayoutMode,'information');
+assert.match(view.syncTag,/:scheduled:/);assert.equal(f.deviceEffectiveControls(device,true).layoutSchedule,null);
+assert.equal(f.scopedDashboardDocument(pair(second,'0')).settings.name,'Base','second display is not switched by first');
+now=Date.parse('2027-01-05T01:00:00Z');
+f.updateScheduledSelection(pair(device,'1'),device);
+assert.equal(f.scopedDashboardDocument(pair(device,'1')).settings.browserLayoutMode,'information','blocked retains active layout');
+assert.equal(f.scheduleStatus(device).pending,true);
+f.updateScheduledSelection(pair(device,'0'),device);
+assert.equal(f.scopedDashboardDocument(pair(device,'0')).settings.browserLayoutMode,'featured-left');
+assert.equal(device.profileId,prof,'assignment has not been changed');
+assert.equal(tenant.dashboardProfiles[prof].settings.browserLayoutMode,'classic','saved profile not mutated');
+device.controls.layoutSchedule={...weekly,enabled:false};
+f.updateScheduledSelection(pair(device,'1'),device);
+assert.equal(f.scopedDashboardDocument(pair(device,'1')).settings.browserLayoutMode,'featured-left','disable also waits');
+f.updateScheduledSelection(pair(device,'0'),device);
+assert.equal(f.scopedDashboardDocument(pair(device,'0')).settings.browserLayoutMode,'classic');
+assert.equal(f.scopedDashboardDocument({admin:true,query:{deviceId:device.id}}).settings.browserLayoutMode,'classic','admin editor always edits base assignment');
+runtime={};
+assert.equal(f.scopedDashboardDocument(pair(device,'0')).settings.browserLayoutMode,'classic');
+console.log('PASS: server-side scoped profile and layout, blocked transitions, disable fallback and no mutation of assignments.');

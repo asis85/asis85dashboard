@@ -255,17 +255,36 @@ function screenScheduleCard(d){
   '<button type="button" data-device="save-screen-schedule">Save screen schedule</button>'+
  '</div>';
 }
-function layoutScheduleRow(entry={time:'06:00',layout:'classic'}){
- return '<div class="layout-schedule-row" data-layout-schedule-row><label>Start time<input type="time" required data-layout-time value="'+esc(entry.time)+'"></label><label>Layout<select data-layout-mode>'+DashboardLayout.layoutNames.map(mode=>'<option value="'+mode+'" '+(mode===entry.layout?'selected':'')+'>'+esc(DashboardLayout.layouts[mode].label)+'</option>').join('')+'</select></label><button type="button" data-device="remove-layout-time" aria-label="Remove scheduled layout">Remove</button></div>';
+const scheduleDays=[['Sun',0],['Mon',1],['Tue',2],['Wed',3],['Thu',4],['Fri',5],['Sat',6]];
+function layoutScheduleRow(entry={time:'06:00',layout:'default',profileId:'assigned',days:[0,1,2,3,4,5,6]}){
+ const profile=entry.profileId||'assigned',days=entry.days||[0,1,2,3,4,5,6];
+ const profiles=[{id:'assigned',name:'Assigned profile'},{id:'master',name:'Default Dashboard'},...dashboardProfiles];
+ const options=profiles.map(p=>'<option value="'+esc(p.id)+'" '+(profile===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('');
+ const preset=days.length===7?'daily':JSON.stringify([...days].sort())==='[1,2,3,4,5]'?'weekdays':JSON.stringify([...days].sort())==='[0,6]'?'weekends':'custom';
+ return '<div class="layout-schedule-row" data-layout-schedule-row><label>Start time<input type="time" required data-layout-time value="'+esc(entry.time)+'"></label><label>Dashboard profile<select data-layout-profile>'+options+'</select></label><label>Layout<select data-layout-mode><option value="default" '+(entry.layout==='default'?'selected':'')+'>Profile default</option>'+DashboardLayout.layoutNames.map(mode=>'<option value="'+mode+'" '+(mode===entry.layout?'selected':'')+'>'+esc(DashboardLayout.layouts[mode].label)+'</option>').join('')+'</select></label><label>Days<select data-layout-days>'+[['daily','Every day'],['weekdays','Mon–Fri'],['weekends','Sat–Sun'],['custom','Custom days']].map(([id,name])=>'<option value="'+id+'" '+(id===preset?'selected':'')+'>'+name+'</option>').join('')+'</select></label><button type="button" data-device="remove-layout-time" aria-label="Remove scheduled layout">Remove</button><div class="schedule-custom-days" data-layout-custom-days '+(preset==='custom'?'':'hidden')+'>'+scheduleDays.map(([name,day])=>'<label><input type="checkbox" data-layout-day value="'+day+'" '+(days.includes(day)?'checked':'')+'> '+name+'</label>').join('')+'</div><button type="button" data-device="apply-scheduled-profile" class="schedule-apply">Apply now</button></div>';
+}
+function scheduleSummary(d){
+ const st=d.scheduleStatus;
+ if(!st)return '<p class="subtle">The active profile appears after the display checks in.</p>';
+ const name=e=>esc(e?.profileName||'Assigned profile')+' · '+esc(DashboardLayout.layouts[e?.layout]?.label||'Profile default');
+ return '<div class="schedule-summary"><div><small>Active profile</small><strong>'+name(st.active)+'</strong><span class="subtle">'+(st.pending?'Waiting for display / full-screen view to finish':st.activeKnown?'Last selected by display':'Assigned profile until next check-in')+'</span></div><div><small>Next scheduled change</small><strong>'+(st.next?name(st.next):'No scheduled change')+'</strong><span class="subtle">'+(st.next?esc(new Date(st.next.at).toLocaleString(undefined,{...(st.zone&&st.zone!=='local'?{timeZone:st.zone}:{}),weekday:'short',hour:'numeric',minute:'2-digit'})):'')+(st.manual?' · Temporary manual selection':'')+'</span></div></div>';
 }
 function layoutScheduleCard(d){
  if(['Apple TV','iPad'].includes(displayPlatform(d))&&d.supportsNativeLayouts!==true)return '<h3>Scheduled layouts</h3><p class="subtle">Update the Apple TV or iPad Dashboard app to Build 34 or newer and let it connect to enable automatic layout switching. Older native apps continue using Classic Grid.</p>';
  const schedule=d.controls?.layoutSchedule||{enabled:false,entries:[]};
- return '<section class="layout-schedule-settings" data-layout-schedule><h3>Scheduled layouts</h3><p>Choose when this display automatically switches between the layouts saved in its assigned dashboard profile.</p>'+
+ const native=['Apple TV','iPad'].includes(displayPlatform(d)),legacyNative=native&&d.supportsProfileSchedules!==true;
+ return '<section class="layout-schedule-settings" data-layout-schedule><h3>Scheduled dashboard profiles &amp; layouts</h3><p>Choose which dashboard profile, widgets and layout this display uses throughout the week.</p>'+
+ (legacyNative?'<p class="subtle">Build 37 or newer is required for scheduled profile changes. Your existing layout-only schedule continues to work until you save a new profile schedule.</p>':'')+
+ '<div data-schedule-summary>'+scheduleSummary(d)+'</div>'+
  '<label class="layout-schedule-toggle"><span class="layout-schedule-toggle-copy"><strong>Automatic layout switching</strong><span id="layoutScheduleDescription" data-layout-schedule-description>'+(schedule.enabled?'Follow the layout changes below.':'Use the assigned profile’s default layout all day.')+'</span></span><span class="layout-switch-control"><input type="checkbox" role="switch" aria-label="Automatic layout switching" aria-describedby="layoutScheduleDescription" data-layout-schedule-enabled '+(schedule.enabled?'checked':'')+'><span class="layout-switch-track" aria-hidden="true"></span><strong data-layout-schedule-state aria-hidden="true">'+(schedule.enabled?'On':'Off')+'</strong></span></label>'+
- '<h4>Daily layout changes</h4><p class="subtle">Each start time uses this display’s time zone. The last layout continues overnight, and active takeovers and full-screen views finish before switching.</p>'+
- '<div class="layout-schedule-empty" data-layout-schedule-empty '+(schedule.entries.length?'hidden':'')+'>No layout changes added. Use <strong>Add layout change</strong> to choose a start time and a layout.</div>'+
- '<div class="layout-schedule-rows" data-layout-schedule-rows>'+schedule.entries.map(layoutScheduleRow).join('')+'</div><div class="actions"><button type="button" data-device="add-layout-time">+ Add layout change</button><button type="button" class="primary" data-device="save-layout-schedule">Save layout schedule</button></div><p class="subtle">Changes apply to this display only, after saving. Screen wake and sleep are controlled separately.</p><p role="status" data-layout-schedule-feedback></p></section>';
+ '<h4>Scheduled changes</h4><p class="subtle">Times use this display’s assigned time zone. Each change continues until the next scheduled entry, including overnight. Active full-screen views finish before switching. Apply now uses a saved entry until the next scheduled change.</p>'+
+ '<div class="layout-schedule-empty" data-layout-schedule-empty '+(schedule.entries.length?'hidden':'')+'>No layout changes added. Use <strong>Add layout change</strong> to choose a start time, profile and layout.</div>'+
+ '<div class="layout-schedule-rows" data-layout-schedule-rows>'+schedule.entries.map(layoutScheduleRow).join('')+'</div><div class="actions"><button type="button" data-device="add-layout-time">+ Add layout change</button><button type="button" class="primary" data-device="save-layout-schedule">Save layout schedule</button></div><p class="subtle">Changes apply only to this display after saving. Screen wake and sleep are controlled separately.</p><p role="status" data-layout-schedule-feedback></p></section>';
+}
+function scheduledEntryValues(row){
+ const preset=row.querySelector('[data-layout-days]').value;
+ const days=preset==='daily'?[0,1,2,3,4,5,6]:preset==='weekdays'?[1,2,3,4,5]:preset==='weekends'?[0,6]:[...row.querySelectorAll('[data-layout-day]:checked')].map(i=>Number(i.value)).sort((a,b)=>a-b);
+ return {time:row.querySelector('[data-layout-time]').value,profileId:row.querySelector('[data-layout-profile]').value,layout:row.querySelector('[data-layout-mode]').value,days};
 }
 function updateLayoutScheduleUI(card){
  const section=card?.querySelector('[data-layout-schedule]');if(!section)return;
@@ -274,6 +293,7 @@ function updateLayoutScheduleUI(card){
  section.querySelector('[data-layout-schedule-description]').textContent=enabled?'Follow the layout changes below.':'Use the assigned profile’s default layout all day.';
  section.querySelector('[data-layout-schedule-empty]').hidden=section.querySelector('[data-layout-schedule-rows]').children.length>0;
  section.querySelector('[data-layout-schedule-feedback]').textContent='';
+ for(const row of section.querySelectorAll('[data-layout-schedule-row]'))row.querySelector('[data-layout-custom-days]').hidden=row.querySelector('[data-layout-days]').value!=='custom';
 }
 function resetLockLabel(d){return d.controls?.factoryResetLocked===true?'Reset lock on':'Reset lock off'}
 function deviceSecurityCard(d){
@@ -717,7 +737,7 @@ $('page-displays').onclick=async e=>{
  if(action==='os-refresh'){await refreshManagement(card);return}
  if(action==='add-layout-time'||action==='remove-layout-time'){
   const rows=card.querySelector('[data-layout-schedule-rows]');
-  if(action==='add-layout-time'){if(rows.children.length>=12){card.querySelector('[data-layout-schedule-feedback]').textContent='Up to 12 layout changes per day.';return}const used=new Set([...rows.querySelectorAll('[data-layout-time]')].map(input=>input.value));let hour=(6+rows.children.length*2)%24;while(used.has(String(hour).padStart(2,'0')+':00'))hour=(hour+1)%24;rows.insertAdjacentHTML('beforeend',layoutScheduleRow({time:String(hour).padStart(2,'0')+':00',layout:'classic'}))}
+  if(action==='add-layout-time'){if(rows.children.length>=12){card.querySelector('[data-layout-schedule-feedback]').textContent='Up to 12 scheduled changes per display.';return}const used=new Set([...rows.querySelectorAll('[data-layout-time]')].map(input=>input.value));let hour=(6+rows.children.length*2)%24;while(used.has(String(hour).padStart(2,'0')+':00'))hour=(hour+1)%24;rows.insertAdjacentHTML('beforeend',layoutScheduleRow({time:String(hour).padStart(2,'0')+':00',layout:'default',profileId:'assigned',days:[0,1,2,3,4,5,6]}))}
   else button.closest('[data-layout-schedule-row]').remove();
   updateLayoutScheduleUI(card);deviceEditGeneration++;deviceDirty.add('layout-schedule');updateDeviceDirty();return;
  }
@@ -774,14 +794,30 @@ $('page-displays').onclick=async e=>{
    }catch(error){feedback.textContent=error.message}finally{button.disabled=false}
    return;
   }
-  if(action==='save-layout-schedule'){
-   const feedback=card.querySelector('[data-layout-schedule-feedback]'),entries=[...card.querySelectorAll('[data-layout-schedule-row]')].map(row=>({time:row.querySelector('[data-layout-time]').value,layout:row.querySelector('[data-layout-mode]').value}));
-   const schedule={enabled:card.querySelector('[data-layout-schedule-enabled]').checked,entries};
-   if(entries.some(e=>!e.time)||new Set(entries.map(e=>e.time)).size!==entries.length||schedule.enabled&&!entries.length){feedback.textContent='Choose a unique time for each layout, and at least one entry to enable the schedule.';return}
+  if(action==='save-layout-schedule'||action==='apply-scheduled-profile'){
+   const feedback=card.querySelector('[data-layout-schedule-feedback]'),rows=[...card.querySelectorAll('[data-layout-schedule-row]')];
+   const entries=rows.map(scheduledEntryValues);
+   const legacyCompatible=old.controls?.layoutSchedule?.version!==2&&entries.every(e=>e.profileId==='assigned'&&e.layout!=='default'&&e.days.length===7);
+   const schedule={enabled:card.querySelector('[data-layout-schedule-enabled]').checked,entries:legacyCompatible?entries.map(({time,layout})=>({time,layout})):entries,...(legacyCompatible?{}:{version:2})};
+   if(action==='save-layout-schedule'){
+    const times=entries.flatMap(e=>e.days.map(d=>d+':'+e.time));
+    if(entries.some(e=>!e.time||!e.days.length)||new Set(times).size!==times.length||schedule.enabled&&!entries.length){feedback.textContent='Choose unique start times on each selected day, and at least one entry to enable the schedule.';return}
+   }else if(deviceDirty.has('layout-schedule')||old.controls?.layoutSchedule?.version!==2||!old.controls.layoutSchedule.enabled){feedback.textContent='Enable and save the profile schedule before using Apply now.';return}
+   const endpoint='/display/devices/'+encodeURIComponent(id)+'/layout-schedule';
    button.disabled=true;feedback.textContent='Saving…';
-   try{const result=await api('/display/devices/'+encodeURIComponent(id)+'/layout-schedule',{method:'PUT',body:{revision:old.controls?.layoutScheduleRevision||0,schedule}});
-    old.controls={...old.controls,layoutSchedule:result.schedule,layoutScheduleRevision:result.revision};
-    if(saveGeneration===deviceEditGeneration)deviceDirty.delete('layout-schedule');updateDeviceDirty();feedback.textContent='Saved. The display applies changes on its next check-in.';
+   try{
+    let result;
+    if(action==='save-layout-schedule')result=await api(endpoint,{method:'PUT',body:{revision:old.controls?.layoutScheduleRevision||0,schedule}});
+    else{
+     const entry=scheduledEntryValues(button.closest('[data-layout-schedule-row]'));
+     const index=old.controls.layoutSchedule.entries.findIndex(e=>e.time===entry.time&&e.profileId===entry.profileId&&e.layout===entry.layout&&JSON.stringify(e.days)===JSON.stringify(entry.days));
+     if(index<0)throw Error('Save and reload the schedule before applying this entry.');
+     result=await api(endpoint+'/apply',{method:'POST',body:{revision:old.controls.layoutScheduleRevision||0,index}});
+    }
+    old.controls={...old.controls,layoutSchedule:result.schedule,layoutScheduleRevision:result.revision};old.scheduleStatus=result.scheduleStatus||old.scheduleStatus;
+    if(saveGeneration===deviceEditGeneration)deviceDirty.delete('layout-schedule');updateDeviceDirty();
+    const summary=card.querySelector('[data-schedule-summary]');if(summary)summary.innerHTML=scheduleSummary(old);
+    feedback.textContent=action==='save-layout-schedule'?'Saved. The display applies changes on its next safe check-in.':'Requested. Applies on the next safe check-in until the next scheduled change.';
    }catch(error){feedback.textContent=error.message}finally{button.disabled=false}return;
   }
   if(action==='save-screen-schedule'){
@@ -2404,7 +2440,12 @@ boot();
 setInterval(()=>{
  if($('appView').hidden)return;
  // Do not overwrite an open device form during editing.
- if(activePage==='displays'&&(activeDeviceId||deviceBusy))return;
+ if(activePage==='displays'&&(activeDeviceId||deviceBusy)){
+  if(activeDeviceSection==='layout-schedule'&&activeDeviceId&&!deviceBusy){
+   const id=activeDeviceId;api('/display/devices').then(data=>{if(activeDeviceId!==id||activeDeviceSection!=='layout-schedule'||deviceBusy)return;const d=data.devices?.find(d=>d.id===id),summary=$('displayDetailView').querySelector('[data-schedule-summary]');if(d&&summary)summary.innerHTML=scheduleSummary(d)}).catch(()=>{});
+  }
+  return;
+ }
  if(!$('devices').contains(document.activeElement))loadDevices();
 },15000);
 
