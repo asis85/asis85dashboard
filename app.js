@@ -3322,7 +3322,7 @@ if(tab==='Clock')p.innerHTML=select('format','Time format',[['12','12 hour'],['2
 if(tab==='Calendars'){
 let top='<div class="entry"><label><input type="checkbox" data-key="midnightAsAllDay" '+(s.midnightAsAllDay!==false?'checked':'')+'> Show midnight calendar entries as “All day”</label><p class="status">Useful for imported cruise itineraries. Turn off if you have genuine 12:00 AM appointments. Events marked all-day by the provider always display as all-day.</p></div>'+
 '<p>Live, read-only calendar syncing. Sign in to your private Digitaloxide Calendar Connect service once, then connect the accounts you want. No file uploads required.</p>';
-if(!calendarStatus.authenticated)top+='<p class="status">Sign in with your Digitaloxide Home account to manage calendar connections. First-time setup and invitation registration are available in the portal.</p><p><a href="/admin#settings/calendars">Open account portal</a></p>';
+if(!calendarStatus.authenticated)top+='<p class="status">Sign in with your Command Center account to manage calendar connections. First-time setup and invitation registration are available in the portal.</p><p><a href="/admin#settings/calendars">Open account portal</a></p>';
 else {
 top+='<div class="row"><b>Calendar sync unlocked · saved on your server</b><div><button id="calendarRefresh">Refresh now</button> <button id="calendarLogout">Lock</button></div></div>';
 for(const [provider,label,sub] of [['microsoft','Microsoft Outlook','Outlook.com · Hotmail · Microsoft 365'],['google','Google Calendar','Gmail · Google Workspace'],['icloud','Apple iCloud','iCloud Calendar']]){
