@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 const timeScript=await readFile(new URL('../../dashboard-time.js',import.meta.url),'utf8');
+const layoutScript=await readFile(new URL('../../dashboard-layout.js',import.meta.url),'utf8');
 const app=await readFile(new URL('../../app.js',import.meta.url),'utf8');
 const compact=app.slice(app.indexOf('function pagedCalendarHTML()'),app.indexOf('function widget(n)'));
 test('fixed weather views, chronological calendar pages, independent voyage rotation and measured capacity',()=>{
@@ -10,6 +11,7 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
  const {window}=dom,doc=window.document;
  try{
   window.eval(timeScript);
+  window.eval(layoutScript);
   window.eval(`const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   let s={weatherRotateInterval:'20',unit:'F',place:{name:'Olympia'},voyageName:'Manual',voyageDate:'2027-01-01'},weatherSlide=0;
   const homeOSPrefs={enabled:false};
@@ -25,6 +27,7 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
   let weather={current:{temperature_2m:43,weather_code:0,apparent_temperature:39,relative_humidity_2m:87},daily:{time:Array.from({length:7},(_,i)=>'2026-12-'+(15+i)),weather_code:Array(7).fill(0),temperature_2m_max:Array(7).fill(49),temperature_2m_min:Array(7).fill(40)}};
   const ico=()=> '☀️',weatherDescription=()=> 'Clear',shipPhotoHTML=()=>'<div class="ship-photo-wrap">Ship photo</div>';
   const browserFourCardActive=()=>true,widget=()=>'',tick=()=>{};
+  const adaptiveFixedLayout=()=>window.innerWidth>760&&window.innerHeight>540;
   function replaceWidgetOnly(name){if(name==='Calendar')document.querySelector('.widget-content').innerHTML=pagedCalendarHTML()}
   `+compact+`resetManagedVoyageScope();window.todayHTML=()=>compactWeatherHTML("Today's Weather");window.weekHTML=()=>compactWeatherHTML('7-Day Forecast');
   window.advance=()=>{calendarPageLast=0;voyageLast=0;rotateCompactCards()};
@@ -55,7 +58,7 @@ test('fixed weather views, chronological calendar pages, independent voyage rota
   // Simulate measurable TV card height, then ensure the page expands to fit.
   Object.defineProperty(window,'innerWidth',{value:1920});Object.defineProperty(window,'innerHeight',{value:1080});
   Object.defineProperty(window.HTMLElement.prototype,'offsetHeight',{get(){return this.classList.contains('tv-calendar-row')?40:this.classList.contains('tv-calendar-footer')?20:0}});
-  Object.defineProperty(content,'clientHeight',{value:264});window.fit();
+  Object.defineProperty(content,'clientHeight',{value:264});Object.defineProperty(content,'clientWidth',{value:640});window.fit();
   assert.equal(content.querySelectorAll('.tv-calendar-row').length,6);
  }finally{window.close()}
 });
