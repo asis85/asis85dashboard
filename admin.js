@@ -54,7 +54,7 @@ async function api(route,options={}){
 function loginView(show){$('loginView').hidden=!show;$('appView').hidden=show;$('logout').hidden=show}
 function setAuthMode(mode){
  authMode=mode;
- $('loginTitle').textContent=mode==='register'?'Create your account':mode==='setup'?'Set up Digitaloxide Home':'Sign in to Digitaloxide Home';
+ $('loginTitle').textContent=mode==='register'?'Create your account':mode==='setup'?'Set up Command Center':'Sign in to Command Center';
  $('loginHint').textContent=mode==='register'?'Enter an invitation from a system administrator. Choose a username and a password of at least 16 characters.':mode==='setup'?'Find the first-time setup code in the calendar service logs. Choose a username and a password of at least 16 characters.':'Existing administrators: use username asis85 and your existing password.';
  $('inviteField').hidden=mode!=='register';$('invite').required=mode==='register';
  $('setupField').hidden=mode!=='setup';$('setupCode').required=mode==='setup';
