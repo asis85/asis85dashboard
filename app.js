@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.20';
+const DASHBOARD_VERSION='4.15.21';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -81,7 +81,7 @@ let gridCalendarScope='',gridCalendarCache=new Map(),gridCalendarPending=new Map
 let ecoStatus={connected:false,devices:[],fields:{}},ecoData=null,ecoError='';
 let photoData=null,photoError='',photoIndex=0,photoBusy=false;
 let photoScope='',photoScopeGeneration=0,photoRetryAt=0,photoFailures=0,photoImageFailures=0,photoFreshAfterFailure=false;
-let photoSwapSequence=0,photoLastGood=null;
+let photoSwapSequence=0,photoLastGood=null,photoLinkedCache=new Map(),legacyFramePhotos=[],legacyFrameToken='';
 let recoveryReports=[],recoverySerial=0,recoveryLastWake=0,recoveryNativeAwake=null,recoveryNativeSeen=0,recoveryScheduledSleep=null,recoveryFallbackBusy=false,recoveryFallbackLast=0;
 function logRecovery(code){
  const item={id:Date.now()+'-'+(++recoverySerial)+'-'+Math.random().toString(36).slice(2,10),code};
@@ -89,6 +89,7 @@ function logRecovery(code){
  console.info('Dashboard recovery:',code);
 }
 let frameIcloudScope='',frameConfig=null,frameZone='local',frameManual=false,framePauseUntil=0,frameLast=0,frameIndex=-1,frameScope='',frameLoading=false,frameGeneration=0,frameCurrent='',frameURL='',frameCacheScope='',frameRetry=0;
+let frameLinkedPhotos=new Map();
 let frameLibraryManifest={albums:[],photos:[]},frameLibraryReport=null,frameLibraryCache=null,frameLibraryToken='',frameLibraryScope='',frameLibraryLast=0,frameLibraryBusy=false,frameLibraryPlan=new Set(),frameLibraryCached=new Set(),frameLibraryGeneration=0;
 const frameLibraryInflight=new Map();
 const favoriteFeeds={nfl:[],mlb:[]},favoriteRequests={nfl:0,mlb:0};let sportsPage=0;
@@ -131,7 +132,7 @@ const sharedFields=[
  'familyMessagesSkipEmpty','packageTrackingSkipEmpty','newsCategories','newsLocation','newsKeywords','newsRSSFeeds','newsRSSBranding','newsStyle','newsCategoryOrder','newsRotateSeconds','newsRefreshMinutes','newsMaxAgeHours','newsShowSource','newsShowLogo','newsShowTime','bottomStripWidgets',
  'clockInfoLeft','clockInfoRight','eventReminderEnabled','eventReminderLead','eventReminderSeconds','eventReminderStyle','eventReminderSound','eventReminderAllDay','eventReminderRepeat',
  'timeZone','name','theme','format','seconds','zip','unit','place','widgets','hidden','tileSizes','tvSlots','tvBrowserSlots','browserLayoutMode','browserLayoutSlots','browserLayoutSplit','tvBrowserStyle','bottomStripEnabled','bottomStripMode','bottomStripSeconds','bottomStripHeight','stockTickerStyle','stockTickerMovement','stockTickerSpeed','stockTickerCharts','stockTickerOpen','stockTickerRange','stockTickerNames','stockTickerLayout','stockTickerSymbol','stockTickerPrice','stockTickerDollarChange','stockTickerPercentChange','stockTickerPrevious','stockTickerYearRange','stockTickerMarket','stockTickerUpdated','viewingDistance','viewingDistanceFeet','viewingScreenInches','stockLogos','stockLogoSize',
- 'photoAlbum','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays','showBirthdayEvents',
+ 'photoAlbum','photoWidgetAlbumIds','photoInterval','weatherRotateInterval','forecastLayout','midnightAsAllDay','miniCalendarView','calendarWeekStart','calendarEventColors','showUSHolidays','showBirthdayEvents',
  'stockSymbols','showStockCharts','stockDisplayCount','stockRotateInterval','nflTeam','mlbTeam','nflTeams','mlbTeams','sportsBranding','sportsBrandLogos','sportsDisplayMode','sportsNFL','sportsMLB','sportsRotateInterval','sportsAutoSeason','experienceBackground','experienceMorning','experienceMorningSeconds','experienceGameDay','takeoverPriority','takeoverPlexSeconds','takeoverSportsSeconds','sportsNotify','sportsNotifySeconds','sportsNotifyPosition','sportsNotifySound','sportsNotifyTouchdown','sportsNotifyFieldGoal','sportsNotifySafety','sportsNotifyNFLStart','sportsNotifyHomeRun','sportsNotifyRuns','sportsNotifyMLBStart','sportsNotifyFinal','experienceReducedMotion','events',
  'voyageName','voyageDate','voyageShip','voyagePort','voyageShowPhoto','voyageShowCountdown','voyageRotateSeconds','voyagePhotoLayout',
  'energyCapacity','energyPercent','energyLoad','energySolar'
@@ -795,7 +796,7 @@ async function syncRequest(route,options={}){
 }
 function applySharedSettings(config,version,updatedAt){
  if(!config||typeof config!=='object'||Array.isArray(config))return;
- const previous={photoAlbum:s.photoAlbum,weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,mlbTeam:s.mlbTeam,nflTeams:JSON.stringify(s.nflTeams),mlbTeams:JSON.stringify(s.mlbTeams),sportsDisplayMode:s.sportsDisplayMode,sportsNFL:s.sportsNFL,sportsMLB:s.sportsMLB,sportsAutoSeason:s.sportsAutoSeason,sportsRotateInterval:s.sportsRotateInterval,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
+ const previous={photoAlbum:s.photoAlbum,photoWidgetAlbumIds:JSON.stringify(s.photoWidgetAlbumIds||[]),weatherRotateInterval:s.weatherRotateInterval,stockSymbols:s.stockSymbols,stockDisplayCount:s.stockDisplayCount,stockRotateInterval:s.stockRotateInterval,nflTeam:s.nflTeam,mlbTeam:s.mlbTeam,nflTeams:JSON.stringify(s.nflTeams),mlbTeams:JSON.stringify(s.mlbTeams),sportsDisplayMode:s.sportsDisplayMode,sportsNFL:s.sportsNFL,sportsMLB:s.sportsMLB,sportsAutoSeason:s.sportsAutoSeason,sportsRotateInterval:s.sportsRotateInterval,zip:s.zip,unit:s.unit,place:JSON.stringify(s.place)};
  const before=JSON.stringify(sharedSnapshot());
  const previousTV=JSON.stringify([browserTVSlots(),s.browserLayoutMode,s.browserLayoutSlots]);
  const previousBottom=JSON.stringify([DashboardLayout.bottomWidgets(s),DashboardLayout.bottomSeconds(s),s.stockSymbols]);
@@ -822,7 +823,7 @@ function applySharedSettings(config,version,updatedAt){
  if(before!==JSON.stringify(sharedSnapshot())){
   render();
   if(previous.weatherRotateInterval!==s.weatherRotateInterval){weatherSlide=0;weatherSlideChangedAt=Date.now();changeWeatherSlide(0)}
-  if(previous.photoAlbum!==s.photoAlbum){resetPhotoScope();refreshPhotos()}
+  if(previous.photoAlbum!==s.photoAlbum||previous.photoWidgetAlbumIds!==JSON.stringify(s.photoWidgetAlbumIds||[])){resetPhotoScope();refreshPhotos()}
   if(previous.stockSymbols!==s.stockSymbols){stockSlideIndex=0;stockLastRotation=Date.now();marketData=null;tickerPageStart=0;renderBrowserBottomStrip();refreshStocks()}
   if(previous.stockDisplayCount!==s.stockDisplayCount||previous.stockRotateInterval!==s.stockRotateInterval){stockSlideIndex=0;stockLastRotation=Date.now();replaceWidgetOnly('Stocks')}
   if(previous.nflTeam!==s.nflTeam||previous.nflTeams!==JSON.stringify(s.nflTeams)){nflData=null;favoriteFeeds.nfl=[];refreshNFL()}
@@ -2104,9 +2105,9 @@ if(n==='Home Energy'){
  return html;
 }
 if(n==='Photos'){
- if(!s.photoAlbum)return '<div class="photo-empty"><span>▧</span><p>Connect an iCloud Shared Album</p><small>Paste a public album link in Settings → Photos.</small></div>';
- if(photoData?.photos?.length)return '<div class="photo-stage"><img id="photoSlide" alt="iCloud shared album photo" loading="lazy"><div class="photo-shade"><span id="photoCaption"></span><small id="photoProgress"></small></div></div><p class="status">'+esc(photoData.name||'Shared Album')+'</p>';
- return '<div class="photo-empty"><span>▧</span><p>'+esc(photoError||'Loading iCloud photos…')+'</p></div>';
+ if(!photoConfigured())return '<div class="photo-empty"><span>▧</span><p>Choose a photo album</p><small>Dashboard Builder → Photos</small></div>';
+ if(photoData?.photos?.length)return '<div class="photo-stage"><img id="photoSlide" alt="Shared album photo" loading="lazy"><div class="photo-shade"><span id="photoCaption"></span><small id="photoProgress"></small></div></div><p class="status">'+esc(photoData.name||'Shared Album')+'</p>';
+ return '<div class="photo-empty"><span>▧</span><p>'+esc(photoError||'Loading photos…')+'</p></div>';
 }
 if(n==='Birthdays & Holidays')return birthdayHolidaysHTML();
 if(n==='Stocks'){
@@ -3040,9 +3041,17 @@ function parsePhotoAlbum(value){
   return /^[A-Za-z0-9]{8,40}$/.test(token)?token:'';
  }catch{return ''}
 }
+function photoWidgetIds(){return Array.isArray(s.photoWidgetAlbumIds)?s.photoWidgetAlbumIds:[]}
+function photoConfigured(){return !!(photoWidgetIds().length||s.photoAlbum)}
+function widgetPhotoScope(){
+ const ids=photoWidgetIds();
+ return ids.length?JSON.stringify([ids,pairedDeviceToken,syncAccountId,isProfilePreview]):parsePhotoAlbum(s.photoAlbum);
+}
 function resetPhotoScope(){
- const scope=parsePhotoAlbum(s.photoAlbum);
+ const scope=widgetPhotoScope();
  if(scope===photoScope)return scope;
+ if(photoLastGood?.objectURL)URL.revokeObjectURL(photoLastGood.objectURL);photoLinkedCache.clear();
+ const legacy=parsePhotoAlbum(s.photoAlbum);if(legacy!==legacyFrameToken){legacyFrameToken=legacy;legacyFramePhotos=[]}
  photoScope=scope;photoScopeGeneration++;photoData=null;photoError='';photoIndex=0;photoRetryAt=0;photoFailures=0;photoImageFailures=0;photoFreshAfterFailure=false;photoLastGood=null;photoSwapSequence++;
  const img=$('photoSlide');
  if(img){img.removeAttribute('src');delete img.dataset.src;delete img.dataset.pendingSrc}
@@ -3075,59 +3084,110 @@ function updatePhotoSlide(){
  if(img.dataset.src===slide.url&&!photoFailures)return;
  const swap=++photoSwapSequence,index=photoIndex;
  img.dataset.pendingSrc=slide.url;
- const preload=new Image();let settled=false;
+ const preload=new Image();let settled=false,objectURL='';
  const finish=ok=>{
   if(settled)return;settled=true;clearTimeout(timeout);preload.onload=preload.onerror=null;
-  if(swap!==photoSwapSequence||!img.isConnected||scope!==parsePhotoAlbum(s.photoAlbum))return;
+  if(swap!==photoSwapSequence||!img.isConnected||scope!==widgetPhotoScope()){if(objectURL)URL.revokeObjectURL(objectURL);return}
   delete img.dataset.pendingSrc;
   if(!ok){
+   if(objectURL)URL.revokeObjectURL(objectURL);
    photoFailed(true);
    if(!img.dataset.src)photoCaption(null,0,0,true);
    return;
   }
   preload.id=img.id;preload.alt=img.alt;preload.dataset.src=slide.url;
   img.parentNode.replaceChild(preload,img);
-  photoLastGood={scope,slide,index,total:photos.length,node:preload};photoCaption(slide,index,photos.length);
+  if(photoLastGood?.objectURL)URL.revokeObjectURL(photoLastGood.objectURL);
+  photoLastGood={scope,slide,index,total:photos.length,node:preload,objectURL};photoCaption(slide,index,photos.length);
   if(photoFailures)logRecovery('photo-restored');
   photoFailures=photoImageFailures=0;photoFreshAfterFailure=false;photoRetryAt=0;photoError='';
  };
  const timeout=setTimeout(()=>finish(false),15000);
- preload.onload=()=>finish(true);preload.onerror=()=>finish(false);preload.src=slide.url;
+ preload.onload=()=>finish(true);preload.onerror=()=>finish(false);
+ if(slide.library){
+  fetchWidgetPhoto(slide.id).then(blob=>{if(settled||scope!==widgetPhotoScope()||swap!==photoSwapSequence)return finish(false);objectURL=URL.createObjectURL(blob);preload.src=objectURL}).catch(()=>finish(false));
+ }else preload.src=slide.url;
+}
+async function fetchWidgetPhoto(id){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),14000);
+ try{
+  const paired=!!pairedDeviceToken,route=paired?'dashboard-sync/widget-photo-library/':'photo-library/photos/';
+  const result=await fetch('/api/calendar/'+route+encodeURIComponent(id),{cache:'no-store',credentials:paired?'omit':'same-origin',headers:paired?{'X-Digitaloxide-Device-Token':pairedDeviceToken}:{},signal:controller.signal});
+  if(!result.ok||result.headers.get('Content-Type')?.split(';')[0]!=='image/jpeg')throw Error('Photo unavailable');
+  const blob=await result.blob();if(!blob.size||blob.size>2*1024*1024)throw Error('Invalid photo');return blob;
+ }finally{clearTimeout(timeout)}
+}
+async function linkedPhotoFeed(token,fresh,signal){
+ const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token)+(fresh?'&refresh=1':''),{cache:'no-store',signal});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok){const e=Error(data.error||('Album service returned HTTP '+response.status));e.status=response.status;throw e}
+ if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
+ return data;
+}
+async function selectedPhotoFeed(fresh,signal,generation){
+ const ids=photoWidgetIds(),query=pairedDeviceToken?'':'?albums='+encodeURIComponent(ids.join(','));
+ const manifest=await syncRequest('widget-photo-library'+query,{signal});
+ if(!Array.isArray(manifest.albums)||!Array.isArray(manifest.photos))throw Error('Invalid photo library');
+ const photos=new Map(manifest.photos.map(p=>[p.id,p])),out=[],seen=new Set(),active=new Set(),failed=[];
+ for(const album of manifest.albums.filter(a=>ids.includes(a.id))){
+  if(album.source==='icloud'){
+   active.add(album.id);
+   let values=[];
+   try{values=(await linkedPhotoFeed(album.token,fresh,signal)).photos;if(generation===photoScopeGeneration)photoLinkedCache.set(album.id,{token:album.token,photos:values})}
+   catch(e){failed.push(e);if(e.status===404&&generation===photoScopeGeneration)photoLinkedCache.delete(album.id);else {const retained=photoLinkedCache.get(album.id);if(retained?.token===album.token)values=retained.photos}}
+   for(const photo of values)if(!seen.has(photo.url)){seen.add(photo.url);out.push({...photo,albumId:album.id})}
+  }else for(const id of album.photoIds||[])if(photos.has(id)&&!seen.has(id)){seen.add(id);out.push({id,url:'library:'+id,library:true,albumId:album.id,caption:''})}
+ }
+ if(generation===photoScopeGeneration)for(const id of photoLinkedCache.keys())if(!active.has(id))photoLinkedCache.delete(id);
+ return {name:manifest.albums.map(a=>a.name).join(' · ')||'Photo Library',photos:out,error:failed.length&&!out.length?'Selected iCloud albums temporarily unavailable. Retrying automatically.':''};
 }
 async function refreshPhotos(fresh=false){
  const token=resetPhotoScope(),generation=photoScopeGeneration;
  if(photoBusy)return false;
  if(!token){
   photoData=null;
-  photoError=s.photoAlbum?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';
+  photoError=photoConfigured()?'Unsupported link. Use an iCloud Public Website Shared Album URL from Photos, or paste its album ID.':'';
   const card=$('grid')?.querySelector('.card[data-widget="Photos"]');
-  if(card){const content=card.querySelector('.widget-content');if(content)content.innerHTML=widget('Photos');card.dataset.photoState=s.photoAlbum?'empty':'unset';scheduleGridLayout()}
+  if(card){const content=card.querySelector('.widget-content');if(content)content.innerHTML=widget('Photos');card.dataset.photoState=photoConfigured()?'empty':'unset';scheduleGridLayout()}
   return false;
  }
  photoBusy=true;
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);
  let ok=false;
  try{
-  const response=await fetch('/api/calendar/photos/icloud?album='+encodeURIComponent(token)+(fresh?'&refresh=1':''),{cache:'no-store',signal:controller.signal});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(data.error||('Album service returned HTTP '+response.status));
-  if(generation!==photoScopeGeneration||token!==parsePhotoAlbum(s.photoAlbum))return false;
+  const selected=photoWidgetIds().length>0,legacy=parsePhotoAlbum(s.photoAlbum);
+  const data=selected?await selectedPhotoFeed(fresh,controller.signal,generation):await linkedPhotoFeed(token,fresh,controller.signal);
+  if(generation!==photoScopeGeneration||token!==widgetPhotoScope())return false;
+  if(!selected){legacyFrameToken=legacy;legacyFramePhotos=data.photos}
+  else if(legacy&&pairedDeviceToken){
+   if(legacyFrameToken!==legacy){legacyFrameToken=legacy;legacyFramePhotos=[]}
+   try{const feed=await linkedPhotoFeed(legacy,fresh,controller.signal);if(generation===photoScopeGeneration&&legacy===parsePhotoAlbum(s.photoAlbum))legacyFramePhotos=feed.photos}catch{}
+  }else {legacyFrameToken=legacy;legacyFramePhotos=[]}
+  if(generation!==photoScopeGeneration||token!==widgetPhotoScope())return false;
   if(!Array.isArray(data.photos))throw Error('Invalid response from photo service');
   const previous=photoData?.photos?.[photoIndex]?.url;
+  if(selected&&photoLastGood&&(photoLastGood.slide.library&&!data.photos.some(p=>p.id===photoLastGood.slide.id)||photoLastGood.slide.albumId&&!data.photos.some(p=>p.albumId===photoLastGood.slide.albumId))){
+   if(photoLastGood.objectURL)URL.revokeObjectURL(photoLastGood.objectURL);
+   const old=$('photoSlide');if(old){old.removeAttribute('src');delete old.dataset.src;delete old.dataset.pendingSrc}
+   photoLastGood=null;photoSwapSequence++;
+  }
   photoData=data;
-  photoError=data.photos.length?'':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.';
+  photoError=data.photos.length?'':data.error|| (selected?'No available photos in the selected albums.':'No usable photo URLs were returned. Confirm the album has images and Public Website is enabled.');
   photoIndex=previous?Math.max(0,data.photos.findIndex(p=>p.url===previous)):0;
-  if(!data.photos.length){photoLastGood=null;photoFailures=photoImageFailures=0;photoRetryAt=0;photoFreshAfterFailure=false;photoSwapSequence++}
+  if(!data.photos.length){if(photoLastGood?.objectURL)URL.revokeObjectURL(photoLastGood.objectURL);photoLastGood=null;photoFailures=photoImageFailures=0;photoRetryAt=0;photoFreshAfterFailure=false;photoSwapSequence++}
   else if(fresh&&photoImageFailures){photoFreshAfterFailure=true;photoRetryAt=0;photoIndex=(photoIndex+1)%data.photos.length}
   else if(photoFailures&&!photoImageFailures){photoRetryAt=0;if(!$('photoSlide')){photoFailures=0;logRecovery('photo-restored')}}
   ok=true;
- }catch(e){if(generation===photoScopeGeneration&&token===parsePhotoAlbum(s.photoAlbum)){photoError=e.message;photoFailed()}}
+ }catch(e){if(generation===photoScopeGeneration&&token===widgetPhotoScope()){
+  if(photoWidgetIds().length&&[401,403,409].includes(e.status)){if(photoLastGood?.objectURL)URL.revokeObjectURL(photoLastGood.objectURL);photoLastGood=null;photoData=null;photoLinkedCache.clear();photoSwapSequence++}
+  photoError=e.message;photoFailed()
+ }}
  finally{
   clearTimeout(timeout);photoBusy=false;
-  if(generation!==photoScopeGeneration||token!==parsePhotoAlbum(s.photoAlbum)){refreshPhotos();return false}
+  if(generation!==photoScopeGeneration||token!==widgetPhotoScope()){refreshPhotos();return false}
   const photoCard=$('grid')?.querySelector('.card[data-widget="Photos"]');
   const ready=Boolean(photoData?.photos?.length);
-  const nextState=ready?'ready':s.photoAlbum?'empty':'unset';
+  const nextState=ready?'ready':photoConfigured()?'empty':'unset';
   if(photoCard){
    const content=photoCard.querySelector('.widget-content');
    // Never recreate an already loaded photo just because this is the first refresh.
@@ -3569,7 +3629,7 @@ setInterval(()=>{
  const current=sportsLeague==='nfl'?nflData:mlbData;
  const index=pool.findIndex(x=>x.league===sportsLeague&&x.data.game?.id===current?.game?.id&&x.data.teamName===current?.teamName);
  const next=pool[(index+1)%pool.length];sportsLeague=next.league;if(next.league==='nfl'){nflData=next.data;refreshNFLLiveDetail()}else{mlbData=next.data;refreshMLBLiveDetail()}replaceWidgetOnly('Sports',false);
-},1000);setInterval(()=>{if(s.photoAlbum&&!document.hidden&&recoveryNativeAwake!==false&&navigator.onLine!==false)refreshPhotos()},5*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
+},1000);setInterval(()=>{if(photoConfigured()&&!document.hidden&&recoveryNativeAwake!==false&&navigator.onLine!==false)refreshPhotos()},5*60000);setInterval(()=>refreshCalendars(),300000);setInterval(()=>{if(token)connect()},60000);
 $('morningOverlay').addEventListener('click',e=>{if(e.target.id==='morningDismiss'){hideMorningBriefing();refreshGameTakeover()}});
 $('gameTakeover').addEventListener('click',e=>{if(e.target.id==='gameDismiss'){gameTakeoverClosed=activeGameKey;if(activeGameKey)dismissedGames.add(activeGameKey);takeoverManual='';$('gameTakeover').hidden=true;updateResumeButtons()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('gameTakeover').hidden){$('gameDismiss')?.click();e.preventDefault()}else if(e.key==='Escape'&&!$('plexOverlay').hidden){$('plexDismiss').click();e.preventDefault()}});
@@ -3872,7 +3932,7 @@ function recoverWidgets(reason){
  for(const refresh of [refreshWeather,refreshStocks,refreshCalendars,refreshNFL,refreshMLB,refreshPlex,refreshHouseholdFeed,refreshNews,refreshSharedSync,()=>refreshVoyages(true)]){
   Promise.resolve().then(()=>refresh()).catch(()=>{});
  }
- if(parsePhotoAlbum(s.photoAlbum))refreshPhotos(true);
+ if(photoConfigured())refreshPhotos(true);
  if(pairedDeviceToken)heartbeatDisplay();
 }
 function recoveryReloadGuard(record=false){
@@ -4026,6 +4086,7 @@ function frameImages(){
  const selection=frameAlbumSelection(),photos=new Map(frameLibraryManifest.photos.map(p=>[p.id,p])),seen=new Set(),images=[];
  for(const id of selection.albumIds){
   const album=frameLibraryManifest.albums.find(a=>a.id===id);
+  if(album?.source==='icloud'){for(const item of frameLinkedPhotos.get(id)?.photos||[]){if(seen.has(item.url))continue;seen.add(item.url);images.push(item)}continue}
   for(const photo of album?.photoIds||[]){
    if(seen.has(photo)||!photos.has(photo))continue;
    if(frameLibraryReport?.state==='offline'&&!frameLibraryCached.has(photo))continue;
@@ -4033,11 +4094,11 @@ function frameImages(){
   }
  }
  if(frameConfig?.order==='newest')images.sort((a,b)=>b.created-a.created);
- if(selection.includeIcloud)images.push(...(photoData?.photos||[]));
+ if(selection.includeIcloud){const legacy=photoWidgetIds().length?(legacyFrameToken===parsePhotoAlbum(s.photoAlbum)?legacyFramePhotos:[]):photoData?.photos||[];images.push(...legacy.filter(p=>!seen.has(p.url)));}
  return images;
 }
 function clearLibraryCache(){
- frameLibraryGeneration++;frameLibraryCache=null;frameLibraryToken='';frameLibraryScope='';frameLibraryLast=0;frameLibraryManifest={albums:[],photos:[]};frameLibraryReport=null;frameLibraryPlan=new Set();frameLibraryCached=new Set();frameLibraryInflight.clear();
+ frameLinkedPhotos.clear();frameLibraryGeneration++;frameLibraryCache=null;frameLibraryToken='';frameLibraryScope='';frameLibraryLast=0;frameLibraryManifest={albums:[],photos:[]};frameLibraryReport=null;frameLibraryPlan=new Set();frameLibraryCached=new Set();frameLibraryInflight.clear();
  if(window.caches)caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('dx-library-v1-')).map(k=>caches.delete(k)))).catch(()=>{});
 }
 const libraryCacheKey=id=>location.origin+'/.digitaloxide-private-photo/'+id;
@@ -4072,6 +4133,7 @@ async function syncFrameLibrary(){
  if(frameLibraryToken&&frameLibraryToken!==token)clearLibraryCache();
  const scope=JSON.stringify([selected,frameConfig.cacheLimit||250]);
  if(frameLibraryScope!==scope){
+  for(const id of frameLinkedPhotos.keys())if(!selected.includes(id))frameLinkedPhotos.delete(id);
   frameLibraryScope=scope;frameLibraryLast=0;frameLibraryGeneration++;frameLibraryInflight.clear();frameLibraryPlan=new Set();
   frameLibraryManifest={albums:frameLibraryManifest.albums.filter(a=>selected.includes(a.id)),photos:frameLibraryManifest.photos.filter(p=>frameLibraryManifest.albums.some(a=>selected.includes(a.id)&&a.photoIds.includes(p.id)))};
   frameLibraryCached=new Set([...frameLibraryCached].filter(id=>frameLibraryManifest.photos.some(p=>p.id===id)));
@@ -4098,6 +4160,15 @@ async function syncFrameLibrary(){
   if(!current())return;
   if(!Array.isArray(result.albums)||!Array.isArray(result.photos))throw Error('Invalid photo library');
   frameLibraryManifest={albums:result.albums.filter(a=>selected.includes(a.id)&&Array.isArray(a.photoIds)),photos:result.photos.filter(p=>/^[a-f0-9]{64}$/.test(p.id)&&Number.isInteger(p.bytes)&&p.bytes>0&&p.bytes<=2*1024*1024)};
+  const linked=frameLibraryManifest.albums.filter(a=>a.source==='icloud'),linkedIds=new Set(linked.map(a=>a.id));
+  for(const id of frameLinkedPhotos.keys())if(!linkedIds.has(id))frameLinkedPhotos.delete(id);
+  for(const a of linked){
+   if(!current())return;
+   const previous=frameLinkedPhotos.get(a.id);if(previous&&previous.token!==a.token)frameLinkedPhotos.delete(a.id);
+   const c=new AbortController(),deadline=setTimeout(()=>c.abort(),20000);
+   try{const feed=await linkedPhotoFeed(a.token,false,c.signal);if(current())frameLinkedPhotos.set(a.id,{token:a.token,photos:feed.photos})}catch(e){if(current()&&e.status===404)frameLinkedPhotos.delete(a.id)}finally{clearTimeout(deadline)}
+  }
+  if(!current())return;
   const ids=new Set(frameLibraryManifest.albums.flatMap(a=>a.photoIds));frameLibraryManifest.photos=frameLibraryManifest.photos.filter(p=>ids.has(p.id));
   const byId=new Map(frameLibraryManifest.photos.map(p=>[p.id,p]));
   let remaining=(frameConfig.cacheLimit||250)*1024*1024;frameLibraryPlan=new Set();
@@ -4128,7 +4199,7 @@ function photoFrameTick(){
  syncFrameLibrary();
  const selection=frameAlbumSelection();
  const icloud=parsePhotoAlbum(s.photoAlbum);if(frameIcloudScope!==icloud){frameIcloudScope=icloud;clearFrameCache()}
- const scope=JSON.stringify([selection.includeIcloud?parsePhotoAlbum(s.photoAlbum):'',selection.albumIds,frameLibraryManifest.albums,frameLibraryManifest.photos.map(p=>p.id)]);
+ const scope=JSON.stringify([selection.includeIcloud?parsePhotoAlbum(s.photoAlbum):'',selection.albumIds,frameLibraryManifest.albums,frameLibraryManifest.photos.map(p=>p.id),[...frameLinkedPhotos].map(([id,data])=>[id,data.photos.map(p=>p.url)])]);
  if(frameScope!==scope){frameScope=scope;resetFramePhoto()}
  button.hidden=!frameConfig||!pairedDeviceToken||syncRole!=='display'||!frameImages().length;
  const wanted=frameWantsPresentation();

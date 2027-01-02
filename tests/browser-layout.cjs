@@ -21,6 +21,7 @@ let voyageFixture={connected:false,status:'not_connected',stale:false,lastSucces
 let choresFixture={day:'2026-12-16',members:[],tasks:[],schedule:null};
 let householdFixture={occasions:[],messages:[]};
 let familyFixture={messages:[],trackingCandidates:[],stale:false,errors:{}};
+const photoAlbums=[{id:'c'.repeat(24),name:'Family iCloud',source:'icloud',token:'AlbumFixture123',photoIds:[],coverId:null},{id:'d'.repeat(24),name:'Bandit uploads',photoIds:[],coverId:null}];
 const profile={id:profileId,name:'Living room',settings:config,appearance:{backgroundColor:'#07111F',textColor:'#EDF6FF'},revision:1};
 async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
  const errors=[];page.on('pageerror',err=>errors.push(String(err)));
@@ -58,6 +59,9 @@ async function fixtures(page,role='admin',withWeather=false,timeFixture=null){
    else if(p==='/dashboard-sync/chores')body=choresFixture;
    else if(p==='/dashboard-sync/chores/complete'){const data=route.request().postDataJSON();assert.equal(data.pin,'123456');choresFixture.tasks.find(t=>t.id===data.taskId).status='complete';body={ok:true}}
    else if(p==='/dashboard-sync/calendar'||p==='/events')body={events};
+   else if(p==='/photo-library')body={albums:photoAlbums,photos:[],bytes:0,limits:{bytes:524288000},storage:{usedBytes:0,limitBytes:524288000}};
+   else if(p==='/dashboard-sync/widget-photo-library')body={albums:photoAlbums.filter(a=>(url.searchParams.get('albums')||'').split(',').includes(a.id)),photos:[]};
+   else if(p==='/photos/icloud')body={name:'Family iCloud',photos:[{url:publisherLogo,caption:'Fixture photo'}]};
    else if(p==='/dashboard-profiles')body={profiles:[profile]};
    else if(p==='/dashboard-profiles/draft-preview'&&method==='POST'){previewSettings=route.request().postDataJSON().settings;body={previewId:'b'.repeat(32)}}
    else if(p.startsWith('/dashboard-profiles/draft-preview/'))body={name:'Draft',settings:previewSettings||config,appearance:profile.appearance};
@@ -101,6 +105,12 @@ function landscape(bounds){
   await page.waitForFunction(()=>document.getElementById('greeting').textContent.includes('Example User'));
   await page.locator('.ticker-card').first().waitFor();await page.waitForFunction(()=>bottomFacts.length>0);
   landscape(await layoutBounds(page));
+  // Verify a live selected linked album loads without a per-profile iCloud URL.
+  await page.evaluate(async id=>{
+   s.photoWidgetAlbumIds=[id];s.photoAlbum='';render();await refreshPhotos(true);
+  },photoAlbums[0].id);
+  await page.waitForFunction(()=>document.querySelector('#photoSlide')?.dataset.src?.startsWith('data:image/'));
+  await page.evaluate(()=>{s.photoWidgetAlbumIds=[];resetPhotoScope();render()});
   const libraryPage=await browser.newPage({viewport:{width:1920,height:1080}});
   const libraryErrors=await fixtures(libraryPage,'admin',true);await libraryPage.goto(base);
   await libraryPage.waitForFunction(()=>syncIdentityKnown&&syncInitialized);
@@ -789,6 +799,12 @@ function landscape(bounds){
   await admin.locator('#profileWidgetsBack').click();
   await admin.locator('[data-widget-choice="photos"]').click();
   await admin.locator('#profilePhotoInterval').selectOption('60');
+  await admin.getByRole('checkbox',{name:'Family iCloud · iCloud'}).check();
+  await admin.getByRole('checkbox',{name:'Bandit uploads · 0 photos'}).check();
+  assert.deepEqual(await admin.evaluate(()=>profileDraft.settings.photoWidgetAlbumIds),photoAlbums.map(a=>a.id));
+  await admin.locator('#profileClearPhotoLibrary').click();
+  assert.deepEqual(await admin.evaluate(()=>profileDraft.settings.photoWidgetAlbumIds),[]);
+
   await admin.locator('#adminSidebar [data-page="services"]').click();
   await admin.locator('#servicePlexStatus').getByText('Webhook enabled').waitFor();
   assert.equal(await admin.locator('#serviceGrid .service-card').count(),3);

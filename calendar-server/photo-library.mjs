@@ -18,6 +18,26 @@ const empty=()=>({albums:[],photos:[]});
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id);
 const validPhoto=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 const nameOf=value=>typeof value==='string'?value.trim().slice(0,80):'';
+export function parseSharedAlbum(value){
+ try{
+  const raw=String(value||'').trim();
+  if(/^[A-Za-z0-9]{8,40}$/.test(raw))return raw;
+  const u=new URL(raw);if(u.protocol!=='https:')return '';
+  let token='';
+  if(['www.icloud.com','icloud.com'].includes(u.hostname)&&/^\/sharedalbum\/?$/.test(u.pathname))token=decodeURIComponent(u.hash.replace(/^#/,'').split(/[;?]/)[0]);
+  else if(u.hostname==='photos.icloud.com'&&/^\/shared\/album\/[A-Za-z0-9]{8,40}\/?$/.test(u.pathname))token=u.pathname.split('/')[3];
+  return /^[A-Za-z0-9]{8,40}$/.test(token)?token:'';
+ }catch{return ''}
+}
+export function validateWidgetAlbumIds(value){
+ if(!Array.isArray(value)||value.length>libraryLimits.albums||value.some(id=>!validId(id))||new Set(value).size!==value.length)throw Error('Choose valid Photo Library albums');
+ return value;
+}
+export function widgetAlbumManifest(library,ids){
+ const albums=(ids||[]).map(id=>library?.albums?.find(a=>a.id===id)).filter(Boolean).map(a=>({id:a.id,name:a.name,photoIds:a.photoIds,source:a.source==='icloud'?'icloud':'uploaded',...(a.source==='icloud'?{token:a.token}:{})}));
+ const photos=new Set(albums.flatMap(a=>a.photoIds));
+ return {albums,photos:(library?.photos||[]).filter(p=>photos.has(p.id))};
+}
 export function selectedAlbums(config){return [...new Set([...(config?.albumIds||[]),...(config?.albumSchedule?.enabled?config.albumSchedule.albumIds:[])])]}
 export function filterAlbumIds(config,library){
  const ids=new Set((library?.albums||[]).map(a=>a.id));
@@ -45,7 +65,7 @@ export function jpegDimensions(b){
  }
  return null;
 }
-export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root,key,photoFrameFor,accountForId}){
+export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,root,key,photoFrameFor,accountForId,widgetSettings=()=>({})}){
  const dirFor=id=>path.join(root,hash(id));
  const blobFor=(id,photo)=>path.join(dirFor(id),photo+'.enc');
  const derived=id=>crypto.createHmac('sha256',key).update('digitaloxide-photo-library:'+id).digest();
@@ -67,8 +87,12 @@ export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,r
  app.get('/photo-library',guard,route((req,res)=>res.json(view(req))));
  app.post('/photo-library/albums',guard,route((req,res)=>{
   const name=nameOf(req.body?.name);if(!name)return fail(res,400,'Enter an album name');
+  const linked=req.body?.source==='icloud',token=linked?parseSharedAlbum(req.body?.url):'';
+  if(linked&&!token)return fail(res,400,'Enter a valid iCloud Public Website Shared Album link');
+  const existing=linked&&library().albums.find(a=>a.source==='icloud'&&a.token===token);
+  if(existing)return res.json({albumId:existing.id,library:view(req)});
   if(library().albums.length>=libraryLimits.albums)return fail(res,409,'Album limit reached');
-  const id=crypto.randomBytes(12).toString('hex');res.json({albumId:id,library:change(req,l=>l.albums.push({id,name,photoIds:[],coverId:null}))});
+  const id=crypto.randomBytes(12).toString('hex');res.json({albumId:id,library:change(req,l=>l.albums.push({id,name,photoIds:[],coverId:null,...(linked?{source:'icloud',token}:{})}))});
  }));
  app.patch('/photo-library/albums/:album',guard,route((req,res)=>{
   const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
@@ -82,6 +106,7 @@ export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,r
   // The raw body parser can yield; recheck the live account and quota after it finishes.
   const account=accountForId(req.account.id);if(!account)return fail(res,401,'Sign in to Digitaloxide Home');
   const a=getAlbum(req.params.album);if(!a)return fail(res,404,'Album not found');
+  if(a.source==='icloud')return fail(res,400,'Manage linked album photos in iCloud');
   const dimensions=jpegDimensions(req.body);if(!dimensions)return fail(res,400,'Upload a JPEG no larger than 2160 px and 2 MiB');
   const id=hash(req.body),known=library().photos.some(p=>p.id===id),owner=req.account.id;
   if(a.photoIds.includes(id))return res.json(view(req));
@@ -96,7 +121,7 @@ export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,r
  }));
  app.post('/photo-library/albums/:album/photos/:photo/move',guard,route((req,res)=>{
   const a=getAlbum(req.params.album),b=getAlbum(req.body?.albumId),id=req.params.photo;
-  if(!a||!b||!a.photoIds.includes(id)||a.id===b.id)return fail(res,400,'Choose a different album');
+  if(!a||!b||a.source==='icloud'||b.source==='icloud'||!a.photoIds.includes(id)||a.id===b.id)return fail(res,400,'Choose a different album');
   res.json(change(req,l=>{const from=l.albums.find(x=>x.id===a.id),to=l.albums.find(x=>x.id===b.id);if(!to.photoIds.includes(id))to.photoIds.push(id);to.coverId||=id;
    if(req.body.copy!==true){from.photoIds=from.photoIds.filter(x=>x!==id);if(from.coverId===id)from.coverId=from.photoIds[0]||null}}));
  }));
@@ -112,12 +137,27 @@ export function installPhotoLibrary(app,{state,guard,persist,deviceFromRequest,r
  function assigned(device){const config=photoFrameFor(device).config,ids=selectedAlbums(config);return ids.map(id=>getAlbum(id)).filter(Boolean)}
  app.get('/dashboard-sync/photo-library',route((req,res)=>{
   const d=deviceFromRequest(req);if(!d)return fail(res,401,'Paired display required');
-  const albums=assigned(d).map(({id,photoIds})=>({id,photoIds})),ids=new Set(albums.flatMap(a=>a.photoIds));
-  res.json({albums,photos:library().photos.filter(p=>ids.has(p.id))});
+  const manifest=widgetAlbumManifest(library(),assigned(d).map(a=>a.id));
+  res.set('Cache-Control','private, no-store').json({...manifest,albums:manifest.albums.map(a=>a.source==='icloud'?a:{id:a.id,photoIds:a.photoIds})});
  }));
  app.get('/dashboard-sync/photo-library/:photo',route((req,res)=>{
   const d=deviceFromRequest(req);if(!d)return fail(res,401,'Paired display required');
   if(!assigned(d).some(a=>a.photoIds.includes(req.params.photo)))return fail(res,404,'Photo not assigned to this display');
+  serve(req,res,req.owner.id,req.params.photo);
+ }));
+ // Widget access is scoped to the actual active profile, including scheduled
+ // dashboards and temporary display tests. Never trust a paired client's IDs.
+ function widgetAssigned(req,d){return widgetAlbumManifest(library(),widgetSettings(req,d)?.photoWidgetAlbumIds||[])}
+ app.get('/dashboard-sync/widget-photo-library',route((req,res)=>{
+  const d=deviceFromRequest(req);
+  if(d)return res.set('Cache-Control','private, no-store').json(widgetAssigned(req,d));
+  if(req.get('X-Digitaloxide-Device-Token'))return fail(res,401,'Paired display required');
+  guard(req,res,()=>{try{const ids=validateWidgetAlbumIds(String(req.query.albums||'').split(',').filter(Boolean));res.set('Cache-Control','private, no-store').json(widgetAlbumManifest(library(),ids))}catch(e){fail(res,400,e.message)}});
+ }));
+ app.get('/dashboard-sync/widget-photo-library/:photo',route((req,res)=>{
+  const d=deviceFromRequest(req);if(!d)return fail(res,401,'Paired display required');
+  const allowed=widgetAssigned(req,d).photos.some(p=>p.id===req.params.photo);
+  if(!allowed)return fail(res,404,'Photo not assigned to this dashboard');
   serve(req,res,req.owner.id,req.params.photo);
  }));
  return {removeAccount(id){try{fs.rmSync(dirFor(id),{recursive:true,force:true})}catch(e){console.error('Account photo cleanup failed:',e.message)}}};

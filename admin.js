@@ -1550,6 +1550,7 @@ const widgetFields=[
 ];
 function renderWidgetFields(){
  const settings=profileDraft.settings;
+ if(activeWidget==='photos')renderProfilePhotoChoices();
  for(const [id,key,def] of widgetFields){
   const field=$(id),value=settings[key]??def;
   if(typeof def==='boolean')field.checked=value!==false;
@@ -1648,7 +1649,7 @@ document.querySelectorAll('[data-settings-back]').forEach(button=>button.onclick
 document.querySelectorAll('[data-settings-link]').forEach(button=>button.onclick=()=>openSettingsSection(...button.dataset.settingsLink.split('/'),true));
 function selectWidget(id,focus=false){
  if(!widgetDefinitions.some(item=>item[0]===id))return;
- activeWidget=id;updateWidgetGrid();
+ activeWidget=id;updateWidgetGrid();if(id==='photos')loadProfilePhotoChoices();
  if(focus)$('profileWidgetsBack').focus();
 }
 $('profileWidgetGrid').onclick=e=>{const b=e.target.closest('[data-widget-choice]');if(b)selectWidget(b.dataset.widgetChoice,true)};
@@ -2587,6 +2588,34 @@ $('displayDetailView').addEventListener('input',e=>{if(e.target.matches('[data-f
 // Photo Library is private to the signed-in household. Device selection is
 // saved independently of the dashboard profile, along with the frame schedule.
 let photoLibraryData=null,libraryBusy=false,librarySelected='';
+let profilePhotoChoices=null;
+const libraryAlbumLabel=a=>a.name+(a.source==='icloud'?' · iCloud':' · '+a.photoIds.length+' photos');
+function renderProfilePhotoChoices(){
+ const holder=$('profilePhotoLibraryChoices');if(!holder||!profileDraft)return;
+ const ids=profileDraft.settings.photoWidgetAlbumIds||[];
+ if(!profilePhotoChoices){holder.textContent='Loading albums…';return}
+ const albums=profilePhotoChoices.albums;
+ holder.innerHTML=albums.map(a=>'<label class="check"><input type="checkbox" data-profile-photo-album value="'+esc(a.id)+'" '+(ids.includes(a.id)?'checked':'')+'> '+esc(libraryAlbumLabel(a))+'</label>').join('')||'<p class="subtle">No albums yet. Add one in Photo Library.</p>';
+ if(ids.some(id=>!albums.some(a=>a.id===id)))holder.insertAdjacentHTML('beforeend','<p class="subtle">A selected album was deleted. Choose another album or clear the selection.</p>');
+}
+async function loadProfilePhotoChoices(){
+ const owner=account?.id;profilePhotoChoices=null;renderProfilePhotoChoices();
+ try{const result=await api('/photo-library');if(account?.id!==owner)return;profilePhotoChoices=result;renderProfilePhotoChoices()}catch(e){if(account?.id===owner)$('profilePhotoLibraryChoices').textContent='Albums unavailable. Existing selection retained.'}
+}
+$('profilePhotoLibraryChoices').addEventListener('change',e=>{
+ if(!profileDraft||!e.target.matches('[data-profile-photo-album]'))return;
+ profileDraft.settings.photoWidgetAlbumIds=Array.from($('profilePhotoLibraryChoices').querySelectorAll('input:checked'),x=>x.value);
+ markProfileChanged();
+});
+$('profileClearPhotoLibrary').onclick=()=>{if(!profileDraft)return;profileDraft.settings.photoWidgetAlbumIds=[];renderProfilePhotoChoices();markProfileChanged()};
+$('profileImportPhoto').onclick=async()=>{
+ const draft=profileDraft,link=$('profilePhotoAlbum').value.trim();if(!draft||!link)return;
+ const b=$('profileImportPhoto');b.disabled=true;
+ try{const r=await api('/photo-library/albums',{method:'POST',body:{name:'iCloud Shared Album',source:'icloud',url:link}});
+  if(profileDraft!==draft)return;
+  profilePhotoChoices=r.library;draft.settings.photoWidgetAlbumIds=[...new Set([...(draft.settings.photoWidgetAlbumIds||[]),r.albumId])];renderProfilePhotoChoices();markProfileChanged();
+ }catch(e){$('profilePhotoLibraryChoices').textContent=e.message}finally{b.disabled=false}
+};
 const libraryMiB=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
 async function loadFrameAlbumChoices(card,d){
  const choices=card.querySelector('[data-library-choices]');if(!choices||choices.dataset.ready)return;
@@ -2594,8 +2623,8 @@ async function loadFrameAlbumChoices(card,d){
  try{
   const data=await api('/photo-library');if(!card.isConnected)return;
   const cfg={...frameDefaults,...d.photoFrame?.config};
-  const checkbox=(a,attr,selected)=>'<label class="check"><input type="checkbox" '+attr+' value="'+esc(a.id)+'" '+(selected.includes(a.id)?'checked':'')+'> '+esc(a.name)+' ('+a.photoIds.length+')</label>';
-  choices.innerHTML='<div class="library-source-list" data-library-loaded>'+data.albums.map(a=>checkbox(a,'data-library-album',cfg.albumIds)).join('')+'</div>'+(data.albums.length?'':'<p class="subtle">No uploaded albums yet. Create one in Photo Library.</p>');
+  const checkbox=(a,attr,selected)=>'<label class="check"><input type="checkbox" '+attr+' value="'+esc(a.id)+'" '+(selected.includes(a.id)?'checked':'')+'> '+esc(libraryAlbumLabel(a))+'</label>';
+  choices.innerHTML='<div class="library-source-list" data-library-loaded>'+data.albums.map(a=>checkbox(a,'data-library-album',cfg.albumIds)).join('')+'</div>'+(data.albums.length?'':'<p class="subtle">No albums yet. Create one in Photo Library.</p>');
   card.querySelector('[data-library-alternate]').innerHTML='<div class="library-source-list">'+data.albums.map(a=>checkbox(a,'data-library-alt-album',cfg.albumSchedule.albumIds)).join('')+'</div>';
   choices.dataset.ready='yes';
  }catch{choices.textContent='Albums could not be loaded. Existing selections will be retained. Reopen this display to retry.';delete choices.dataset.ready}
@@ -2619,12 +2648,13 @@ function renderPhotoLibrary(){
  progress.hidden=!limited;if(limited){progress.max=Math.max(1,storage.limitBytes);progress.value=Math.min(storage.usedBytes,progress.max)}
  warning.hidden=!limited||storage.usedBytes<storage.limitBytes;warning.textContent='Photo storage is at or above its limit. Delete unused photos or ask your administrator to increase the limit.';
  const album=data.albums.find(a=>a.id===librarySelected)||data.albums[0];librarySelected=album?.id||'';
- $('libraryAlbums').innerHTML=data.albums.map(a=>'<button type="button" class="library-album-tile" data-select-library-album="'+esc(a.id)+'" aria-pressed="'+String(a.id===librarySelected)+'">'+(a.coverId?'<img loading="lazy" alt="" src="/api/calendar/photo-library/photos/'+esc(a.coverId)+'">':'<span class="library-album-placeholder">Empty album</span>')+'<strong>'+esc(a.name)+'</strong><small>'+a.photoIds.length+' photos</small></button>').join('');
- $('libraryAlbum').innerHTML=data.albums.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+' ('+a.photoIds.length+')</option>').join('')||'<option>No albums</option>';
+ $('libraryAlbums').innerHTML=data.albums.map(a=>'<button type="button" class="library-album-tile" data-select-library-album="'+esc(a.id)+'" aria-pressed="'+String(a.id===librarySelected)+'">'+(a.coverId?'<img loading="lazy" alt="" src="/api/calendar/photo-library/photos/'+esc(a.coverId)+'">':'<span class="library-album-placeholder">'+(a.source==='icloud'?'☁ iCloud':'Empty album')+'</span>')+'<strong>'+esc(a.name)+'</strong><small>'+(a.source==='icloud'?'Linked · automatic refresh':a.photoIds.length+' photos')+'</small></button>').join('');
+ $('libraryAlbum').innerHTML=data.albums.map(a=>'<option value="'+esc(a.id)+'">'+esc(libraryAlbumLabel(a))+'</option>').join('')||'<option>No albums</option>';
  $('libraryAlbum').value=librarySelected;$('libraryEditor').hidden=!album;
  if(!album){$('libraryGrid').replaceChildren();return}
  $('libraryName').value=album.name;
- $('libraryGrid').innerHTML=album.photoIds.map((id,i)=>'<article class="library-photo"><img loading="lazy" alt="Photo '+(i+1)+'" src="/api/calendar/photo-library/photos/'+esc(id)+'"><small>'+ (album.coverId===id?'Album cover · ':'')+libraryMiB(data.photos.find(p=>p.id===id)?.bytes)+'</small><div class="row"><button data-lib-cover="'+id+'" '+(album.coverId===id?'disabled':'')+'>Set cover</button><button data-lib-up="'+id+'" '+(i===0?'disabled':'')+' aria-label="Move photo earlier">↑</button><button data-lib-down="'+id+'" '+(i===album.photoIds.length-1?'disabled':'')+' aria-label="Move photo later">↓</button></div><select aria-label="Destination album" data-lib-destination>'+data.albums.filter(a=>a.id!==album.id).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('')+'</select><div class="row"><button data-lib-move="'+id+'" '+(data.albums.length<2?'disabled':'')+'>Move</button><button data-lib-copy="'+id+'" '+(data.albums.length<2?'disabled':'')+'>Copy</button><button class="danger" data-lib-delete="'+id+'">Remove</button></div></article>').join('')||'<p class="subtle">This album is empty. Upload some photos to get started.</p>';
+ const linked=album.source==='icloud';$('libraryUploadPanel').hidden=linked;$('libraryLinkedInfo').hidden=!linked;if(linked){$('libraryGrid').replaceChildren();return}
+ $('libraryGrid').innerHTML=album.photoIds.map((id,i)=>'<article class="library-photo"><img loading="lazy" alt="Photo '+(i+1)+'" src="/api/calendar/photo-library/photos/'+esc(id)+'"><small>'+ (album.coverId===id?'Album cover · ':'')+libraryMiB(data.photos.find(p=>p.id===id)?.bytes)+'</small><div class="row"><button data-lib-cover="'+id+'" '+(album.coverId===id?'disabled':'')+'>Set cover</button><button data-lib-up="'+id+'" '+(i===0?'disabled':'')+' aria-label="Move photo earlier">↑</button><button data-lib-down="'+id+'" '+(i===album.photoIds.length-1?'disabled':'')+' aria-label="Move photo later">↓</button></div><select aria-label="Destination album" data-lib-destination>'+data.albums.filter(a=>a.id!==album.id&&a.source!=='icloud').map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('')+'</select><div class="row"><button data-lib-move="'+id+'" '+(!data.albums.some(a=>a.id!==album.id&&a.source!=='icloud')?'disabled':'')+'>Move</button><button data-lib-copy="'+id+'" '+(!data.albums.some(a=>a.id!==album.id&&a.source!=='icloud')?'disabled':'')+'>Copy</button><button class="danger" data-lib-delete="'+id+'">Remove</button></div></article>').join('')||'<p class="subtle">This album is empty. Upload some photos to get started.</p>';
 }
 async function loadPhotoLibrary(){
  if(libraryBusy)return;
@@ -2641,7 +2671,8 @@ async function libraryAction(fn){
 $('libraryRefresh').onclick=loadPhotoLibrary;
 $('libraryAlbums').onclick=e=>{const b=e.target.closest('[data-select-library-album]');if(b&&!libraryBusy){librarySelected=b.dataset.selectLibraryAlbum;renderPhotoLibrary()}};
 $('libraryAlbum').onchange=e=>{librarySelected=e.target.value;renderPhotoLibrary()};
-$('libraryCreate').onsubmit=e=>{e.preventDefault();libraryAction(async()=>{const r=await api('/photo-library/albums',{method:'POST',body:{name:$('libraryNewName').value}});photoLibraryData=r.library;librarySelected=r.albumId;$('libraryNewName').value='';$('libraryStatus').textContent='Album created.'})};
+$('librarySource').onchange=()=>{const linked=$('librarySource').value==='icloud';$('libraryLinkRow').hidden=!linked;$('libraryLink').required=linked};
+$('libraryCreate').onsubmit=e=>{e.preventDefault();libraryAction(async()=>{const r=await api('/photo-library/albums',{method:'POST',body:{name:$('libraryNewName').value,source:$('librarySource').value,url:$('libraryLink').value}});photoLibraryData=r.library;librarySelected=r.albumId;$('libraryNewName').value='';$('libraryLink').value='';$('libraryStatus').textContent='Album created.'})};
 const libraryAlbumRoute=()=>'/photo-library/albums/'+librarySelected;
 $('libraryRename').onclick=()=>libraryAction(async()=>{photoLibraryData=await api(libraryAlbumRoute(),{method:'PATCH',body:{name:$('libraryName').value}});$('libraryStatus').textContent='Album renamed.'});
 $('libraryDelete').onclick=()=>{if(confirm('Delete this album? Photos not used by any other album will also be deleted. Displays will stop showing its photos.'))libraryAction(async()=>{photoLibraryData=await api(libraryAlbumRoute(),{method:'DELETE'});librarySelected='';$('libraryStatus').textContent='Album deleted.'})};
