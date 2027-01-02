@@ -126,6 +126,10 @@ News now loads when selected in any saved browser layout, even if the classic la
 
 Connected Displays now separates Layout schedule from Screen schedule. A labeled on/off switch explains the default and scheduled behavior, and an empty state explains how to add a layout change. The existing per-display saved schedules and API remain unchanged.
 
+### v4.15.17: Per-display weekly dashboard profile schedules
+
+Under Connected displays → Manage → Layout schedule, choose a start time, assigned or named profile, profile default or layout override, and every day/weekdays/weekends/custom days. The most recent scheduled entry continues until the next entry (including overnight), and the assigned/custom dashboard is the fallback when disabled. Times use the assigned display zone; for Device local time the updated display reports its IANA zone. Active/next summary and Apply now (until the next scheduled occurrence) are per display. Existing layout-only schedules are preserved; the server resolves weekly/profile schedules only for capable clients. Update Apple TV and iPad to Build 37 to support the enhanced schedule; no OS OTA needed. Display profiles remain unchanged, deletion is protected when referenced by schedules, and full-screen takeovers defer switching.
+
 ### v4.15.16: Native layout scheduling capability
 
 Apple TV and iPad Dashboard 1.2 Build 34 and newer report support for the layout library on their device-token-authenticated heartbeat. Their Layout schedule tab becomes editable after the updated client connects; older native builds retain the Classic Grid and display upgrade instructions. The setting remains isolated to each paired display.

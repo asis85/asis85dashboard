@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.16';
+const DASHBOARD_VERSION='4.15.17';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -142,7 +142,7 @@ let syncRole='none',syncInitialized=false,syncVersion=0,syncUpdatedAt=0,syncConf
 let syncError='',syncBusy=false,syncDirty=false,syncConflict=false,syncTimer=0,syncApplying=false;
 let syncKey=previewRequested?'':localStorage.getItem('dx-display-key')||'';
 let pairedDeviceToken=previewRequested?'':localStorage.getItem('dx-device-token')||'',pairData=null,pairPolling=0;
-let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,deviceName='Wall Display';
+let lastDeviceRevision=-1,lastDeviceRefreshNonce=0,lastScheduleSelectionKey='',deviceName='Wall Display';
 let tvLayoutMode='standard',tvCompact=false,tvKeepAwake=false,wakeLockSentinel=null;
 let tvButtonVisibility={night:true,full:true,settings:true};
 let browserTVColors={backgroundColor:null,textColor:null};
@@ -162,7 +162,7 @@ function layoutTransitionBlocked(){
 function syncBrowserLayoutMode(){
  const mode=desiredBrowserMode();
  if(activeBrowserMode===mode)return false;
- if(activeBrowserMode&&displayLayoutSchedule?.enabled===true&&layoutTransitionBlocked())return false;
+ if(activeBrowserMode&&layoutTransitionBlocked())return false;
  activeBrowserMode=mode;browserTVSlide=[0,0,0,0,0,0];browserTVLast=[0,0,0,0,0,0];browserTVLayoutSignature='';return true;
 }
 function refreshLayoutSchedule(){
@@ -782,6 +782,7 @@ async function syncRequest(route,options={}){
  if(syncAccountId&&syncRole==='admin')headers['X-Digitaloxide-Account']=syncAccountId;
  if(syncKey)headers['X-Digitaloxide-Display-Key']=syncKey;
  if(pairedDeviceToken)headers['X-Digitaloxide-Device-Token']=pairedDeviceToken;
+ if(pairedDeviceToken&&(route==='status'||route==='settings'))route+='?scheduleBlocked='+(layoutTransitionBlocked()?'1':'0')+'&scheduleZone='+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone||'local');
  const response=await fetch('/api/calendar/dashboard-sync/'+route,{
   method:options.method||'GET',credentials:'same-origin',cache:'no-store',
   headers, ...(options.signal?{signal:options.signal}:{}), ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
@@ -845,15 +846,19 @@ async function refreshSharedSync(){
   syncRole=status.role||'none';syncInitialized=Boolean(status.initialized);
   if(firstIdentity&&syncRole==='admin'){const localLayout={fitScreen:s.fitScreen,displayMode:s.displayMode};s={...defaults,...localLayout};render();refreshCalendars();}
   syncHasDisplayKey=Boolean(status.hasDisplayKey);
-  if(status.deviceControls)applyRemoteControls(status.deviceControls);
   const newTag=status.syncTag||('master:'+status.revision);
+  const scheduledChange=tag=>!!syncConfigTag&&tag!==syncConfigTag&&(tag.includes(':scheduled:')||syncConfigTag.includes(':scheduled:'));
   if(syncRole!=='none'&&syncInitialized&&!syncConflict&&(newTag!==syncConfigTag||!syncUpdatedAt)){
+   if(scheduledChange(newTag)&&layoutTransitionBlocked())return;
    const docStarted=displayClock.mono(),doc=await syncRequest('settings');
+   const tag=doc.syncTag||('master:'+doc.revision);
+   if(scheduledChange(tag)&&layoutTransitionBlocked())return;
    timeChanged=updateDisplayTime(doc,docStarted)||timeChanged;
    plexPlayback=null;plexDismissed='';
-   syncConfigTag=doc.syncTag||('master:'+doc.revision);
+   if(doc.deviceControls||status.deviceControls)applyRemoteControls(doc.deviceControls||status.deviceControls);
+   syncConfigTag=tag;
    applySharedSettings(doc.settings,doc.revision,doc.updatedAt);refreshPlex();
-  }
+  }else if(status.deviceControls)applyRemoteControls(status.deviceControls);
   if(timeChanged){experienceMinute=-1;render();tick()}
   refreshNews();refreshFamily();refreshVoyages(firstIdentity);if(firstIdentity)refreshHouseholdFeed();
   if(syncRole==='display'&&syncInitialized&&Date.now()-lastDisplayDataFetch>=300000){lastDisplayDataFetch=Date.now();refreshCalendars()};
@@ -958,7 +963,9 @@ function applyRemoteControls(controls){
  else if(nonce!==lastDeviceRefreshNonce){location.reload();return}
  lastDeviceRefreshNonce=nonce;
  $('displayProfileButton').hidden=!pairedDeviceToken||controls.allowLocalProfileSwitch!==true;
- if(revision===lastDeviceRevision)return;
+ const scheduleKey=controls.scheduleSelectionKey||'';
+ if(revision===lastDeviceRevision&&scheduleKey===lastScheduleSelectionKey)return;
+ lastScheduleSelectionKey=scheduleKey;
  setCalendarControls(controls);
  lastDeviceRevision=revision;
  displayLayoutSchedule=controls.layoutSchedule||null;
@@ -1026,7 +1033,7 @@ async function heartbeatDisplay(){
   const reports=recoveryReports.slice();
   const response=await fetch('/api/calendar/display/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
    headers:{'Content-Type':'application/json','X-Digitaloxide-Device-Token':pairedDeviceToken},
-   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,dashboardUpdate,photoLibrarySync:frameLibraryReport,recoveryEvents:reports,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
+   body:JSON.stringify({width:screen.width,height:screen.height,dashboardVersion:DASHBOARD_VERSION,supportsProfileSchedules:true,dashboardUpdate,photoLibrarySync:frameLibraryReport,recoveryEvents:reports,...(homeOSPrefs.enabled?{client:"home-os",supportsScreenSchedule,maintenanceSafe:dashboardMaintenanceSafe(),dimWeather:dimWeatherReport()}:{})})});
   if(disconnectingDisplay||token!==pairedDeviceToken)return;
   if(response.status===401){
    // A proxy/auth outage can also return 401. Home OS discards credentials
@@ -1044,7 +1051,7 @@ async function heartbeatDisplay(){
   remoteScreenSchedule=data.screenSchedule||null;
   if(data.photoFrame)setPhotoFrame(data.photoFrame);
   showNativeAlerts(data.nativeAlerts);
-  applyRemoteControls(data.controls);
+  if(!syncConfigTag||!data.controls?.scheduleSelectionKey||data.controls.scheduleSelectionKey===lastScheduleSelectionKey)applyRemoteControls(data.controls);
   if(supportsScreenSchedule)await syncScreenSchedule(data.screenSchedule);
  }catch{}finally{clearTimeout(timeout);scheduleHeartbeatBusy=false}
 }
