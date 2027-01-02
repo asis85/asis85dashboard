@@ -1167,9 +1167,13 @@ function landscape(bounds){
     reply(message.op==='pairing-read'?{ok:true,token}:{ok:true});
    }}});
   },originalToken);
-  const firstSync=recoveredPage.waitForRequest(req=>req.url().endsWith('/dashboard-sync/status'));
+  const firstSync=recoveredPage.waitForRequest(req=>new URL(req.url()).pathname.endsWith('/dashboard-sync/status'));
   await recoveredPage.goto(base+'/?pair=1&dxos=1');
-  assert.equal((await firstSync).headers()['x-digitaloxide-device-token'],originalToken);
+  const restoredSync=await firstSync;
+  assert.equal(restoredSync.headers()['x-digitaloxide-device-token'],originalToken);
+  const restoredQuery=new URL(restoredSync.url()).searchParams;
+  assert.ok(['0','1'].includes(restoredQuery.get('scheduleBlocked')));
+  assert.ok(restoredQuery.get('scheduleZone'));
   await recoveredPage.waitForFunction(()=>document.getElementById('grid').children.length>0);
   assert.equal(await recoveredPage.evaluate(()=>localStorage.getItem('dx-device-token')),originalToken);
   assert.equal(await recoveredPage.locator('#tvPairOverlay').isVisible(),false);
