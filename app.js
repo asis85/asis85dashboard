@@ -1,6 +1,6 @@
 'use strict';
 // Release identity is compiled into the running application, not read from the latest manifest.
-const DASHBOARD_VERSION='4.15.22';
+const DASHBOARD_VERSION='4.15.23';
 let dashboardUpdate={target:'',state:'current'},dashboardUpdateBusy=false,dashboardUpdateLast=0,remoteScreenSchedule=null,nativeSettingsHoldUntil=0;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newsCategories={top:'Top stories',local:'Local news',national:'U.S. news',world:'World',technology:'Technology',sports:'Sports',business:'Business & finance',science:'Science',entertainment:'Entertainment',travel:'Travel & cruises',gaming:'Gaming',custom:'Custom topics',rss:'Custom RSS feeds'};
@@ -3484,37 +3484,31 @@ if(t.dataset.calendarDisconnect){const provider=t.dataset.calendarDisconnect;if(
 if(t.id==='lookup'){const out=$('matches');out.textContent='Searching…';try{const q=s.zip.trim();let places;if(/^\d{5}$/.test(q)){const z=await json('https://api.zippopotam.us/us/'+q);places=z.places.map(p=>({name:p['place name'],admin1:p.state,latitude:+p.latitude,longitude:+p.longitude}))}else places=(await json('https://geocoding-api.open-meteo.com/v1/search?count=8&name='+encodeURIComponent(q))).results||[];out.replaceChildren();for(const p of places){const b=document.createElement('button');b.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(', ');b.onclick=()=>{s.place={name:b.textContent,lat:p.latitude,lon:p.longitude};localStorage.setItem('weatherLast',JSON.stringify(s.place));save();weather=null;render();refreshWeather();out.textContent='Location selected'};out.append(b)}if(!places.length)out.textContent='No locations found'}catch{out.textContent='Location lookup unavailable'}}
 if(t.id==='test'){token=$('token').value;connect()}if(t.id==='disconnect'){token='';remote={};s.connect='';save();panel();render()}if(t.id==='clearEvents'){s.events=[];save();render()}if(t.id==='export'){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));a.href=u;a.download='digitaloxide-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 };
-// Home OS is an unattended display appliance. Do not apply this policy to
-// ordinary browser users, profile previews or native app/admin screens.
+// Managed Pi displays use the native Device Control directly; standalone
+// browsers and profile previews retain the web Settings Center.
 const settingsDialog=$('dlg');
-const SETTINGS_IDLE_MS=120000;
-let settingsIdleTimer=null;
-function clearSettingsIdle(){
- if(settingsIdleTimer!==null)clearTimeout(settingsIdleTimer);
- settingsIdleTimer=null;
-}
-function resetSettingsIdle(){
- clearSettingsIdle();
- if(homeOSPrefs.enabled&&settingsDialog.open){
-  settingsIdleTimer=setTimeout(()=>{
-   settingsIdleTimer=null;
-   if(settingsDialog.open)settingsDialog.close();
-  },SETTINGS_IDLE_MS);
- }
+const deviceSettingsButton=$('settings');
+async function openDeviceSettings(){
+ if(deviceSettingsButton.disabled)return;
+ deviceSettingsButton.disabled=true;
+ nativeSettingsHoldUntil=Date.now()+120000;
+ try{
+  if(await scheduleBridge({op:'open-settings'}))return;
+  // Older Home OS versions have the installed protocol handler instead.
+  location.href='digitaloxide-settings://open';
+ }finally{deviceSettingsButton.disabled=false;}
 }
 function openDashboardSettings(){
+ if(homeOSPrefs.enabled)return openDeviceSettings();
  panel();
  settingsDialog.showModal();
- resetSettingsIdle();
 }
 if(homeOSPrefs.enabled){
- for(const name of ['keydown','pointerdown','pointermove','mousedown','mousemove','touchstart','touchmove','wheel','input','change']){
-  settingsDialog.addEventListener(name,resetSettingsIdle,{capture:true,passive:true});
- }
- settingsDialog.addEventListener('close',clearSettingsIdle);
+ deviceSettingsButton.textContent='⚙ Device settings';
+ deviceSettingsButton.setAttribute('aria-label','Open Device Control');
 }
-$('settings').onclick=openDashboardSettings;
-$('syncStatus').onclick=()=>{tab='Dashboard Sync';openDashboardSettings()};
+deviceSettingsButton.onclick=openDashboardSettings;
+$('syncStatus').onclick=()=>{if(!homeOSPrefs.enabled)tab='Dashboard Sync';return openDashboardSettings()};
 $('close').onclick=()=>settingsDialog.close();
 $('night').onclick=()=>{document.body.classList.toggle('dim');scheduleGridLayout()};
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Fullscreen unavailable')}};
@@ -3594,25 +3588,6 @@ async function refreshCalendars(force=false){
 }
 
 window.addEventListener('storage',e=>{if(e.key==='dx-account-change'&&!pairedDeviceToken&&!syncKey)location.reload()});
-$('dlg').classList.toggle('home-os-settings',homeOSPrefs.enabled);
-const homeOSSettingsButton=$('homeOSSettings');
-if(homeOSSettingsButton){
- homeOSSettingsButton.hidden=!homeOSPrefs.enabled;
- homeOSSettingsButton.addEventListener('click',async()=>{
-  if(!homeOSPrefs.enabled||homeOSSettingsButton.disabled)return;
-  homeOSSettingsButton.disabled=true;
-  // Native settings are separate from the web dialog. Allow the native window to open before checking focus.
-  nativeSettingsHoldUntil=Date.now()+120000;
-  try{
-   if(window.chrome?.runtime?.sendMessage&&await scheduleBridge({op:'open-settings'})){
-    $('dlg').close();
-    return;
-   }
-   // Older Home OS builds still use the installed URL handler.
-   location.href='digitaloxide-settings://open';
-  }finally{homeOSSettingsButton.disabled=false;}
- });
-}
 render();updateSharedSyncBadge();refreshSmartExperience();if(isProfilePreview)loadProfileBrowserPreview();else refreshSharedSync();setInterval(refreshSharedSync,15000);setInterval(()=>{if(syncConfigTag.includes(':test:')&&!layoutTransitionBlocked())refreshSharedSync()},3000);setInterval(()=>refreshVoyages(),30000);heartbeatDisplay();setInterval(heartbeatDisplay,15000);
 $('tvPairNew').onclick=beginTvPairing;
 $('tvPairCancel').onclick=()=>{if(requiresTvPairing())return;$('tvPairOverlay').hidden=true;pairData=null;clearInterval(pairPolling)};
@@ -3847,7 +3822,7 @@ function dashboardScreenSleeping(){
 }
 function dashboardMaintenanceSafe(){
  try{
-  if(Date.now()<nativeSettingsHoldUntil||homeOSSettingsButton?.disabled||$('dlg')?.open||$('displayProfileDialog')?.open||syncDirty||syncConflict||disconnectingDisplay)return false;
+  if(Date.now()<nativeSettingsHoldUntil||(homeOSPrefs.enabled&&deviceSettingsButton.disabled)||$('dlg')?.open||$('displayProfileDialog')?.open||syncDirty||syncConflict||disconnectingDisplay)return false;
   if(['tvPairOverlay','pairingRestoreNotice','pairingBackupNotice','dashboardStartupNotice','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay','sportsNotice','plexOverlay','gameTakeover'].some(id=>$(id)?.hidden===false))return false;
   const live=takeoverCandidates();return !live.plex&&!live.games.length&&(document.hasFocus()||dashboardScreenSleeping());
  }catch{return false}
@@ -3862,7 +3837,7 @@ function showNativeAlerts(alerts){
 }
 function dashboardUpdateBlock(){
  if(document.hidden||document.body.classList.contains('remote-night-clock')||dashboardScreenSleeping())return 'sleeping';
- if(homeOSPrefs.enabled&&(!document.hasFocus()||Date.now()<nativeSettingsHoldUntil||homeOSSettingsButton?.disabled))return 'device-busy';
+ if(homeOSPrefs.enabled&&(!document.hasFocus()||Date.now()<nativeSettingsHoldUntil||(homeOSPrefs.enabled&&deviceSettingsButton.disabled)))return 'device-busy';
  if($('dlg')?.open||$('displayProfileDialog')?.open||syncDirty||syncConflict||disconnectingDisplay)return 'settings';
  if(['tvPairOverlay','pairingRestoreNotice','pairingBackupNotice','dashboardStartupNotice','morningOverlay','eventReminderOverlay','scheduledMessageOverlay','choresOverlay','sportsNotice'].some(id=>$(id)?.hidden===false))return 'busy';
  const live=takeoverCandidates();
