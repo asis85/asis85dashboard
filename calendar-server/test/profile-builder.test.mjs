@@ -331,7 +331,8 @@ test('unified Admin: widget scope, legacy routes, service connections and option
   assert.equal(settingsSaved.voyageName,'Alaska');assert.equal(settingsSaved.plexMode,'full');
   assert.equal(master.zip,'98501');assert.equal(master.photoAlbum,'https://example.test/master');
   assert.equal($('profileAssignmentSection').hidden,true);
-  assert.match($('profileAssignedCount').textContent,/1 assigned display/);
+  assert.equal($('profileAssignedCount').textContent,'1 default assignment · 0 saved time slots');
+  assert.match($('profileScheduleUsage').textContent,/Assigned as default/);
   $('profileAssignmentOpen').click();assert.equal($('profileAssignmentSection').hidden,false);
   assert.equal($('profileDeviceChoices').querySelector('[data-profile-device="tv"]').disabled,true);
   assert.equal($('profileDeviceChoices').querySelector('[data-edit-display="tv"]').textContent,'Edit display');
