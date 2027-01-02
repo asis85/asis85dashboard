@@ -1131,7 +1131,7 @@ function landscape(bounds){
   await timePage.evaluate(()=>refreshSharedSync());
   await timePage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('10:56'));
   assert.match(await timePage.locator('#date').innerText(),/December 19/);
-  assert.equal(await timePage.locator('#homeOSSettings').evaluate(el=>el.hidden),true);
+  assert.notEqual(await timePage.locator('#settings').getAttribute('aria-label'),'Open Device Control');
   await timePage.evaluate(()=>{panel();$('dlg').showModal()});
   assert.ok((await timePage.locator('#dlg').boundingBox()).width<1920);
   await timePage.clock.fastForward(121000);
@@ -1151,7 +1151,7 @@ function landscape(bounds){
   timeFixture.zone='America/Los_Angeles';timeFixture.epoch=Date.parse('2026-12-20T03:56:00Z');timeFixture.showSettingsButton=true;timeFixture.showNightButton=true;
   await osPage.goto(base+'/?dxos=1&dxos_tz=America%2FNew_York&dxos_clock=24');
   await osPage.waitForFunction(()=>document.getElementById('time')?.textContent.includes('22:56'));
-  assert.equal(await osPage.locator('#homeOSSettings').evaluate(el=>el.hidden),false);
+  assert.equal(await osPage.locator('#settings').getAttribute('aria-label'),'Open Device Control');
   assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
   assert.equal(await osPage.evaluate(()=>s.cachedEffectiveTimeZone),'America/Los_Angeles');
   assert.notEqual(await osPage.evaluate(()=>s.format),'24');
@@ -1182,33 +1182,18 @@ function landscape(bounds){
   assert.equal(await osPage.evaluate(()=>displayClock.getZone()),'America/New_York');
   assert.equal(await osPage.evaluate(()=>s.cachedDisplayZoneOverride),undefined);
 
-  await osPage.locator('#settings').click();
-  assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
   for(const [width,height] of [[1280,720],[1920,1080],[1024,600],[390,844]]){
    await osPage.setViewportSize({width,height});
-   const d=await osPage.locator('#dlg').boundingBox();
-   assert.ok(d.x===0&&d.y===0&&Math.abs(d.width-width)<1&&Math.abs(d.height-height)<1,JSON.stringify(d));
-   const done=await osPage.locator('#close').boundingBox();
-   assert.ok(done.x+done.width<=width&&done.y+done.height<=height);
-   assert.equal(await osPage.locator('#panel').evaluate(el=>getComputedStyle(el).overflowY),'auto');
+   const before=await osPage.evaluate(()=>window.dxNativeOps.filter(op=>op==='open-settings').length);
+   await osPage.locator('#settings').click();
+   await osPage.waitForFunction(n=>window.dxNativeOps.filter(op=>op==='open-settings').length===n+1,before);
+   assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),false);
+   assert.equal(await osPage.locator('#homeOSSettings').count(),0);
   }
-  await osPage.setViewportSize({width:1280,height:720});
-  // Reset the idle timer after viewport resizing, which may take time under CI load.
-  await osPage.keyboard.press('Tab');
-  await osPage.clock.fastForward(119000);
-  assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),true);
-  await osPage.keyboard.press('Tab');
-  await osPage.clock.fastForward(119000);
-  assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),true);
-  await osPage.clock.fastForward(1500);
+  await osPage.evaluate(()=>document.getElementById('syncStatus').click());
   assert.equal(await osPage.locator('#dlg').evaluate(el=>el.open),false);
-  // Reopening starts a fresh two-minute window; native device handoff still works.
-  await osPage.locator('#settings').click();
-  assert.equal(await osPage.locator('#homeOSSettings').isVisible(),true);
-  await osPage.locator('#homeOSSettings').click();
-  await osPage.waitForFunction(()=>window.dxNativeOps.includes('open-settings')&&!document.getElementById('dlg').open);
   assert.deepEqual(osErrors,[]);await osPage.close();
-  console.log('Home OS: night mode viewport containment, scrollable full-screen Settings, native device handoff, and profile time-zone inheritance passed.');
+  console.log('Home OS: night mode viewport containment, direct native Device Control without legacy settings, and profile time-zone inheritance passed.');
   // Home OS pairing is mandatory even if the first request fails. Normal browsers
   // still offer Cancel, and approved pairing keeps the same persistent token flow.
   for(const required of [true,false]){
