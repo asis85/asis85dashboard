@@ -227,8 +227,20 @@
   if(diagonal>=7&&diagonal<=120)scale+=Math.max(-.12,Math.min(.22,(feet*12/diagonal-3)*.07));
   return Math.max(.9,Math.min(1.6,Math.round(scale*deviceScale*100)/100));
  }
+ // Classify the allocated content box, not the screen or layout name.
+ // Keep the existing user readability preference as the preferred size;
+ // measured widget-specific fitting may reduce it only when necessary.
+ function widgetGeometry(width,height,readability,fixed){
+  width=Math.max(1,Number(width)||1);height=Math.max(1,Number(height)||1);
+  readability=Math.max(.8,Math.min(1.6,Number(readability)||1));
+  var mode=!fixed?'flow':width<360||height<190?'compact':width>=950&&height>=520?'fullscreen':width>=620&&height>=330?'featured':'standard';
+  var base=Math.max(12,Math.min(34,Math.min(width/25,height/12)))*readability;
+  return {mode:mode,width:width,height:height,readability:readability,base:base,
+   narrow:width<360,short:height<190,stackInfo:width<380&&height>=220,
+   preferredScale:mode==='fullscreen'?1.65:mode==='featured'?1.25:1};
+ }
  function stockLogoScale(config){return [80,100,125].indexOf(Number(config&&config.stockLogoSize))>=0?Number(config.stockLogoSize)/100:1}
- var api={layouts:layouts,layoutNames:layoutNames,layoutMode:layoutMode,layoutGeometry:layoutGeometry,slotId:slotId,slotIndex:slotIndex,scheduledLayout:scheduledLayout,classicSlots:classicSlots,readabilityScale:readabilityScale,stockLogoScale:stockLogoScale,seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
+ var api={layouts:layouts,layoutNames:layoutNames,layoutMode:layoutMode,layoutGeometry:layoutGeometry,slotId:slotId,slotIndex:slotIndex,scheduledLayout:scheduledLayout,classicSlots:classicSlots,readabilityScale:readabilityScale,widgetGeometry:widgetGeometry,stockLogoScale:stockLogoScale,seasonRecord:seasonRecord,competitorRecord:competitorRecord,brandMetadata:brandMetadata,sportsTheme:sportsTheme,names:names,positions:positions,slots:slots,browserSlots:browserSlots,choose:choose,nextEligibleIndex:nextEligibleIndex,familyWidgets:familyWidgets,activeFamilyMessages:activeFamilyMessages,familySkip:familySkip,bottomMode:bottomMode,bottomWidgets:bottomWidgets,bottomSeconds:bottomSeconds,bottomHeight:bottomHeight,stockPage:stockPage,headerWidgets:headerWidgets,headerModes:headerModes,headerMode:headerMode};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.DashboardLayout=api;
 })(typeof window!=='undefined'?window:this);

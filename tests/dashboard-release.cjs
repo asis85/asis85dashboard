@@ -34,6 +34,26 @@ for(const [mode,count] of Object.entries(counts)){
  assert.equal(layout.layoutGeometry(mode,60).positions.length,count);
  assert.equal(layout.choose(cfg,[]).length,count);
 }
+// Adaptive sizing follows the allocated card, not a global viewport or saved setting.
+const small=layout.widgetGeometry(250,350,1,true),normal=layout.widgetGeometry(500,350,1,true),large=layout.widgetGeometry(1000,650,1,true);
+assert.equal(small.mode,'compact');assert.equal(small.stackInfo,true);
+assert.equal(normal.mode,'standard');assert.equal(normal.stackInfo,false);
+assert.equal(large.mode,'fullscreen');assert.ok(large.base>normal.base&&large.preferredScale>normal.preferredScale);
+assert.equal(layout.widgetGeometry(1000,140,1,true).mode,'compact');
+assert.equal(layout.widgetGeometry(800,420,1,true).mode,'featured');
+assert.equal(layout.widgetGeometry(250,350,1,false).mode,'flow');
+assert.ok(layout.widgetGeometry(500,350,1.3,true).base>normal.base);
+for(const [mode,l] of Object.entries(layout.layouts)){
+ const grid=layout.layoutGeometry(mode,70),weights=Array.from(grid.columns.matchAll(/([\d.]+)fr/g),m=>+m[1]),sum=weights.reduce((a,b)=>a+b,0);
+ for(let i=0;i<l.positions.length;i++){
+  const letter=String.fromCharCode(97+i),cells=l.areas.map(row=>row.split(' '));
+  const cols=weights.map((_,j)=>cells.some(row=>row[j]===letter)?j:-1).filter(j=>j>=0);
+  const rows=cells.filter(row=>row.includes(letter)).length;
+  const fit=layout.widgetGeometry(1920*cols.reduce((a,j)=>a+weights[j],0)/sum-36,900*rows/grid.rows-48,1,true);
+  assert.ok(Number.isFinite(fit.base)&&fit.base>0&&fit.width>0&&fit.height>0,mode+' '+letter);
+ }
+}
+console.log('Adaptive widget geometry: all eight layouts, compact stacking, featured sizing, flow and existing readability preference.');
 const cfg={...classic,browserLayoutMode:'dual',browserLayoutSlots:{dual:[{id:0,widgets:['MyVoyageBoard'],seconds:0},{id:1,widgets:['News'],seconds:0}]}};
 assert.deepEqual(layout.choose(cfg,[]),['MyVoyageBoard','News']);
 assert.deepEqual(layout.choose(cfg,[],[],'classic'),['Clock','Weather','Calendar','Photos']);
